@@ -108,7 +108,7 @@ _chuvashNwtBookOverrides = <int, ({String code, String name, String abbr})>{
   20: (code: 'ЫТ', name: 'Ытарӑшсем', abbr: 'Ытар'),
   21: (code: 'ЕК', name: 'Екклесиаст', abbr: 'Еккл'),
   22: (code: 'ЮР', name: 'Юрӑсен юрри', abbr: 'Юр'),
-  23: (code: 'ИЯ', name: 'Исаия', abbr: 'Ис'),
+  23: (code: 'ИС', name: 'Исаия', abbr: 'Ис'),
   24: (code: 'ИР', name: 'Иеремия', abbr: 'Иер'),
   25: (code: 'ИХ', name: 'Иеремия хӳхлевӗ', abbr: 'И. хӳх'),
   26: (code: 'ИЗ', name: 'Иезекииль', abbr: 'Иез'),

@@ -97,10 +97,10 @@ void main() {
       expect(state.phase, InputPhase.enteringChapter);
       expect(state.selectedBook?.id, 64);
 
-      // Full flow: Исаия 53:17 ("И" "Я" -> "5" "3" ":" "1" "7")
+      // Full flow: Исаия 53:17 ("И" "С" -> "5" "3" ":" "1" "7")
       final isaiah = InputController(allBooks);
       isaiah.inputCodeChar('И');
-      isaiah.inputCodeChar('Я');
+      isaiah.inputCodeChar('С');
       expect(isaiah.state.selectedBook?.name, 'Исаия');
       isaiah.inputDigit(5);
       isaiah.inputDigit(3);
@@ -190,7 +190,7 @@ void main() {
       () {
         final controller = InputController(allBooks);
         controller.inputCodeChar('И');
-        controller.inputCodeChar('Я');
+        controller.inputCodeChar('С');
         controller.inputDigit(5);
         controller.inputDigit(3);
         controller.inputColon();
@@ -245,7 +245,7 @@ void main() {
       };
       final acts = InputController(allBooks, maxVersesByChapter: counts);
       acts.inputCodeChar('Д');
-      acts.inputCodeChar('Я');
+      acts.inputCodeChar('Е');
       acts.inputDigit(1);
       acts.inputDigit(2);
       acts.inputColon();

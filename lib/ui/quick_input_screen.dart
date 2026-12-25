@@ -1,13 +1,11 @@
-import 'extended_mode_notifier.dart';
+﻿import 'extended_mode_notifier.dart';
 
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'widgets/verse_of_day_card.dart';
 import 'widgets/ambient_backdrop.dart';
 import 'widgets/book_grid_keypad.dart';
 import 'widgets/book_number_keypad.dart';
@@ -61,8 +59,6 @@ class QuickInputScreen extends StatefulWidget {
     this.onOpenAbout,
     this.onPrefetchChapter,
     this.onSecretGesture,
-    this.verseOfDay,
-    this.onOpenVerseOfDay,
     super.key,
   });
 
@@ -112,10 +108,8 @@ class QuickInputScreen extends StatefulWidget {
   final ValueChanged<RecentPassage>? onOpenRecent;
 
   /// Verse of the day shown above the input while it is empty.
-  final ValueListenable<VerseOfDayView?>? verseOfDay;
 
   /// Opens the verse of the day.
-  final ValueChanged<VerseOfDayView>? onOpenVerseOfDay;
 
   /// Optional callback invoked when tapping the bookmarks screen button.
   final VoidCallback? onOpenBookmarks;
@@ -436,36 +430,6 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           ),
         ),
       );
-  }
-
-  Widget _buildVerseOfDay({required double bottomGap}) {
-    final listenable = widget.verseOfDay;
-    if (listenable == null) return const SizedBox.shrink();
-    // On short screens the card would push the input card and keypad
-    // out of view, so it is shown only when there is room.
-    if (MediaQuery.sizeOf(context).height < 680) {
-      return const SizedBox.shrink();
-    }
-    return ValueListenableBuilder<VerseOfDayView?>(
-      valueListenable: listenable,
-      builder: (context, data, _) {
-        return AnimatedSize(
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutCubic,
-          child: data == null
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: EdgeInsets.only(bottom: bottomGap),
-                  child: VerseOfDayCard(
-                    data: data,
-                    onOpen: widget.onOpenVerseOfDay == null
-                        ? null
-                        : () => widget.onOpenVerseOfDay!(data),
-                  ),
-                ),
-        );
-      },
-    );
   }
 
   String _formatRecentLabel(RecentPassage passage) {
@@ -968,7 +932,6 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  if (!hasInput) _buildVerseOfDay(bottomGap: 4),
                   if (widget.recentPassages.isNotEmpty) ...<Widget>[
                     _RecentPassagesBar(
                       recentPassages: widget.recentPassages,
@@ -1124,7 +1087,6 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
-                            _buildVerseOfDay(bottomGap: 12),
                             if (widget.recentPassages.isNotEmpty) ...<Widget>[
                               _RecentPassagesBar(
                                 recentPassages: widget.recentPassages,

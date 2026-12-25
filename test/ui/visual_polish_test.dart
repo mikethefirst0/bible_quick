@@ -1,23 +1,10 @@
 import 'package:bib_go/domain/book_sections.dart';
 import 'package:bib_go/domain/models/app_settings.dart';
-import 'package:bib_go/domain/verse_of_day.dart';
 import 'package:bib_go/ui/widgets/verse_action_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('verse of the day is stable within a day and valid', () {
-    final a = verseOfDayFor(DateTime(2026, 12, 25, 8));
-    final b = verseOfDayFor(DateTime(2026, 12, 25, 23));
-    expect(a, b);
-    expect(a.bookId, inInclusiveRange(1, 66));
-    final distinct = <Object>{
-      for (var d = 0; d < 60; d++) verseOfDayFor(DateTime(2027, 1, 1 + d)),
-    };
-    expect(distinct.length, greaterThan(20));
-    expect(verseOfDayCount, greaterThan(50));
-  });
-
   test('book sections cover the canon', () {
     expect(BookSection.of(1), BookSection.pentateuch);
     expect(BookSection.of(19), BookSection.poetry);

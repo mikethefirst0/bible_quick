@@ -45,7 +45,7 @@ const Map<int, String> defaultBookAbbreviations = <int, String>{
   41: 'Мк',
   42: 'Лк',
   43: 'Ин',
-  44: 'Деян',
+  44: 'Де',
   45: 'Рим',
   46: '1 Кор',
   47: '2 Кор',

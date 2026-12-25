@@ -1,4 +1,4 @@
-﻿import 'bible_translation.dart';
+import 'bible_translation.dart';
 
 /// Application theme selection.
 enum AppThemeMode {
@@ -162,7 +162,6 @@ class AppSettings {
     this.extendedMode = false,
     this.readingWidth = defaultReadingWidth,
     this.warmFilter = false,
-    this.showVerseOfDay = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
     this.shimmerAnimations = false,
@@ -212,7 +211,6 @@ class AppSettings {
         double.tryParse(map[_keyReadingWidth] ?? '') ?? defaultReadingWidth,
       ),
       warmFilter: parseBool(map[_keyWarmFilter], false),
-      showVerseOfDay: parseBool(map[_keyShowVerseOfDay], false),
       bookNumberInput: parseBool(map[_keyBookNumberInput], false),
       bookGridInput: parseBool(map[_keyBookGridInput], false),
       shimmerAnimations: parseBool(map[_keyShimmerAnimations], false),
@@ -254,10 +252,10 @@ class AppSettings {
   static const String _keyExtendedMode = 'extended_mode';
   static const String _keyReadingWidth = 'reading_width';
   static const String _keyWarmFilter = 'warm_filter';
-  static const String _keyShowVerseOfDay = 'show_verse_of_day';
   static const String _keyBookNumberInput = 'book_number_input';
   static const String _keyBookGridInput = 'book_grid_input';
-  static const String _keyShimmerAnimations = 'shimmer_animations_v2'; // v2: default flipped to off
+  static const String _keyShimmerAnimations =
+      'shimmer_animations_v2'; // v2: default flipped to off
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;
@@ -305,9 +303,6 @@ class AppSettings {
   /// Warm amber overlay for evening reading.
   final bool warmFilter;
 
-  /// Show the «стих дня» card on the home screen (off by default).
-  final bool showVerseOfDay;
-
   /// Advanced: type the canonical book number (1 = Бытие) instead of letters.
   final bool bookNumberInput;
 
@@ -348,7 +343,6 @@ class AppSettings {
     bool? extendedMode,
     double? readingWidth,
     bool? warmFilter,
-    bool? showVerseOfDay,
     bool? bookNumberInput,
     bool? bookGridInput,
     bool? shimmerAnimations,
@@ -369,7 +363,6 @@ class AppSettings {
           ? clampReadingWidth(readingWidth)
           : this.readingWidth,
       warmFilter: warmFilter ?? this.warmFilter,
-      showVerseOfDay: showVerseOfDay ?? this.showVerseOfDay,
       bookNumberInput: bookNumberInput ?? this.bookNumberInput,
       bookGridInput: bookGridInput ?? this.bookGridInput,
       shimmerAnimations: shimmerAnimations ?? this.shimmerAnimations,
@@ -390,7 +383,6 @@ class AppSettings {
       _keyExtendedMode: extendedMode.toString(),
       _keyReadingWidth: readingWidth.toStringAsFixed(0),
       _keyWarmFilter: warmFilter.toString(),
-      _keyShowVerseOfDay: showVerseOfDay.toString(),
       _keyBookNumberInput: bookNumberInput.toString(),
       _keyBookGridInput: bookGridInput.toString(),
       _keyShimmerAnimations: shimmerAnimations.toString(),
@@ -412,7 +404,6 @@ class AppSettings {
         other.extendedMode == extendedMode &&
         other.readingWidth == readingWidth &&
         other.warmFilter == warmFilter &&
-        other.showVerseOfDay == showVerseOfDay &&
         other.bookNumberInput == bookNumberInput &&
         other.bookGridInput == bookGridInput &&
         other.shimmerAnimations == shimmerAnimations;
@@ -431,7 +422,6 @@ class AppSettings {
     extendedMode,
     readingWidth,
     warmFilter,
-    showVerseOfDay,
     bookNumberInput,
     bookGridInput,
     shimmerAnimations,

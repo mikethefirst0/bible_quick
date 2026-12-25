@@ -340,13 +340,6 @@ Future<void> showReaderSettingsSheet(
                     onChanged: (v) =>
                         notifier.update(settings.copyWith(leftHandedMode: v)),
                   ),
-                  SwitchListTile(
-                    key: const Key('settings_verse_of_day_switch'),
-                    title: const Text('Стих дня на главном экране'),
-                    value: settings.showVerseOfDay,
-                    onChanged: (v) =>
-                        notifier.update(settings.copyWith(showVerseOfDay: v)),
-                  ),
                   const SizedBox(height: 24),
                   const Divider(),
                   Padding(

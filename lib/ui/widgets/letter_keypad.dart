@@ -130,10 +130,8 @@ class LetterKeypad extends StatelessWidget {
                   ),
                   SizedBox(width: horizontalGap),
                 ],
-                Spacer(flex: columns - _bookDigits.length - 1),
-                if (columns - _bookDigits.length - 1 > 0)
-                  SizedBox(width: horizontalGap),
                 Expanded(
+                  flex: columns - _bookDigits.length,
                   child: SizedBox(
                     height: keyHeight,
                     child: Semantics(

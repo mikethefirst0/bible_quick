@@ -1,4 +1,4 @@
-import 'package:dynamic_color/dynamic_color.dart';
+﻿import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -15,8 +15,6 @@ import 'domain/models/bible_translation.dart';
 import 'domain/models/book.dart';
 import 'domain/models/launch_passage.dart';
 import 'domain/models/recent_passage.dart';
-import 'domain/book_abbreviations.dart';
-import 'domain/verse_of_day.dart';
 import 'domain/versification_mapper.dart';
 import 'ui/about_screen.dart';
 import 'ui/app_settings_notifier.dart';
@@ -35,7 +33,6 @@ import 'ui/reader_screen.dart';
 import 'ui/recent_passages_notifier.dart';
 import 'ui/search_screen.dart';
 import 'ui/settings_sheet.dart';
-import 'ui/widgets/verse_of_day_card.dart';
 import 'ui/widgets/metallic_shimmer.dart';
 
 void main() {
@@ -195,9 +192,6 @@ class _AppRootState extends State<_AppRoot> {
   LaunchPassage? _pendingExternalPassage;
   bool _isHandlingExternalPassage = false;
   bool _disposed = false;
-  final ValueNotifier<VerseOfDayView?> _verseOfDay =
-      ValueNotifier<VerseOfDayView?>(null);
-  String? _verseOfDayKey;
 
   @override
   void initState() {
@@ -212,55 +206,6 @@ class _AppRootState extends State<_AppRoot> {
     _launcherBridge.setOnExternalPassageOpened(_handleExternalPassageOpened);
     _initialize();
     _loadCrossReferences();
-    _stateNotifier.addListener(_refreshVerseOfDay);
-  }
-
-  Future<void> _refreshVerseOfDay() async {
-    final repository = _repository;
-    if (repository == null || _disposed) return;
-    final translation = _activeTranslation;
-    final enabled = _settingsNotifier?.value.showVerseOfDay ?? false;
-    final now = DateTime.now();
-    final key =
-        '$enabled-${translation.id}-${now.year}-${now.month}-${now.day}';
-    if (key == _verseOfDayKey) return;
-    _verseOfDayKey = key;
-    if (!enabled) {
-      _verseOfDay.value = null;
-      return;
-    }
-    try {
-      final canonical = verseOfDayFor(now);
-      final mapped = convertVerseReference(
-        canonical,
-        from: BibleTranslation.nwt,
-        to: translation,
-      );
-      final verse = await repository.getVerse(
-        mapped.bookId,
-        mapped.chapter,
-        mapped.verse,
-        translation: translation,
-      );
-      final book = await repository.getBookById(mapped.bookId);
-      if (_disposed) return;
-      if (verse == null || book == null) {
-        _verseOfDay.value = null;
-        return;
-      }
-      final localized = localizeBookForTranslation(book, translation);
-      _verseOfDay.value = VerseOfDayView(
-        bookId: canonical.bookId,
-        chapter: canonical.chapter,
-        verse: canonical.verse,
-        reference:
-            '${bookAbbreviationFor(localized)} ${mapped.chapter}:${mapped.verse}',
-        text: verse.text,
-      );
-    } catch (e) {
-      _verseOfDayKey = null;
-      debugPrint('Verse of the day unavailable: $e');
-    }
   }
 
   Future<void> _loadCrossReferences() async {
@@ -478,11 +423,10 @@ class _AppRootState extends State<_AppRoot> {
       final settingsNotifier = AppSettingsNotifier(repository);
       final recentPassagesNotifier = RecentPassagesNotifier(repository);
 
+      // Upsert every launch: keeps book codes in sync with assets/books.csv
+      // after scheme changes (e.g. ИЯ→ИС, ДЯ→ДЕ in 1.2.1).
+      await repository.loadBooksFromAssets();
       var books = await repository.getAllBooks();
-      if (books.length != 66) {
-        await repository.loadBooksFromAssets();
-        books = await repository.getAllBooks();
-      }
       await bookmarksNotifier.load();
       await settingsNotifier.load();
       await recentPassagesNotifier.load();
@@ -540,7 +484,6 @@ class _AppRootState extends State<_AppRoot> {
       _recentPassagesNotifier = recentPassagesNotifier;
 
       settingsNotifier.addListener(_syncThemeSettings);
-      settingsNotifier.addListener(_refreshVerseOfDay);
       recentPassagesNotifier.addListener(_syncWidgetFromRecent);
       widget.onSettingsChanged(settingsNotifier.value);
 
@@ -1014,14 +957,11 @@ class _AppRootState extends State<_AppRoot> {
       _launcherBridge.dispose();
     }
     _settingsNotifier?.removeListener(_syncThemeSettings);
-    _settingsNotifier?.removeListener(_refreshVerseOfDay);
     _recentPassagesNotifier?.removeListener(_syncWidgetFromRecent);
     _settingsNotifier?.dispose();
     _recentPassagesNotifier?.dispose();
     _bookmarksNotifier?.dispose();
-    _stateNotifier.removeListener(_refreshVerseOfDay);
     _stateNotifier.dispose();
-    _verseOfDay.dispose();
     _openedDatabase?.close();
     super.dispose();
   }
@@ -1107,17 +1047,6 @@ class _AppRootState extends State<_AppRoot> {
                       _openReaderForReference(context, reference),
                   onOpenRecent: (passage) =>
                       _openRecent(context, state.books, passage),
-                  verseOfDay: _verseOfDay,
-                  onOpenVerseOfDay: (data) => _openRecent(
-                    context,
-                    state.books,
-                    RecentPassage(
-                      bookId: data.bookId,
-                      chapter: data.chapter,
-                      verse: data.verse,
-                      openedAt: 0,
-                    ),
-                  ),
                   onOpenSearch: () => _openSearch(context, state.books),
                   onOpenBookmarks: () => _openBookmarks(context, state.books),
                   onOpenMemorization: () =>
