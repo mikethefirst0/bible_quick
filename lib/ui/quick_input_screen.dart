@@ -980,9 +980,13 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     return state.phase == InputPhase.selectingBook
         ? LetterKeypad(
             state: state,
+            // First letters keep fixed places; letters that only continue a
+            // code (У, Х, Ц…) appear after them while reachable.
             letters: <String>[
               for (final l in _letters)
-                if (_startLetters.contains(l) ||
+                if (_startLetters.contains(l)) l,
+              for (final l in _letters)
+                if (!_startLetters.contains(l) &&
                     state.allowedCodeKeys.contains(l))
                   l,
             ],
@@ -1008,62 +1012,76 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     required InputState state,
     required bool hasInput,
   }) {
-    // The header is loosely flexible and scrolls when space is short (large
-    // font scale, insets), so the column can never overflow; the keypad keeps
-    // the remaining space and stays pinned to the bottom.
+    final isGrid = _gridStep(state) != null;
+    final header = SingleChildScrollView(
+      key: const Key('quick_input_scroll'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (widget.recentPassages.isNotEmpty) ...<Widget>[
+            _RecentPassagesBar(
+              recentPassages: widget.recentPassages,
+              formatLabel: _formatRecentLabel,
+              onOpenRecent: widget.onOpenRecent,
+            ),
+            const SizedBox(height: 4),
+          ],
+          StaggeredEntrance(
+            index: 1,
+            child: _buildInputCard(
+              theme: theme,
+              colorScheme: colorScheme,
+              state: state,
+              hasInput: hasInput,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _buildHintOrCandidatePanel(state),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+    final keypad = StaggeredEntrance(
+      index: 3,
+      // Tile grids scroll by themselves and use the full height.
+      child: isGrid
+          ? _buildKeypadWidget(state)
+          : SingleChildScrollView(child: _buildKeypadWidget(state)),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
       child: LayoutBuilder(
         builder: (context, box) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            // The header may take at most 40% of the height and scrolls beyond
-            // that; whatever it does not use goes to the keypad, which stays
-            // pinned to the bottom edge and does not jump while typing.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
-              child: SingleChildScrollView(
-                key: const Key('quick_input_scroll'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (widget.recentPassages.isNotEmpty) ...<Widget>[
-                      _RecentPassagesBar(
-                        recentPassages: widget.recentPassages,
-                        formatLabel: _formatRecentLabel,
-                        onOpenRecent: widget.onOpenRecent,
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    StaggeredEntrance(
-                      index: 1,
-                      child: _buildInputCard(
-                        theme: theme,
-                        colorScheme: colorScheme,
-                        state: state,
-                        hasInput: hasInput,
-                      ),
+          children: isGrid
+              ? <Widget>[
+                  // Tile grids: the header is capped at 40% and the grid
+                  // takes everything below it.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+                    child: header,
+                  ),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: keypad,
                     ),
-                    const SizedBox(height: 4),
-                    _buildHintOrCandidatePanel(state),
-                    const SizedBox(height: 4),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: StaggeredEntrance(
-                  index: 3,
-                  // Tile grids scroll by themselves and use the full height.
-                  child: _gridStep(state) != null
-                      ? _buildKeypadWidget(state)
-                      : SingleChildScrollView(child: _buildKeypadWidget(state)),
-                ),
-              ),
-            ),
-          ],
+                  ),
+                ]
+              : <Widget>[
+                  // Keys: the keypad keeps its natural height at the bottom
+                  // (at most 62%), and the hint card with the possible
+                  // continuations gets all the space above it.
+                  Expanded(
+                    child: Align(alignment: Alignment.topCenter, child: header),
+                  ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: box.maxHeight * 0.62,
+                    ),
+                    child: keypad,
+                  ),
+                ],
         ),
       ),
     );

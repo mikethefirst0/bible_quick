@@ -122,10 +122,10 @@ void main() {
           MaterialApp(home: QuickInputScreen(books: allBooks)),
         );
 
-        // Select Руфь (Р -> Ф, 4 chapters)
+        // Select Руфь (Р -> У, 4 chapters)
         await tester.tap(find.byKey(const Key('code_key_Р')));
         await tester.pump();
-        await tester.tap(find.byKey(const Key('code_key_Ф')));
+        await tester.tap(find.byKey(const Key('code_key_У')));
         await tester.pump();
 
         expect(find.byKey(const Key('num_open_key')), findsOneWidget);
@@ -243,7 +243,7 @@ void main() {
         for (final label in const <String>[
           'М',
           'Ф',
-          'Х',
+          'И',
           'Л',
           'Р',
           'Матфея',

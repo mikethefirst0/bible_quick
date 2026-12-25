@@ -43,7 +43,7 @@ class BookCodeSchemeCard extends StatelessWidget {
 
   static const List<_SchemeBranch> _ruBranches = <_SchemeBranch>[
     (letter: 'Ф', bookName: 'Матфея'),
-    (letter: 'Х', bookName: 'Михея'),
+    (letter: 'И', bookName: 'Михея'),
     (letter: 'Л', bookName: 'Малахия'),
     (letter: 'Р', bookName: 'Марка'),
   ];

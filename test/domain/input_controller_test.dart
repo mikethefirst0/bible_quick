@@ -170,7 +170,7 @@ void main() {
       // Руфь (4 chapters): digits >= 5 are blocked
       final ruth = InputController(allBooks);
       ruth.inputCodeChar('Р');
-      ruth.inputCodeChar('Ф');
+      ruth.inputCodeChar('У');
       expect(ruth.state.allowedDigits, <int>{1, 2, 3, 4});
       ruth.inputDigit(5);
       expect(ruth.state.chapterInput, isEmpty);
@@ -447,7 +447,7 @@ void main() {
       // Руфь (4 chapters): any first digit is final.
       final ruth = InputController(allBooks);
       ruth.inputCodeChar('Р');
-      ruth.inputCodeChar('Ф');
+      ruth.inputCodeChar('У');
       expect(ruth.inputDigit(1).formattedDisplay, 'Руфь 1:');
     });
 
@@ -476,7 +476,7 @@ void main() {
         expect(unwound.phase, InputPhase.selectingBook);
         expect(unwound.bookCodePrefix, 'М');
         expect(unwound.matchingBooks.map((b) => b.code).toList(), <String>[
-          'МХ',
+          'МИ',
           'МЛ',
           'МФ',
           'МР',

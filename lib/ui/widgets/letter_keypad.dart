@@ -49,9 +49,10 @@ class LetterKeypad extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final useSixColumns =
-            letters.length > _columns * 5 &&
-            constraints.maxWidth >= _compactMinWidth;
+        // Six compact columns whenever the width allows: 20 first letters
+        // take four rows with spare cells for letters that appear later, so
+        // the keypad keeps its height while typing.
+        final useSixColumns = constraints.maxWidth >= _compactMinWidth;
         final columns = useSixColumns ? _compactColumns : _columns;
         final horizontalGap = useSixColumns ? 6.0 : 8.0;
         final verticalGap = useSixColumns ? 4.0 : 8.0;
