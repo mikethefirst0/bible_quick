@@ -323,7 +323,10 @@ abstract final class AppTheme {
   /// Maps [AppThemeMode] to Flutter's [ThemeMode].
   static ThemeMode resolveThemeMode(AppThemeMode mode) {
     return switch (mode) {
-      AppThemeMode.system || AppThemeMode.wallpaper => ThemeMode.system,
+      AppThemeMode.system ||
+      AppThemeMode.wallpaper ||
+      AppThemeMode.goldSystem ||
+      AppThemeMode.silverSystem => ThemeMode.system,
       AppThemeMode.light ||
       AppThemeMode.goldLight ||
       AppThemeMode.silverLight => ThemeMode.light,
@@ -337,8 +340,9 @@ abstract final class AppTheme {
   /// Light-slot theme for [mode].
   static ThemeData resolveLightTheme(AppThemeMode mode) {
     return switch (mode) {
-      AppThemeMode.goldLight => goldLightTheme(),
-      AppThemeMode.silverLight => silverLightTheme(),
+      AppThemeMode.goldLight || AppThemeMode.goldSystem => goldLightTheme(),
+      AppThemeMode.silverLight ||
+      AppThemeMode.silverSystem => silverLightTheme(),
       _ => lightTheme(),
     };
   }
@@ -347,8 +351,8 @@ abstract final class AppTheme {
   static ThemeData resolveDarkTheme(AppThemeMode mode) {
     return switch (mode) {
       AppThemeMode.amoled => amoledTheme(),
-      AppThemeMode.goldDark => goldDarkTheme(),
-      AppThemeMode.silverDark => silverDarkTheme(),
+      AppThemeMode.goldDark || AppThemeMode.goldSystem => goldDarkTheme(),
+      AppThemeMode.silverDark || AppThemeMode.silverSystem => silverDarkTheme(),
       _ => darkTheme(),
     };
   }

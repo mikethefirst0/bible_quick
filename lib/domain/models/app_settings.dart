@@ -28,6 +28,114 @@ enum AppThemeMode {
 
   /// Material You palette from the wallpaper (Android 12+), else default.
   wallpaper,
+
+  /// Gold palette following the system light/dark setting.
+  goldSystem,
+
+  /// Silver palette following the system light/dark setting.
+  silverSystem,
+}
+
+/// Colour family shown as the first row of theme chips.
+enum ThemePalette {
+  /// Gold accents.
+  gold,
+
+  /// Silver accents.
+  silver,
+
+  /// Plain Material 3.
+  standard,
+
+  /// Material You wallpaper colours.
+  wallpaper,
+}
+
+/// Brightness shown as the second, dependent row of theme options.
+enum ThemeBrightness {
+  /// Follow the OS.
+  system,
+
+  /// Light.
+  light,
+
+  /// Dark.
+  dark,
+
+  /// Pure black (standard palette only).
+  amoled,
+}
+
+/// Splits [AppThemeMode] into palette + brightness and back.
+extension AppThemeModeParts on AppThemeMode {
+  /// Palette of this mode.
+  ThemePalette get palette => switch (this) {
+    AppThemeMode.goldLight ||
+    AppThemeMode.goldDark ||
+    AppThemeMode.goldSystem => ThemePalette.gold,
+    AppThemeMode.silverLight ||
+    AppThemeMode.silverDark ||
+    AppThemeMode.silverSystem => ThemePalette.silver,
+    AppThemeMode.wallpaper => ThemePalette.wallpaper,
+    _ => ThemePalette.standard,
+  };
+
+  /// Brightness of this mode.
+  ThemeBrightness get brightness => switch (this) {
+    AppThemeMode.light ||
+    AppThemeMode.goldLight ||
+    AppThemeMode.silverLight => ThemeBrightness.light,
+    AppThemeMode.dark ||
+    AppThemeMode.goldDark ||
+    AppThemeMode.silverDark => ThemeBrightness.dark,
+    AppThemeMode.amoled => ThemeBrightness.amoled,
+    _ => ThemeBrightness.system,
+  };
+
+  /// Brightness options available for [palette].
+  static List<ThemeBrightness> brightnessesFor(ThemePalette palette) =>
+      switch (palette) {
+        ThemePalette.standard => ThemeBrightness.values,
+        ThemePalette.wallpaper => const <ThemeBrightness>[
+          ThemeBrightness.system,
+        ],
+        _ => const <ThemeBrightness>[
+          ThemeBrightness.system,
+          ThemeBrightness.light,
+          ThemeBrightness.dark,
+        ],
+      };
+
+  /// Combines [palette] and [brightness]; AMOLED falls back to dark
+  /// for metal palettes.
+  static AppThemeMode compose(
+    ThemePalette palette,
+    ThemeBrightness brightness,
+  ) {
+    final b =
+        brightness == ThemeBrightness.amoled && palette != ThemePalette.standard
+        ? ThemeBrightness.dark
+        : brightness;
+    return switch (palette) {
+      ThemePalette.wallpaper => AppThemeMode.wallpaper,
+      ThemePalette.gold => switch (b) {
+        ThemeBrightness.light => AppThemeMode.goldLight,
+        ThemeBrightness.system => AppThemeMode.goldSystem,
+        _ => AppThemeMode.goldDark,
+      },
+      ThemePalette.silver => switch (b) {
+        ThemeBrightness.light => AppThemeMode.silverLight,
+        ThemeBrightness.system => AppThemeMode.silverSystem,
+        _ => AppThemeMode.silverDark,
+      },
+      ThemePalette.standard => switch (b) {
+        ThemeBrightness.light => AppThemeMode.light,
+        ThemeBrightness.dark => AppThemeMode.dark,
+        ThemeBrightness.amoled => AppThemeMode.amoled,
+        ThemeBrightness.system => AppThemeMode.system,
+      },
+    };
+  }
 }
 
 /// Typeface preference for Bible verse text in the reader.
@@ -57,6 +165,7 @@ class AppSettings {
     this.showVerseOfDay = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
+    this.shimmerAnimations = true,
   });
 
   /// Restores settings from SQLite `app_settings` string key-value rows.
@@ -106,6 +215,7 @@ class AppSettings {
       showVerseOfDay: parseBool(map[_keyShowVerseOfDay], false),
       bookNumberInput: parseBool(map[_keyBookNumberInput], false),
       bookGridInput: parseBool(map[_keyBookGridInput], false),
+      shimmerAnimations: parseBool(map[_keyShimmerAnimations], true),
     );
   }
 
@@ -147,6 +257,7 @@ class AppSettings {
   static const String _keyShowVerseOfDay = 'show_verse_of_day';
   static const String _keyBookNumberInput = 'book_number_input';
   static const String _keyBookGridInput = 'book_grid_input';
+  static const String _keyShimmerAnimations = 'shimmer_animations';
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;
@@ -203,6 +314,9 @@ class AppSettings {
   /// Optional: pick the book from a grid of abbreviation tiles in canon order.
   final bool bookGridInput;
 
+  /// Moving metallic glints on icons, keys and labels (can be turned off).
+  final bool shimmerAnimations;
+
   /// Copy with reading-appearance values (font size, line spacing, typeface)
   /// restored to their defaults; other preferences are kept.
   AppSettings withDefaultReadingAppearance() => copyWith(
@@ -237,6 +351,7 @@ class AppSettings {
     bool? showVerseOfDay,
     bool? bookNumberInput,
     bool? bookGridInput,
+    bool? shimmerAnimations,
   }) {
     return AppSettings(
       fontSize: fontSize != null ? clampFontSize(fontSize) : this.fontSize,
@@ -257,6 +372,7 @@ class AppSettings {
       showVerseOfDay: showVerseOfDay ?? this.showVerseOfDay,
       bookNumberInput: bookNumberInput ?? this.bookNumberInput,
       bookGridInput: bookGridInput ?? this.bookGridInput,
+      shimmerAnimations: shimmerAnimations ?? this.shimmerAnimations,
     );
   }
 
@@ -277,6 +393,7 @@ class AppSettings {
       _keyShowVerseOfDay: showVerseOfDay.toString(),
       _keyBookNumberInput: bookNumberInput.toString(),
       _keyBookGridInput: bookGridInput.toString(),
+      _keyShimmerAnimations: shimmerAnimations.toString(),
     };
   }
 
@@ -297,7 +414,8 @@ class AppSettings {
         other.warmFilter == warmFilter &&
         other.showVerseOfDay == showVerseOfDay &&
         other.bookNumberInput == bookNumberInput &&
-        other.bookGridInput == bookGridInput;
+        other.bookGridInput == bookGridInput &&
+        other.shimmerAnimations == shimmerAnimations;
   }
 
   @override
@@ -316,6 +434,7 @@ class AppSettings {
     showVerseOfDay,
     bookNumberInput,
     bookGridInput,
+    shimmerAnimations,
   );
 
   @override

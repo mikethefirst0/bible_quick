@@ -21,6 +21,12 @@ class MetallicShimmer extends StatefulWidget {
   /// `pumpAndSettle` can finish).
   static bool animationsEnabled = true;
 
+  /// User preference «Анимации блеска»; listened to live.
+  static final ValueNotifier<bool> userEnabled = ValueNotifier<bool>(true);
+
+  /// Whether moving glints should run at all.
+  static bool get enabled => animationsEnabled && userEnabled.value;
+
   /// Widget whose opaque pixels receive the metal.
   final Widget child;
 
@@ -43,10 +49,24 @@ class _MetallicShimmerState extends State<MetallicShimmer>
   );
 
   @override
+  void initState() {
+    super.initState();
+    MetallicShimmer.userEnabled.addListener(_sync);
+  }
+
+  void _sync() {
+    if (mounted) _update();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _update();
+  }
+
+  void _update() {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (MetallicShimmer.animationsEnabled && !reduce) {
+    if (MetallicShimmer.enabled && !reduce) {
       if (!_controller.isAnimating) {
         _controller.repeat();
       }
@@ -57,6 +77,7 @@ class _MetallicShimmerState extends State<MetallicShimmer>
 
   @override
   void dispose() {
+    MetallicShimmer.userEnabled.removeListener(_sync);
     _controller.dispose();
     super.dispose();
   }

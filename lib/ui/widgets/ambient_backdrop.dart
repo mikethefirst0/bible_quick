@@ -26,7 +26,7 @@ class _AmbientBackdropState extends State<AmbientBackdrop>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce || !MetallicShimmer.animationsEnabled) {
+    if (reduce || !MetallicShimmer.enabled) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();
@@ -124,7 +124,7 @@ class StaggeredEntrance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce || !MetallicShimmer.animationsEnabled) return child;
+    if (reduce || !MetallicShimmer.enabled) return child;
     final total = 420 + index * 60;
     final start = (index * 60) / total;
     return TweenAnimationBuilder<double>(

@@ -5,6 +5,7 @@ import 'expressive_press.dart';
 
 import '../../domain/input_controller.dart';
 import '../app_theme.dart';
+import 'metallic_shimmer.dart';
 
 /// Touch numeric keypad for chapter and verse entry (`0`–`9`, `:`, `⌫`, `Открыть`),
 /// supporting standard and mirrored left-handed layouts.
@@ -239,7 +240,11 @@ class NumericKeypad extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
             ),
           ),
-          child: const Icon(Icons.backspace_outlined, size: 22),
+          child: const MetallicIcon(
+            Icons.backspace_outlined,
+            size: 22,
+            phase: 0.3,
+          ),
         ),
       ),
     );

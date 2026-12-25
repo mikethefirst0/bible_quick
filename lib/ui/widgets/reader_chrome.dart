@@ -221,7 +221,7 @@ class _ReaderSkeletonState extends State<ReaderSkeleton>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce || !MetallicShimmer.animationsEnabled) {
+    if (reduce || !MetallicShimmer.enabled) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
       _controller.repeat();

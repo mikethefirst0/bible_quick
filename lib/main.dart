@@ -36,6 +36,7 @@ import 'ui/recent_passages_notifier.dart';
 import 'ui/search_screen.dart';
 import 'ui/settings_sheet.dart';
 import 'ui/widgets/verse_of_day_card.dart';
+import 'ui/widgets/metallic_shimmer.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -95,6 +96,7 @@ class _BibleQuickAppState extends State<BibleQuickApp> {
       builder: (context, settings, _) {
         return DynamicColorBuilder(
           builder: (lightDynamic, darkDynamic) {
+            MetallicShimmer.userEnabled.value = settings.shimmerAnimations;
             final wallpaper = settings.themeMode == AppThemeMode.wallpaper;
             return MaterialApp(
               title: 'Библия',

@@ -84,17 +84,52 @@ Future<void> showReaderSettingsSheet(
                     spacing: 8,
                     runSpacing: 8,
                     children: <Widget>[
-                      for (final mode in AppThemeMode.values)
+                      for (final palette in ThemePalette.values)
                         ChoiceChip(
-                          key: Key('settings_theme_${mode.name}'),
-                          label: Text(_themeLabel(mode)),
-                          selected: settings.themeMode == mode,
+                          key: Key('settings_palette_${palette.name}'),
+                          label: Text(_paletteLabel(palette)),
+                          selected: settings.themeMode.palette == palette,
                           onSelected: (_) => notifier.update(
-                            settings.copyWith(themeMode: mode),
+                            settings.copyWith(
+                              themeMode: AppThemeModeParts.compose(
+                                palette,
+                                settings.themeMode.brightness,
+                              ),
+                            ),
                           ),
                         ),
                     ],
                   ),
+                  if (AppThemeModeParts.brightnessesFor(
+                        settings.themeMode.palette,
+                      ).length >
+                      1) ...<Widget>[
+                    const SizedBox(height: 8),
+                    SegmentedButton<ThemeBrightness>(
+                      key: const Key('settings_brightness'),
+                      showSelectedIcon: false,
+                      segments: <ButtonSegment<ThemeBrightness>>[
+                        for (final b in AppThemeModeParts.brightnessesFor(
+                          settings.themeMode.palette,
+                        ))
+                          ButtonSegment<ThemeBrightness>(
+                            value: b,
+                            label: Text(_brightnessLabel(b)),
+                          ),
+                      ],
+                      selected: <ThemeBrightness>{
+                        settings.themeMode.brightness,
+                      },
+                      onSelectionChanged: (s) => notifier.update(
+                        settings.copyWith(
+                          themeMode: AppThemeModeParts.compose(
+                            settings.themeMode.palette,
+                            s.first,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   Row(
                     children: <Widget>[
@@ -227,6 +262,18 @@ Future<void> showReaderSettingsSheet(
                     onChanged: (v) =>
                         notifier.update(settings.copyWith(warmFilter: v)),
                   ),
+                  SwitchListTile(
+                    key: const Key('settings_shimmer_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Анимации блеска'),
+                    subtitle: const Text(
+                      'Переливы золота и серебра на значках, клавишах и подписях',
+                    ),
+                    value: settings.shimmerAnimations,
+                    onChanged: (v) => notifier.update(
+                      settings.copyWith(shimmerAnimations: v),
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Text('Шрифт текста', style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
@@ -338,19 +385,19 @@ Future<void> showReaderSettingsSheet(
   );
 }
 
-String _themeLabel(AppThemeMode mode) {
-  return switch (mode) {
-    AppThemeMode.system => 'Системная',
-    AppThemeMode.light => 'Светлая',
-    AppThemeMode.dark => 'Тёмная',
-    AppThemeMode.amoled => 'AMOLED',
-    AppThemeMode.goldLight => 'Золотая светлая',
-    AppThemeMode.goldDark => 'Золотая тёмная',
-    AppThemeMode.silverLight => 'Серебряная светлая',
-    AppThemeMode.silverDark => 'Серебряная тёмная',
-    AppThemeMode.wallpaper => 'Цвета обоев',
-  };
-}
+String _paletteLabel(ThemePalette p) => switch (p) {
+  ThemePalette.gold => 'Золотая',
+  ThemePalette.silver => 'Серебряная',
+  ThemePalette.standard => 'Обычная',
+  ThemePalette.wallpaper => 'Цвета обоев',
+};
+
+String _brightnessLabel(ThemeBrightness b) => switch (b) {
+  ThemeBrightness.system => 'Системная',
+  ThemeBrightness.light => 'Светлая',
+  ThemeBrightness.dark => 'Тёмная',
+  ThemeBrightness.amoled => 'AMOLED',
+};
 
 class _ResetButton extends StatelessWidget {
   const _ResetButton({

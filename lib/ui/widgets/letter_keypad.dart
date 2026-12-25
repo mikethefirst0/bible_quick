@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'expressive_press.dart';
 
 import '../../domain/input_controller.dart';
+import 'metallic_shimmer.dart';
 
 /// Touch keypad of book-code digits (`1`, `2`, `3`), Cyrillic letters, and backspace.
 class LetterKeypad extends StatelessWidget {
@@ -132,7 +133,13 @@ class LetterKeypad extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        icon: const Icon(Icons.backspace_outlined, size: 20),
+                        icon: hasPrefix
+                            ? const MetallicIcon(
+                                Icons.backspace_outlined,
+                                size: 20,
+                                phase: 0.3,
+                              )
+                            : const Icon(Icons.backspace_outlined, size: 20),
                         label: const Text('Стереть'),
                       ),
                     ),
@@ -207,7 +214,12 @@ class LetterKeypad extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
             ),
-            child: Text(label),
+            child: enabled
+                ? MetallicShimmer(
+                    phase: (label.codeUnitAt(0) % 10) / 10,
+                    child: Text(label),
+                  )
+                : Text(label),
           ),
         ),
       ),

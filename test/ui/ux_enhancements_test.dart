@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:bib_go/data/bible_database.dart';
 import 'package:bib_go/data/bible_repository.dart';
@@ -302,7 +302,9 @@ void main() {
         await tester.tap(find.byKey(const Key('open_sheet')));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('settings_theme_amoled')));
+        await tester.tap(find.byKey(const Key('settings_palette_standard')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('AMOLED'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(
           find.byKey(const Key('settings_font_serif')),
@@ -333,7 +335,7 @@ void main() {
 
         // Close modal bottom sheet cleanly before rendering AboutScreen
         Navigator.of(
-          tester.element(find.byKey(const Key('settings_theme_amoled'))),
+          tester.element(find.byKey(const Key('settings_palette_standard'))),
         ).pop();
         await tester.pumpAndSettle();
 

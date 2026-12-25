@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:bib_go/data/bible_database.dart';
 import 'package:bib_go/data/bible_repository.dart';
@@ -84,8 +84,8 @@ void main() {
         find.byKey(const Key('settings_translation_nwt_en')),
         findsNothing,
       );
-      expect(find.byKey(const Key('settings_theme_goldLight')), findsOne);
-      expect(find.byKey(const Key('settings_theme_silverDark')), findsOne);
+      expect(find.byKey(const Key('settings_palette_gold')), findsOne);
+      expect(find.byKey(const Key('settings_palette_silver')), findsOne);
 
       await tester.tap(find.byKey(const Key('settings_font_size_reset')));
       await tester.pumpAndSettle();
