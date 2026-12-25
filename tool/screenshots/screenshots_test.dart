@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:bib_go/data/bible_database.dart';
 import 'package:bib_go/data/bible_repository.dart';
