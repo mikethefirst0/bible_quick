@@ -1,0 +1,372 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'widgets/metallic_shimmer.dart';
+import 'extended_mode_notifier.dart';
+import '../domain/models/app_settings.dart';
+import '../domain/models/bible_translation.dart';
+import 'app_settings_notifier.dart';
+
+/// Opens a modal bottom sheet to configure translation, theme, typography,
+/// wakelock, auto-open behavior, and left-handed keypad layout.
+Future<void> showReaderSettingsSheet(
+  BuildContext context,
+  AppSettingsNotifier notifier, {
+  Future<bool> Function(BibleTranslation target)? onSelectTranslation,
+  bool hasNwtImported = true,
+  Set<BibleTranslation>? importedTranslations,
+}) {
+  final effectiveImported =
+      importedTranslations ??
+      <BibleTranslation>{
+        BibleTranslation.synodal,
+        if (hasNwtImported) BibleTranslation.nwt,
+      };
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      return SafeArea(
+        child: ValueListenableBuilder<AppSettings>(
+          valueListenable: notifier,
+          builder: (context, settings, _) {
+            final theme = Theme.of(context);
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    'Настройки чтения и ввода',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const MetallicOrnament(width: 200),
+                  const SizedBox(height: 12),
+                  Text('Перевод Библии', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final translation in visibleTranslations())
+                        ChoiceChip(
+                          key: Key('settings_translation_${translation.id}'),
+                          label: Text(
+                            translation.requiresEpubImport &&
+                                    !effectiveImported.contains(translation)
+                                ? '${translation.shortLabel} (импорт EPUB)'
+                                : translation.displayName,
+                          ),
+                          selected: settings.translation == translation,
+                          onSelected: (_) async {
+                            if (settings.translation == translation) {
+                              return;
+                            }
+                            if (onSelectTranslation != null) {
+                              await onSelectTranslation(translation);
+                            } else {
+                              await notifier.update(
+                                settings.copyWith(translation: translation),
+                              );
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Тема', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final mode in AppThemeMode.values)
+                        ChoiceChip(
+                          key: Key('settings_theme_${mode.name}'),
+                          label: Text(_themeLabel(mode)),
+                          selected: settings.themeMode == mode,
+                          onSelected: (_) => notifier.update(
+                            settings.copyWith(themeMode: mode),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          'Размер шрифта',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      Text(
+                        '${settings.fontSize.toStringAsFixed(0)} sp',
+                        key: const Key('settings_font_size_value'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      _ResetButton(
+                        key: const Key('settings_font_size_reset'),
+                        tooltip: 'Исходный размер шрифта',
+                        enabled:
+                            settings.fontSize != AppSettings.defaultFontSize,
+                        onPressed: () => notifier.update(
+                          settings.copyWith(
+                            fontSize: AppSettings.defaultFontSize,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    key: const Key('settings_font_size_slider'),
+                    min: AppSettings.minFontSize,
+                    max: AppSettings.maxFontSize,
+                    divisions: 20,
+                    value: settings.fontSize,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(fontSize: v)),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          'Межстрочный интервал',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      Text(
+                        settings.lineHeight.toStringAsFixed(2),
+                        key: const Key('settings_line_height_value'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      _ResetButton(
+                        key: const Key('settings_line_height_reset'),
+                        tooltip: 'Исходный интервал',
+                        enabled:
+                            settings.lineHeight !=
+                            AppSettings.defaultLineHeight,
+                        onPressed: () => notifier.update(
+                          settings.copyWith(
+                            lineHeight: AppSettings.defaultLineHeight,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    key: const Key('settings_line_height_slider'),
+                    min: AppSettings.minLineHeight,
+                    max: AppSettings.maxLineHeight,
+                    divisions: 13,
+                    value: settings.lineHeight,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(lineHeight: v)),
+                  ),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          'Ширина колонки',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      Text(
+                        '${settings.readingWidth.round()}',
+                        key: const Key('settings_reading_width_value'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      _ResetButton(
+                        key: const Key('settings_reading_width_reset'),
+                        tooltip: 'Исходная ширина',
+                        enabled:
+                            settings.readingWidth !=
+                            AppSettings.defaultReadingWidth,
+                        onPressed: () => notifier.update(
+                          settings.copyWith(
+                            readingWidth: AppSettings.defaultReadingWidth,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    key: const Key('settings_reading_width_slider'),
+                    min: AppSettings.minReadingWidth,
+                    max: AppSettings.maxReadingWidth,
+                    divisions: 13,
+                    value: settings.readingWidth,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(readingWidth: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('settings_warm_filter_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Тёплый фильтр'),
+                    subtitle: const Text(
+                      'Янтарный оттенок для вечернего чтения',
+                    ),
+                    value: settings.warmFilter,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(warmFilter: v)),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Шрифт текста', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: <Widget>[
+                      ChoiceChip(
+                        key: const Key('settings_font_roboto'),
+                        label: const Text('Roboto'),
+                        selected:
+                            settings.fontFamily == ReaderFontFamily.roboto,
+                        onSelected: (_) => notifier.update(
+                          settings.copyWith(
+                            fontFamily: ReaderFontFamily.roboto,
+                          ),
+                        ),
+                      ),
+                      ChoiceChip(
+                        key: const Key('settings_font_serif'),
+                        label: const Text('Serif'),
+                        selected: settings.fontFamily == ReaderFontFamily.serif,
+                        onSelected: (_) => notifier.update(
+                          settings.copyWith(fontFamily: ReaderFontFamily.serif),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    key: const Key('settings_reset_appearance_button'),
+                    onPressed:
+                        settings.withDefaultReadingAppearance() == settings &&
+                            settings.themeMode == AppSettings.defaultThemeMode
+                        ? null
+                        : () => notifier.update(
+                            settings.withDefaultReadingAppearance().copyWith(
+                              themeMode: AppSettings.defaultThemeMode,
+                            ),
+                          ),
+                    icon: const Icon(Icons.restart_alt),
+                    label: const Text('Вернуть исходное оформление'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Divider(),
+                  SwitchListTile(
+                    key: const Key('settings_wakelock_switch'),
+                    title: const Text('Не гасить экран при чтении'),
+                    value: settings.keepScreenOn,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(keepScreenOn: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('settings_auto_open_switch'),
+                    title: const Text('Автопереход после «:» (400 мс)'),
+                    value: settings.autoOpenVerse,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(autoOpenVerse: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('settings_left_handed_switch'),
+                    title: const Text('Режим для левшей'),
+                    subtitle: const Text('Зеркальная цифровая панель'),
+                    value: settings.leftHandedMode,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(leftHandedMode: v)),
+                  ),
+                  SwitchListTile(
+                    key: const Key('settings_verse_of_day_switch'),
+                    title: const Text('Стих дня на главном экране'),
+                    value: settings.showVerseOfDay,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(showVerseOfDay: v)),
+                  ),
+                  const SizedBox(height: 24),
+                  const Divider(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Text(
+                      'ДЛЯ ОПЫТНЫХ',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        letterSpacing: 1.6,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
+                    key: const Key('settings_book_number_input_switch'),
+                    title: const Text('Ввод по номеру книги'),
+                    subtitle: const Text(
+                      'Вместо букв — номер книги: 1 — Бытие, 40 — Матфея, '
+                      '66 — Откровение. Затем глава и стих как обычно.',
+                    ),
+                    value: settings.bookNumberInput,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(bookNumberInput: v)),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
+
+String _themeLabel(AppThemeMode mode) {
+  return switch (mode) {
+    AppThemeMode.system => 'Системная',
+    AppThemeMode.light => 'Светлая',
+    AppThemeMode.dark => 'Тёмная',
+    AppThemeMode.amoled => 'AMOLED',
+    AppThemeMode.goldLight => 'Золотая светлая',
+    AppThemeMode.goldDark => 'Золотая тёмная',
+    AppThemeMode.silverLight => 'Серебряная светлая',
+    AppThemeMode.silverDark => 'Серебряная тёмная',
+    AppThemeMode.wallpaper => 'Цвета обоев',
+  };
+}
+
+class _ResetButton extends StatelessWidget {
+  const _ResetButton({
+    super.key,
+    required this.tooltip,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: const Icon(Icons.restart_alt),
+      onPressed: enabled ? onPressed : null,
+    );
+  }
+}

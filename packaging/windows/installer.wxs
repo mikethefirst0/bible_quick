@@ -1,0 +1,59 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!--
+    WiX Toolset v4/v5 MSI installer template for Windows 11 (x64).
+    Build command:
+      flutter build windows --release
+      wix build packaging\windows\installer.wxs -d ReleaseDir=build\windows\x64\runner\Release -o build\windows\installer\BibleQuick-1.0.0.msi
+  -->
+  <Package
+    Name="bib_go"
+    Language="1049"
+    Version="1.0.0.0"
+    Manufacturer="bib_go"
+    UpgradeCode="4F3A9C2E-7B1D-4D62-A985-1E6C8F4B2D90"
+    Scope="perUserOrMachine">
+
+    <SummaryInformation
+      Description="Fast offline Bible reader with abbreviation navigation."
+      Manufacturer="bib_go" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of bib_go is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="windows\runner\resources\app_icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="BibleQuick">
+        <Files Include="$(var.ReleaseDir)\**" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="BibleQuick">
+        <Component Id="StartMenuShortcut" Guid="A72E8B54-19D2-4A9E-8F14-7D2C6E5A3B18">
+          <Shortcut
+            Id="ApplicationStartMenuShortcut"
+            Name="bib_go"
+            Description="Fast offline Bible reader with abbreviation navigation."
+            Target="[INSTALLFOLDER]bib_go.exe"
+            WorkingDirectory="INSTALLFOLDER"
+            Icon="AppIcon.ico" />
+          <RemoveFolder Id="CleanUpShortCut" Directory="ApplicationProgramsFolder" On="uninstall" />
+          <RegistryValue
+            Root="HKCU"
+            Key="Software\BibleQuick\Installer"
+            Name="installed"
+            Type="integer"
+            Value="1"
+            KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="ProductFeature" Title="bib_go" Level="1">
+      <Files Include="$(var.ReleaseDir)\**" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

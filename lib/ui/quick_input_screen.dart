@@ -1,0 +1,1289 @@
+import 'extended_mode_notifier.dart';
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'widgets/verse_of_day_card.dart';
+import 'widgets/ambient_backdrop.dart';
+import 'widgets/book_number_keypad.dart';
+import '../domain/book_number_input.dart';
+
+import '../domain/book_abbreviations.dart';
+import '../domain/book_code_search.dart';
+import '../domain/hardware_keyboard_mapper.dart';
+import '../domain/extended_mode.dart';
+import '../domain/input_controller.dart';
+import '../domain/models/bible_translation.dart';
+import '../domain/models/book.dart';
+import '../domain/models/recent_passage.dart';
+import '../domain/versification_mapper.dart';
+import 'input_controller_notifier.dart';
+import 'widgets/book_code_scheme_card.dart';
+import 'widgets/book_codes_sheet.dart';
+import 'widgets/letter_keypad.dart';
+import 'widgets/metallic_shimmer.dart';
+import 'widgets/numeric_keypad.dart';
+import 'widgets/responsive_container.dart';
+
+enum _MoreMenuAction { translation, memorization, settings, reimport, about }
+
+/// Main quick-input screen with zero system keyboard, live preview, optional
+/// 400ms auto-open, recent places bar, left-handed numeric layout, and >=48dp keys.
+class QuickInputScreen extends StatefulWidget {
+  /// Creates a [QuickInputScreen].
+  const QuickInputScreen({
+    required this.books,
+    this.maxVersesByChapter = const <({int bookId, int chapter}), int>{},
+    this.recentPassages = const <RecentPassage>[],
+    this.autoOpenVerse = false,
+    this.bookNumberInput = false,
+    this.autoOpenDelay = const Duration(milliseconds: 400),
+    this.leftHandedMode = false,
+    this.backgroundAssetPath,
+    this.activeTranslation = BibleTranslation.nwt,
+    this.onToggleTranslation,
+    this.onSelectTranslation,
+    this.importedTranslations,
+    this.onOpenReference,
+    this.onOpenRecent,
+    this.onOpenBookmarks,
+    this.onAddBookmark,
+    this.onOpenSearch,
+    this.onOpenMemorization,
+    this.onImportEpub,
+    this.onOpenSettings,
+    this.onOpenAbout,
+    this.onPrefetchChapter,
+    this.onSecretGesture,
+    this.verseOfDay,
+    this.onOpenVerseOfDay,
+    super.key,
+  });
+
+  /// Catalog of Bible books.
+  final List<Book> books;
+
+  /// Per-chapter maximum verse numbers used to disable invalid verse digits.
+  final ChapterVerseCounts maxVersesByChapter;
+
+  /// Up to 5 recently opened Bible passages (newest first).
+  final List<RecentPassage> recentPassages;
+
+  /// Advanced mode: pick the book by its canonical number (1 = Бытие).
+  final bool bookNumberInput;
+
+  /// Whether entering verse digits after `:` auto-opens reading after [autoOpenDelay].
+  final bool autoOpenVerse;
+
+  /// Delay before auto-opening after the last verse digit is entered.
+  final Duration autoOpenDelay;
+
+  /// Whether to mirror the numeric keypad horizontally for left-handed users.
+  final bool leftHandedMode;
+
+  /// Optional subtle background image asset rendered behind the light/dark surface.
+  final String? backgroundAssetPath;
+
+  /// Active Bible translation used by book names and navigation hints.
+  final BibleTranslation activeTranslation;
+
+  /// Optional callback to toggle between NWT and Synodal translations.
+  final VoidCallback? onToggleTranslation;
+
+  /// Optional callback to select any supported [BibleTranslation].
+  final Future<void> Function(BibleTranslation target)? onSelectTranslation;
+
+  /// Set of translations currently imported in the local database.
+  final Set<BibleTranslation>? importedTranslations;
+
+  /// Callback invoked when the user confirms a valid chapter/verse reference.
+  final ValueChanged<ScriptureReference>? onOpenReference;
+
+  /// Callback invoked when tapping «Последнее» or a recent passage chip.
+  final ValueChanged<RecentPassage>? onOpenRecent;
+
+  /// Verse of the day shown above the input while it is empty.
+  final ValueListenable<VerseOfDayView?>? verseOfDay;
+
+  /// Opens the verse of the day.
+  final ValueChanged<VerseOfDayView>? onOpenVerseOfDay;
+
+  /// Optional callback invoked when tapping the bookmarks screen button.
+  final VoidCallback? onOpenBookmarks;
+
+  /// Optional callback invoked when bookmarking the current valid input without
+  /// leaving [QuickInputScreen].
+  final Future<void> Function(ScriptureReference reference)? onAddBookmark;
+
+  /// Optional callback invoked when tapping the search screen button.
+  final VoidCallback? onOpenSearch;
+
+  /// Optional callback opening the isolated verse memorization game.
+  final VoidCallback? onOpenMemorization;
+
+  /// Optional callback invoked when choosing to import or re-import an EPUB.
+  final VoidCallback? onImportEpub;
+
+  /// Optional callback opening the settings modal sheet.
+  final VoidCallback? onOpenSettings;
+
+  /// Optional callback opening the About screen.
+  final VoidCallback? onOpenAbout;
+
+  /// Optional callback asking the host to preload [chapter] of [book] in the
+  /// background while the user is still typing the reference.
+  final void Function(Book book, int chapter)? onPrefetchChapter;
+
+  /// Called after [extendedModeTapCount] quick taps on the Bible icon in the
+  /// top-left corner (toggles hidden translations).
+  final VoidCallback? onSecretGesture;
+
+  @override
+  State<QuickInputScreen> createState() => _QuickInputScreenState();
+}
+
+/// Extra wait before auto-opening when the typed verse could still grow by a
+/// digit (e.g. `1` in a chapter with 10+ verses).
+const Duration ambiguousVerseExtraDelay = Duration(milliseconds: 650);
+
+class _QuickInputScreenState extends State<QuickInputScreen> {
+  late InputControllerNotifier _notifier;
+  late List<String> _letters;
+  late Map<int, Book> _booksById;
+  final SecretTapCounter _secretTaps = SecretTapCounter();
+  Timer? _autoOpenTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initController();
+  }
+
+  void _initController() {
+    _notifier = InputControllerNotifier(
+      InputController(
+        widget.books,
+        maxVersesByChapter: widget.maxVersesByChapter,
+      ),
+    );
+    _letters = BookCodeSearch.extractBookCodeLetters(widget.books);
+    _booksById = <int, Book>{for (final b in widget.books) b.id: b};
+    _lastPrefetchKey = null;
+    _notifier.addListener(_maybePrefetchChapter);
+  }
+
+  String? _lastPrefetchKey;
+
+  void _maybePrefetchChapter() {
+    final callback = widget.onPrefetchChapter;
+    final state = _notifier.value;
+    final book = state.selectedBook;
+    if (callback == null || book == null) {
+      return;
+    }
+    final chapter = int.tryParse(state.chapterInput) ?? 1;
+    if (chapter < 1 || chapter > book.chapters) {
+      return;
+    }
+    final key = '${book.id}:$chapter';
+    if (key == _lastPrefetchKey) {
+      return;
+    }
+    _lastPrefetchKey = key;
+    callback(book, chapter);
+  }
+
+  @override
+  void didUpdateWidget(covariant QuickInputScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeTranslation != widget.activeTranslation) {
+      _cancelAutoOpen();
+      _notifier.dispose();
+      _initController();
+      return;
+    }
+    if (!identical(oldWidget.maxVersesByChapter, widget.maxVersesByChapter)) {
+      _notifier.updateMaxVersesByChapter(widget.maxVersesByChapter);
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelAutoOpen();
+    _notifier.dispose();
+    _bookNumberBuffer.dispose();
+    super.dispose();
+  }
+
+  void _cancelAutoOpen() {
+    _autoOpenTimer?.cancel();
+    _autoOpenTimer = null;
+  }
+
+  void _handleDigitPressed(int digit) {
+    _cancelAutoOpen();
+    _notifier.inputDigit(digit);
+    final state = _notifier.value;
+    // Wait for an actual verse digit: an automatic ':' after the chapter
+    // (e.g. «Мф 28:») must not auto-open the whole chapter.
+    if (widget.autoOpenVerse &&
+        state.phase == InputPhase.enteringVerse &&
+        state.verseNumber != null &&
+        state.canSubmit) {
+      // Ambiguous numbers (Деян 12:1 → maybe 12:10) get a little extra time.
+      final delay = state.isVerseInputExtendable
+          ? widget.autoOpenDelay + ambiguousVerseExtraDelay
+          : widget.autoOpenDelay;
+      _autoOpenTimer = Timer(delay, _handleSubmit);
+    }
+  }
+
+  void _handleColonPressed() {
+    _cancelAutoOpen();
+    _notifier.inputColon();
+  }
+
+  void _handleBackspacePressed() {
+    _cancelAutoOpen();
+    _notifier.backspace();
+  }
+
+  void _handleClearAll() {
+    _cancelAutoOpen();
+    _bookNumberBuffer.value = '';
+    _notifier.clear();
+  }
+
+  bool get _hasTranslationAction =>
+      (widget.onSelectTranslation != null ||
+          widget.onToggleTranslation != null) &&
+      visibleTranslations().length > 1;
+
+  void _handleTranslationAction() {
+    _cancelAutoOpen();
+    final select = widget.onSelectTranslation;
+    if (select == null) {
+      widget.onToggleTranslation?.call();
+      return;
+    }
+    final imported =
+        widget.importedTranslations ??
+        const <BibleTranslation>{BibleTranslation.synodal};
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          key: const Key('translation_picker_sheet'),
+          child: ListView(
+            shrinkWrap: true,
+            children: <Widget>[
+              const ListTile(
+                title: Text(
+                  'Перевод Библии',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              for (final t in visibleTranslations())
+                ListTile(
+                  key: Key('translation_option_${t.id}'),
+                  minTileHeight: 48,
+                  leading: Icon(
+                    t == widget.activeTranslation
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  title: Text(t.displayName),
+                  subtitle: t.requiresEpubImport && !imported.contains(t)
+                      ? const Text('Требуется импорт EPUB')
+                      : null,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    if (t != widget.activeTranslation) {
+                      select(t);
+                    }
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _openBookCodesSheet() {
+    _cancelAutoOpen();
+    showBookCodesSheet(
+      context,
+      books: widget.books,
+      onSelectBook: (book) {
+        _cancelAutoOpen();
+        _notifier.selectBook(book);
+      },
+    );
+  }
+
+  KeyEventResult _handleHardwareKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return KeyEventResult.ignored;
+    }
+
+    final hardware = HardwareKeyboard.instance;
+    final hasModifier =
+        hardware.isControlPressed ||
+        hardware.isAltPressed ||
+        hardware.isMetaPressed;
+
+    final action = mapHardwareKeyToQuickInputAction(
+      state: _notifier.value,
+      character: event.character,
+      isEnter:
+          event.logicalKey == LogicalKeyboardKey.enter ||
+          event.logicalKey == LogicalKeyboardKey.numpadEnter,
+      isBackspace: event.logicalKey == LogicalKeyboardKey.backspace,
+      isEscape: event.logicalKey == LogicalKeyboardKey.escape,
+      isSpace: event.logicalKey == LogicalKeyboardKey.space,
+      hasModifierKey: hasModifier,
+    );
+    if (action == null) {
+      return KeyEventResult.ignored;
+    }
+
+    switch (action) {
+      case QuickInputCodeChar(:final char):
+        _cancelAutoOpen();
+        _notifier.inputCodeChar(char);
+      case QuickInputDigit(:final digit):
+        _handleDigitPressed(digit);
+      case QuickInputColon():
+        _handleColonPressed();
+      case QuickInputBackspace():
+        _handleBackspacePressed();
+      case QuickInputClear():
+        _handleClearAll();
+      case QuickInputConfirmBook():
+        _cancelAutoOpen();
+        _notifier.confirmBook();
+      case QuickInputSubmit():
+        _handleSubmit();
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _handleSubmit() {
+    _cancelAutoOpen();
+    if (!mounted) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return;
+    }
+    final reference = _notifier.submit();
+    if (reference != null) {
+      widget.onOpenReference?.call(reference);
+    }
+  }
+
+  Future<void> _handleQuickAddBookmark() async {
+    _cancelAutoOpen();
+    final callback = widget.onAddBookmark;
+    if (callback == null) {
+      return;
+    }
+
+    final reference = _notifier.submit();
+    if (reference == null) {
+      return;
+    }
+
+    final resolvedRef = ScriptureReference(
+      book: reference.book,
+      chapter: reference.chapter,
+      verse: reference.verse ?? 1,
+    );
+    await callback(resolvedRef);
+
+    if (!mounted) {
+      return;
+    }
+    final abbr = bookAbbreviationFor(resolvedRef.book);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Закладка добавлена: $abbr ${resolvedRef.chapter}:${resolvedRef.verse}',
+          ),
+        ),
+      );
+  }
+
+  Widget _buildVerseOfDay({required double bottomGap}) {
+    final listenable = widget.verseOfDay;
+    if (listenable == null) return const SizedBox.shrink();
+    return ValueListenableBuilder<VerseOfDayView?>(
+      valueListenable: listenable,
+      builder: (context, data, _) {
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          child: data == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: EdgeInsets.only(bottom: bottomGap),
+                  child: VerseOfDayCard(
+                    data: data,
+                    onOpen: widget.onOpenVerseOfDay == null
+                        ? null
+                        : () => widget.onOpenVerseOfDay!(data),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+
+  String _formatRecentLabel(RecentPassage passage) {
+    final mapped = widget.activeTranslation == BibleTranslation.nwt
+        ? null
+        : convertVerseReference(
+            VerseRef(
+              bookId: passage.bookId,
+              chapter: passage.chapter,
+              verse: passage.verse,
+            ),
+            from: BibleTranslation.nwt,
+            to: widget.activeTranslation,
+          );
+    final bookId = mapped?.bookId ?? passage.bookId;
+    final chapter = mapped?.chapter ?? passage.chapter;
+    final verse = mapped?.verse ?? passage.verse;
+    final book = _booksById[bookId];
+    final abbr = book != null ? bookAbbreviationFor(book) : 'Кн.$bookId';
+    return '$abbr $chapter:$verse';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasOverflowMenu =
+        _hasTranslationAction ||
+        widget.onOpenMemorization != null ||
+        widget.onOpenSettings != null ||
+        widget.onOpenAbout != null;
+    final showBackgroundImage =
+        widget.backgroundAssetPath != null &&
+        theme.scaffoldBackgroundColor != Colors.black;
+
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _handleHardwareKeyEvent,
+      child: LayoutBuilder(
+        builder: (context, viewport) {
+          final isDesktopWorkspace =
+              viewport.maxWidth >= kDesktopWorkspaceBreakpoint;
+          final isExtendedRail =
+              viewport.maxWidth >= kDesktopExpandedRailBreakpoint;
+
+          return ValueListenableBuilder<InputState>(
+            valueListenable: _notifier,
+            builder: (context, state, _) {
+              final hasInput =
+                  state.bookCodePrefix.isNotEmpty || state.selectedBook != null;
+              final canAddBookmark =
+                  widget.onAddBookmark != null &&
+                  state.selectedBook != null &&
+                  state.chapterInput.isNotEmpty;
+
+              return Scaffold(
+                appBar: AppBar(
+                  title: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      GestureDetector(
+                        key: const Key('app_bible_icon'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (_secretTaps.registerTap(DateTime.now())) {
+                            HapticFeedback.heavyImpact();
+                            widget.onSecretGesture?.call();
+                          }
+                        },
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: MetallicIcon(Icons.auto_stories, size: 26),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: InkWell(
+                          key: const Key('app_title_translation'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: _hasTranslationAction
+                              ? _handleTranslationAction
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 6,
+                            ),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 280),
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.35),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: Text(
+                                widget.activeTranslation.displayName,
+                                key: ValueKey<String>(
+                                  widget.activeTranslation.id,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  actions: isDesktopWorkspace
+                      ? <Widget>[
+                          if (widget.onAddBookmark != null)
+                            IconButton(
+                              key: const Key('quick_add_bookmark_button'),
+                              tooltip: 'Добавить закладку',
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: const Icon(Icons.bookmark_add_outlined),
+                              onPressed: canAddBookmark
+                                  ? _handleQuickAddBookmark
+                                  : null,
+                            ),
+                        ]
+                      : _buildMobileAppBarActions(
+                          hasOverflowMenu: hasOverflowMenu,
+                          canAddBookmark: canAddBookmark,
+                        ),
+                ),
+                body: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    const Positioned.fill(child: AmbientBackdrop()),
+                    if (showBackgroundImage)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Opacity(
+                            opacity: theme.brightness == Brightness.dark
+                                ? 0.08
+                                : 0.35,
+                            child: Image.asset(
+                              widget.backgroundAssetPath!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    SafeArea(
+                      child: isDesktopWorkspace
+                          ? _buildDesktopWorkspace(
+                              context,
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              state: state,
+                              hasInput: hasInput,
+                              isExtendedRail: isExtendedRail,
+                            )
+                          : _buildMobileBody(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              state: state,
+                              hasInput: hasInput,
+                            ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _buildMobileAppBarActions({
+    required bool hasOverflowMenu,
+    required bool canAddBookmark,
+  }) {
+    return <Widget>[
+      if (widget.onOpenSearch != null)
+        IconButton(
+          key: const Key('open_search_button'),
+          tooltip: 'Поиск',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const MetallicIcon(Icons.search, phase: 0.25),
+          onPressed: () {
+            _cancelAutoOpen();
+            widget.onOpenSearch!();
+          },
+        ),
+      if (widget.onAddBookmark != null)
+        IconButton(
+          key: const Key('quick_add_bookmark_button'),
+          tooltip: 'Добавить закладку',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.bookmark_add_outlined),
+          onPressed: canAddBookmark ? _handleQuickAddBookmark : null,
+        ),
+      if (widget.onOpenBookmarks != null)
+        IconButton(
+          key: const Key('open_bookmarks_button'),
+          tooltip: 'Закладки',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const MetallicIcon(Icons.bookmarks_outlined, phase: 0.5),
+          onPressed: () {
+            _cancelAutoOpen();
+            widget.onOpenBookmarks!();
+          },
+        ),
+      if (hasOverflowMenu)
+        PopupMenuButton<_MoreMenuAction>(
+          key: const Key('app_more_menu'),
+          tooltip: 'Меню',
+          icon: const Icon(Icons.more_vert),
+          onOpened: _cancelAutoOpen,
+          onSelected: (action) {
+            _cancelAutoOpen();
+            switch (action) {
+              case _MoreMenuAction.translation:
+                _handleTranslationAction();
+              case _MoreMenuAction.memorization:
+                widget.onOpenMemorization?.call();
+              case _MoreMenuAction.settings:
+                widget.onOpenSettings?.call();
+              case _MoreMenuAction.reimport:
+                widget.onImportEpub?.call();
+              case _MoreMenuAction.about:
+                widget.onOpenAbout?.call();
+            }
+          },
+          itemBuilder: (context) => <PopupMenuEntry<_MoreMenuAction>>[
+            if (_hasTranslationAction)
+              PopupMenuItem<_MoreMenuAction>(
+                key: const Key('menu_item_translation'),
+                value: _MoreMenuAction.translation,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.translate),
+                  title: const Text('Сменить перевод'),
+                  subtitle: Text(widget.activeTranslation.displayName),
+                ),
+              ),
+            if (widget.onOpenMemorization != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_memorization'),
+                value: _MoreMenuAction.memorization,
+                child: Text('Тренажёр стихов'),
+              ),
+            if (widget.onOpenSettings != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_settings'),
+                value: _MoreMenuAction.settings,
+                child: Text('Настройки'),
+              ),
+            if (widget.onImportEpub != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_reimport'),
+                value: _MoreMenuAction.reimport,
+                child: Text('Импорт EPUB'),
+              ),
+            if (widget.onOpenAbout != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_about'),
+                value: _MoreMenuAction.about,
+                child: Text('О приложении'),
+              ),
+          ],
+        )
+      else if (widget.onImportEpub != null)
+        IconButton(
+          key: const Key('reimport_epub_button'),
+          tooltip: 'Импорт EPUB',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.file_upload_outlined),
+          onPressed: widget.onImportEpub,
+        ),
+    ];
+  }
+
+  Widget _buildInputCard({
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required InputState state,
+    required bool hasInput,
+  }) {
+    return Card(
+      elevation: 0,
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.72),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        _phaseLabel(state),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        state.formattedDisplay.isEmpty
+                            ? 'Код книги'
+                            : state.formattedDisplay,
+                        key: const Key('input_display_text'),
+                        maxLines: 2,
+                        softWrap: true,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: state.formattedDisplay.isEmpty
+                              ? colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.6,
+                                )
+                              : colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (hasInput)
+                  IconButton(
+                    key: const Key('clear_input_button'),
+                    onPressed: _handleClearAll,
+                    tooltip: 'Очистить',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: const Icon(Icons.close),
+                  ),
+              ],
+            ),
+            if (state.phase == InputPhase.selectingBook &&
+                state.livePreview.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                state.livePreview,
+                key: const Key('live_preview_text'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (state.errorMessage != null) ...<Widget>[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  state.errorMessage!,
+                  key: const Key('input_error_text'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onErrorContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  final ValueNotifier<String> _bookNumberBuffer = ValueNotifier<String>('');
+
+  void _selectBookByNumber(String buffer) {
+    final number = BookNumberInput.bookNumber(buffer);
+    if (number == null) return;
+    for (final book in widget.books) {
+      if (book.id == number) {
+        _bookNumberBuffer.value = '';
+        _notifier.selectBook(book);
+        return;
+      }
+    }
+  }
+
+  Widget _buildKeypadWidget(InputState state) {
+    if (state.phase == InputPhase.selectingBook && widget.bookNumberInput) {
+      return ValueListenableBuilder<String>(
+        valueListenable: _bookNumberBuffer,
+        builder: (context, buffer, _) => BookNumberKeypad(
+          buffer: buffer,
+          books: widget.books,
+          onDigit: (digit) {
+            final next = '$buffer$digit';
+            if (BookNumberInput.isComplete(next)) {
+              _selectBookByNumber(next);
+            } else {
+              _bookNumberBuffer.value = next;
+            }
+          },
+          onBackspace: () => _bookNumberBuffer.value = buffer.isEmpty
+              ? ''
+              : buffer.substring(0, buffer.length - 1),
+          onConfirm: () => _selectBookByNumber(buffer),
+        ),
+      );
+    }
+    return state.phase == InputPhase.selectingBook
+        ? LetterKeypad(
+            state: state,
+            letters: _letters,
+            onCharPressed: _notifier.inputCodeChar,
+            onBackspace: _handleBackspacePressed,
+            onClearAll: _handleClearAll,
+            onConfirmBook: state.canConfirmBook ? _notifier.confirmBook : null,
+          )
+        : NumericKeypad(
+            state: state,
+            leftHandedMode: widget.leftHandedMode,
+            onDigitPressed: _handleDigitPressed,
+            onColonPressed: _handleColonPressed,
+            onBackspace: _handleBackspacePressed,
+            onClearAll: _handleClearAll,
+            onSubmit: _handleSubmit,
+          );
+  }
+
+  Widget _buildMobileBody({
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required InputState state,
+    required bool hasInput,
+  }) {
+    // The header is loosely flexible and scrolls when space is short (large
+    // font scale, insets), so the column can never overflow; the keypad keeps
+    // the remaining space and stays pinned to the bottom.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Flexible(
+            flex: 2,
+            child: SingleChildScrollView(
+              key: const Key('quick_input_scroll'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (!hasInput) _buildVerseOfDay(bottomGap: 4),
+                  if (widget.recentPassages.isNotEmpty) ...<Widget>[
+                    _RecentPassagesBar(
+                      recentPassages: widget.recentPassages,
+                      formatLabel: _formatRecentLabel,
+                      onOpenRecent: widget.onOpenRecent,
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  StaggeredEntrance(
+                    index: 1,
+                    child: _buildInputCard(
+                      theme: theme,
+                      colorScheme: colorScheme,
+                      state: state,
+                      hasInput: hasInput,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _buildHintOrCandidatePanel(state),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: SingleChildScrollView(
+                child: StaggeredEntrance(
+                  index: 3,
+                  child: _buildKeypadWidget(state),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopWorkspace(
+    BuildContext context, {
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required InputState state,
+    required bool hasInput,
+    required bool isExtendedRail,
+  }) {
+    final destinations =
+        <({Key key, IconData icon, String label, VoidCallback? action})>[
+          (
+            key: const Key('rail_dest_quick_input'),
+            icon: Icons.bolt_outlined,
+            label: 'Переход',
+            action: null,
+          ),
+          (
+            key: const Key('rail_dest_codes'),
+            icon: Icons.help_outline,
+            label: 'Сокращения',
+            action: _openBookCodesSheet,
+          ),
+          if (widget.onOpenSearch != null)
+            (
+              key: const Key('rail_dest_search'),
+              icon: Icons.search,
+              label: 'Поиск',
+              action: widget.onOpenSearch,
+            ),
+          if (widget.onOpenBookmarks != null)
+            (
+              key: const Key('rail_dest_bookmarks'),
+              icon: Icons.bookmarks_outlined,
+              label: 'Закладки',
+              action: widget.onOpenBookmarks,
+            ),
+          if (widget.onOpenMemorization != null)
+            (
+              key: const Key('rail_dest_memorization'),
+              icon: Icons.psychology_outlined,
+              label: 'Тренажёр',
+              action: widget.onOpenMemorization,
+            ),
+          if (widget.onOpenSettings != null)
+            (
+              key: const Key('rail_dest_settings'),
+              icon: Icons.tune,
+              label: 'Настройки',
+              action: widget.onOpenSettings,
+            ),
+          if (_hasTranslationAction)
+            (
+              key: const Key('rail_dest_translation'),
+              icon: Icons.translate,
+              label: widget.activeTranslation.shortLabel,
+              action: _handleTranslationAction,
+            ),
+          if (widget.onImportEpub != null)
+            (
+              key: const Key('rail_dest_import'),
+              icon: Icons.file_upload_outlined,
+              label: 'Импорт EPUB',
+              action: widget.onImportEpub,
+            ),
+          if (widget.onOpenAbout != null)
+            (
+              key: const Key('rail_dest_about'),
+              icon: Icons.info_outline,
+              label: 'О сайте',
+              action: widget.onOpenAbout,
+            ),
+        ];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        NavigationRail(
+          key: const Key('desktop_navigation_rail'),
+          extended: isExtendedRail,
+          labelType: isExtendedRail
+              ? NavigationRailLabelType.none
+              : NavigationRailLabelType.all,
+          selectedIndex: 0,
+          onDestinationSelected: (index) {
+            final action = destinations[index].action;
+            if (action != null) {
+              _cancelAutoOpen();
+              action();
+            }
+          },
+          destinations: <NavigationRailDestination>[
+            for (final item in destinations)
+              NavigationRailDestination(
+                icon: Icon(item.icon, key: item.key),
+                label: Text(item.label),
+              ),
+          ],
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      flex: 5,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            _buildVerseOfDay(bottomGap: 12),
+                            if (widget.recentPassages.isNotEmpty) ...<Widget>[
+                              _RecentPassagesBar(
+                                recentPassages: widget.recentPassages,
+                                formatLabel: _formatRecentLabel,
+                                onOpenRecent: widget.onOpenRecent,
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            _buildInputCard(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              state: state,
+                              hasInput: hasInput,
+                            ),
+                            const SizedBox(height: 12),
+                            _buildHintOrCandidatePanel(state),
+                            const SizedBox(height: 12),
+                            Card(
+                              key: const Key('desktop_keyboard_hints'),
+                              elevation: 0,
+                              color: colorScheme.surfaceContainerLow,
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.keyboard_alt_outlined,
+                                      size: 20,
+                                      color: colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Клавиатура: код книги (МФ), глава и стих (6:33), '
+                                        'Enter — открыть, Backspace — назад, Esc — очистить.',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      flex: 6,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: Card(
+                              elevation: 0,
+                              color: colorScheme.surfaceContainerLow.withValues(
+                                alpha: 0.9,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: _buildKeypadWidget(state),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHintOrCandidatePanel(InputState state) {
+    if (state.phase == InputPhase.selectingBook) {
+      if (state.bookCodePrefix.isEmpty) {
+        return BookCodeSchemeCard(
+          translation: widget.activeTranslation,
+          onTap: _openBookCodesSheet,
+        );
+      }
+      return BookCodeSchemeCard.continuations(
+        prefix: state.bookCodePrefix,
+        matchingBooks: state.matchingBooks,
+        onTap: _openBookCodesSheet,
+      );
+    }
+    if (state.selectedBook != null) {
+      return _SelectedBookChipBar(book: state.selectedBook!);
+    }
+    return const SizedBox.shrink();
+  }
+
+  String _phaseLabel(InputState state) {
+    return switch (state.phase) {
+      InputPhase.selectingBook =>
+        'Выберите книгу (${state.matchingBooks.length})',
+      InputPhase.enteringChapter =>
+        'Введите главу (1–${state.selectedBook!.chapters})',
+      InputPhase.enteringVerse =>
+        state.currentChapterMaxVerse != null
+            ? 'Введите стих (1–${state.currentChapterMaxVerse})'
+            : 'Введите стих',
+    };
+  }
+}
+
+class _RecentPassagesBar extends StatelessWidget {
+  const _RecentPassagesBar({
+    required this.recentPassages,
+    required this.formatLabel,
+    required this.onOpenRecent,
+  });
+
+  final List<RecentPassage> recentPassages;
+  final String Function(RecentPassage) formatLabel;
+  final ValueChanged<RecentPassage>? onOpenRecent;
+
+  @override
+  Widget build(BuildContext context) {
+    final latest = recentPassages.first;
+    final latestLabel = formatLabel(latest);
+    final rest = recentPassages.skip(1).take(4).toList(growable: false);
+
+    return SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: 1 + rest.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Semantics(
+              button: true,
+              label: 'Вернуться к последнему месту $latestLabel',
+              child: FilledButton.tonalIcon(
+                key: const Key('last_opened_button'),
+                onPressed: onOpenRecent == null
+                    ? null
+                    : () => onOpenRecent!(latest),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: const Icon(Icons.history, size: 18),
+                label: Text('Последнее: $latestLabel'),
+              ),
+            );
+          }
+
+          final item = rest[index - 1];
+          final label = formatLabel(item);
+          return Center(
+            child: ActionChip(
+              key: Key('recent_chip_${index - 1}'),
+              label: Text(label),
+              onPressed: onOpenRecent == null
+                  ? null
+                  : () => onOpenRecent!(item),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SelectedBookChipBar extends StatelessWidget {
+  const _SelectedBookChipBar({required this.book});
+
+  final Book book;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return SizedBox(
+      height: 44,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Chip(
+          avatar: CircleAvatar(
+            backgroundColor: colorScheme.primaryContainer,
+            child: Text(
+              book.code,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ),
+          label: Text('${book.name} · ${book.chapters} гл.'),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_last_passage_label">Последнее место</string>
+    <string name="widget_last_passage_empty_ref">Библия</string>
+    <string name="widget_last_passage_empty_book">Откройте стих в приложении</string>
+</resources>

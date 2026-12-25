@@ -1,0 +1,112 @@
+name: Windows Release (.exe, .msi, MS Store .msix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      msix_identity_name:
+        description: 'Microsoft Partner Center Identity Name (e.g. 12345Publisher.BibleQuick)'
+        required: false
+        default: ''
+      msix_publisher:
+        description: 'Microsoft Partner Center Publisher (CN=...)'
+        required: false
+        default: ''
+      msix_publisher_display_name:
+        description: 'Microsoft Partner Center Publisher Display Name'
+        required: false
+        default: ''
+      msix_version:
+        description: '4-part MSIX version (major.minor.build.revision)'
+        required: false
+        default: '1.0.0.0'
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build_windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & run tests
+        run: |
+          dart analyze
+          flutter test
+
+      - name: Build Windows release binary
+        run: flutter build windows --release
+
+      - name: Build Inno Setup .exe installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc packaging\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install WiX v5 & build .msi installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix build packaging\windows\installer.wxs `
+            -d ReleaseDir=build\windows\x64\runner\Release `
+            -o build\windows\installer\bib_go-1.0.0.msi
+
+      - name: Create portable Windows archive (.zip)
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" `
+            -DestinationPath "build\windows\installer\bib_go-1.0.0-portable-x64.zip" -Force
+
+      - name: Build test sideload .msix & Microsoft Store .msix
+        shell: pwsh
+        run: |
+          $version = '${{ inputs.msix_version }}'
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = '1.0.0.0' }
+          dart run msix:create --build-windows false --version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $storeArgs = @(
+            'run', 'msix:create',
+            '--store',
+            '--build-windows', 'false',
+            '--output-name', 'bib_go-Store',
+            '--version', $version
+          )
+          if ('${{ inputs.msix_identity_name }}') {
+            $storeArgs += @('--identity-name', '${{ inputs.msix_identity_name }}')
+          }
+          if ('${{ inputs.msix_publisher }}') {
+            $storeArgs += @('--publisher', '${{ inputs.msix_publisher }}')
+          }
+          if ('${{ inputs.msix_publisher_display_name }}') {
+            $storeArgs += @('--publisher-display-name', '${{ inputs.msix_publisher_display_name }}')
+          }
+          dart @storeArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows .exe / .msi / portable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BibleQuick-Windows-Installers
+          path: |
+            build/windows/installer/*.exe
+            build/windows/installer/*.msi
+            build/windows/installer/*.zip
+
+      - name: Upload Microsoft Store .msix artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BibleQuick-MS-Store-MSIX
+          path: build/windows/msix/*.msix

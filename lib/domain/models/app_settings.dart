@@ -1,0 +1,316 @@
+import 'bible_translation.dart';
+
+/// Application theme selection.
+enum AppThemeMode {
+  /// Follow the operating system light/dark setting.
+  system,
+
+  /// Always use light Material 3 theme.
+  light,
+
+  /// Always use standard dark Material 3 theme.
+  dark,
+
+  /// Pure black (`#000000`) AMOLED dark theme for reading.
+  amoled,
+
+  /// Light parchment theme with polished gold accents (default).
+  goldLight,
+
+  /// Dark umber theme with polished gold accents.
+  goldDark,
+
+  /// Light pearl theme with polished silver accents.
+  silverLight,
+
+  /// Dark graphite theme with polished silver accents.
+  silverDark,
+
+  /// Material You palette from the wallpaper (Android 12+), else default.
+  wallpaper,
+}
+
+/// Typeface preference for Bible verse text in the reader.
+enum ReaderFontFamily {
+  /// Clean sans-serif (`Roboto`) with crisp Cyrillic glyphs.
+  roboto,
+
+  /// Book-style serif typeface (`serif`).
+  serif,
+}
+
+/// Persisted user preferences for input, reading, and appearance.
+class AppSettings {
+  /// Creates an [AppSettings] snapshot with validated bounds.
+  const AppSettings({
+    this.fontSize = defaultFontSize,
+    this.lineHeight = defaultLineHeight,
+    this.themeMode = defaultThemeMode,
+    this.fontFamily = ReaderFontFamily.roboto,
+    this.keepScreenOn = false,
+    this.autoOpenVerse = true,
+    this.leftHandedMode = false,
+    this.translation = BibleTranslation.nwt,
+    this.extendedMode = false,
+    this.readingWidth = defaultReadingWidth,
+    this.warmFilter = false,
+    this.showVerseOfDay = false,
+    this.bookNumberInput = false,
+  });
+
+  /// Restores settings from SQLite `app_settings` string key-value rows.
+  factory AppSettings.fromKeyValueMap(Map<String, String> map) {
+    final parsedFontSize =
+        double.tryParse(map[_keyFontSize] ?? '') ?? defaultFontSize;
+    final parsedLineHeight =
+        double.tryParse(map[_keyLineHeight] ?? '') ?? defaultLineHeight;
+
+    final themeName = map[_keyThemeMode];
+    final themeMode = switch (themeName) {
+      'gold' => AppThemeMode.goldDark, // stage-3 preview names
+      'silver' => AppThemeMode.silverLight,
+      _ => AppThemeMode.values.firstWhere(
+        (mode) => mode.name == themeName,
+        orElse: () => defaultThemeMode,
+      ),
+    };
+
+    final fontName = map[_keyFontFamily];
+    final fontFamily = ReaderFontFamily.values.firstWhere(
+      (family) => family.name == fontName,
+      orElse: () => ReaderFontFamily.roboto,
+    );
+
+    bool parseBool(String? raw, bool fallback) {
+      if (raw == 'true' || raw == '1') return true;
+      if (raw == 'false' || raw == '0') return false;
+      return fallback;
+    }
+
+    return AppSettings(
+      fontSize: clampFontSize(parsedFontSize),
+      lineHeight: clampLineHeight(parsedLineHeight),
+      themeMode: themeMode,
+      fontFamily: fontFamily,
+      keepScreenOn: parseBool(map[_keyKeepScreenOn], false),
+      autoOpenVerse: parseBool(map[_keyAutoOpenVerse], true),
+      leftHandedMode: parseBool(map[_keyLeftHandedMode], false),
+      // Without the hidden mode the app root forces Synodal anyway.
+      translation: BibleTranslation.fromId(map[_keyTranslation]),
+      extendedMode: parseBool(map[_keyExtendedMode], false),
+      readingWidth: clampReadingWidth(
+        double.tryParse(map[_keyReadingWidth] ?? '') ?? defaultReadingWidth,
+      ),
+      warmFilter: parseBool(map[_keyWarmFilter], false),
+      showVerseOfDay: parseBool(map[_keyShowVerseOfDay], false),
+      bookNumberInput: parseBool(map[_keyBookNumberInput], false),
+    );
+  }
+
+  /// Minimum supported verse font size in logical pixels.
+  static const double minFontSize = 12.0;
+
+  /// Maximum supported verse font size in logical pixels.
+  static const double maxFontSize = 32.0;
+
+  /// Default verse font size.
+  static const double defaultFontSize = 18.0;
+
+  /// Minimum supported verse line height multiplier.
+  static const double minLineHeight = 1.1;
+
+  /// Maximum supported verse line height multiplier.
+  static const double maxLineHeight = 2.4;
+
+  /// Default verse line height multiplier.
+  static const double defaultLineHeight = 1.5;
+
+  /// Default theme: light parchment with gold.
+  static const AppThemeMode defaultThemeMode = AppThemeMode.goldLight;
+
+  /// Default scripture typeface.
+  static const ReaderFontFamily defaultFontFamily = ReaderFontFamily.roboto;
+
+  static const String _keyFontSize = 'font_size';
+  static const String _keyLineHeight = 'line_height';
+  static const String _keyThemeMode = 'theme_mode';
+  static const String _keyFontFamily = 'font_family';
+  static const String _keyKeepScreenOn = 'keep_screen_on';
+  static const String _keyAutoOpenVerse = 'auto_open_verse';
+  static const String _keyLeftHandedMode = 'left_handed_mode';
+  static const String _keyTranslation = 'translation';
+  static const String _keyExtendedMode = 'extended_mode';
+  static const String _keyReadingWidth = 'reading_width';
+  static const String _keyWarmFilter = 'warm_filter';
+  static const String _keyShowVerseOfDay = 'show_verse_of_day';
+  static const String _keyBookNumberInput = 'book_number_input';
+
+  /// Default maximum width of the reader text column, logical pixels.
+  static const double defaultReadingWidth = 780;
+
+  /// Narrowest allowed reader column.
+  static const double minReadingWidth = 480;
+
+  /// Widest allowed reader column.
+  static const double maxReadingWidth = 1000;
+
+  /// Clamps [value] into [minReadingWidth, maxReadingWidth].
+  static double clampReadingWidth(double value) =>
+      value.clamp(minReadingWidth, maxReadingWidth).toDouble();
+
+  /// Verse body font size in logical pixels (`12..32`).
+  final double fontSize;
+
+  /// Verse body line-height multiplier (`1.1..2.4`).
+  final double lineHeight;
+
+  /// Active theme mode (`system`, `light`, `dark`, `amoled`).
+  final AppThemeMode themeMode;
+
+  /// Preferred typeface for scripture text.
+  final ReaderFontFamily fontFamily;
+
+  /// Whether to keep the device screen awake while reading.
+  final bool keepScreenOn;
+
+  /// Whether entering verse digits after `:` auto-opens reading after 400ms.
+  final bool autoOpenVerse;
+
+  /// Whether to mirror the numeric keypad horizontally for left-handed use.
+  final bool leftHandedMode;
+
+  /// Active Bible translation (`nwt` or `synodal`).
+  final BibleTranslation translation;
+
+  /// Whether hidden translations (New World Translation editions) are unlocked.
+  final bool extendedMode;
+
+  /// Maximum reader column width (480..1000), for tablets and landscape.
+  final double readingWidth;
+
+  /// Warm amber overlay for evening reading.
+  final bool warmFilter;
+
+  /// Show the «стих дня» card on the home screen (off by default).
+  final bool showVerseOfDay;
+
+  /// Advanced: type the canonical book number (1 = Бытие) instead of letters.
+  final bool bookNumberInput;
+
+  /// Copy with reading-appearance values (font size, line spacing, typeface)
+  /// restored to their defaults; other preferences are kept.
+  AppSettings withDefaultReadingAppearance() => copyWith(
+    fontSize: defaultFontSize,
+    lineHeight: defaultLineHeight,
+    fontFamily: defaultFontFamily,
+    readingWidth: defaultReadingWidth,
+    warmFilter: false,
+  );
+
+  /// Clamps [value] into `[minFontSize, maxFontSize]`.
+  static double clampFontSize(double value) =>
+      value.clamp(minFontSize, maxFontSize).toDouble();
+
+  /// Clamps [value] into `[minLineHeight, maxLineHeight]`.
+  static double clampLineHeight(double value) =>
+      value.clamp(minLineHeight, maxLineHeight).toDouble();
+
+  /// Returns a copy with overridden and clamped fields.
+  AppSettings copyWith({
+    double? fontSize,
+    double? lineHeight,
+    AppThemeMode? themeMode,
+    ReaderFontFamily? fontFamily,
+    bool? keepScreenOn,
+    bool? autoOpenVerse,
+    bool? leftHandedMode,
+    BibleTranslation? translation,
+    bool? extendedMode,
+    double? readingWidth,
+    bool? warmFilter,
+    bool? showVerseOfDay,
+    bool? bookNumberInput,
+  }) {
+    return AppSettings(
+      fontSize: fontSize != null ? clampFontSize(fontSize) : this.fontSize,
+      lineHeight: lineHeight != null
+          ? clampLineHeight(lineHeight)
+          : this.lineHeight,
+      themeMode: themeMode ?? this.themeMode,
+      fontFamily: fontFamily ?? this.fontFamily,
+      keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+      autoOpenVerse: autoOpenVerse ?? this.autoOpenVerse,
+      leftHandedMode: leftHandedMode ?? this.leftHandedMode,
+      translation: translation ?? this.translation,
+      extendedMode: extendedMode ?? this.extendedMode,
+      readingWidth: readingWidth != null
+          ? clampReadingWidth(readingWidth)
+          : this.readingWidth,
+      warmFilter: warmFilter ?? this.warmFilter,
+      showVerseOfDay: showVerseOfDay ?? this.showVerseOfDay,
+      bookNumberInput: bookNumberInput ?? this.bookNumberInput,
+    );
+  }
+
+  /// Serializes settings into key-value pairs suitable for SQLite storage.
+  Map<String, String> toKeyValueMap() {
+    return <String, String>{
+      _keyFontSize: clampFontSize(fontSize).toStringAsFixed(1),
+      _keyLineHeight: clampLineHeight(lineHeight).toStringAsFixed(2),
+      _keyThemeMode: themeMode.name,
+      _keyFontFamily: fontFamily.name,
+      _keyKeepScreenOn: keepScreenOn.toString(),
+      _keyAutoOpenVerse: autoOpenVerse.toString(),
+      _keyLeftHandedMode: leftHandedMode.toString(),
+      _keyTranslation: translation.id,
+      _keyExtendedMode: extendedMode.toString(),
+      _keyReadingWidth: readingWidth.toStringAsFixed(0),
+      _keyWarmFilter: warmFilter.toString(),
+      _keyShowVerseOfDay: showVerseOfDay.toString(),
+      _keyBookNumberInput: bookNumberInput.toString(),
+    };
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AppSettings &&
+        other.fontSize == fontSize &&
+        other.lineHeight == lineHeight &&
+        other.themeMode == themeMode &&
+        other.fontFamily == fontFamily &&
+        other.keepScreenOn == keepScreenOn &&
+        other.autoOpenVerse == autoOpenVerse &&
+        other.leftHandedMode == leftHandedMode &&
+        other.translation == translation &&
+        other.extendedMode == extendedMode &&
+        other.readingWidth == readingWidth &&
+        other.warmFilter == warmFilter &&
+        other.showVerseOfDay == showVerseOfDay &&
+        other.bookNumberInput == bookNumberInput;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    fontSize,
+    lineHeight,
+    themeMode,
+    fontFamily,
+    keepScreenOn,
+    autoOpenVerse,
+    leftHandedMode,
+    translation,
+    extendedMode,
+    readingWidth,
+    warmFilter,
+    showVerseOfDay,
+    bookNumberInput,
+  );
+
+  @override
+  String toString() =>
+      'AppSettings(fontSize: $fontSize, lineHeight: $lineHeight, '
+      'themeMode: $themeMode, fontFamily: $fontFamily, '
+      'keepScreenOn: $keepScreenOn, autoOpenVerse: $autoOpenVerse, '
+      'leftHandedMode: $leftHandedMode, translation: $translation, extendedMode: $extendedMode)';
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_label_color">#9FA8DA</color>
+    <color name="widget_ref_color">#FFFFFF</color>
+    <color name="widget_book_color">#C5CAE9</color>
+</resources>

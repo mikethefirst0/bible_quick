@@ -1,0 +1,575 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'widgets/empty_state_view.dart';
+
+import '../data/android_launcher_bridge.dart';
+import '../data/bible_repository.dart';
+import '../domain/book_catalog_translation.dart';
+import '../domain/input_controller.dart';
+import '../domain/models/bible_translation.dart';
+import '../domain/models/book.dart';
+import '../domain/models/search_hit.dart';
+import '../domain/query_parser.dart';
+import '../domain/search_query.dart';
+import '../domain/search_snippet.dart';
+import '../domain/versification_mapper.dart';
+import 'app_settings_notifier.dart';
+import 'bookmarks_notifier.dart';
+import 'reveal_page_route.dart';
+import 'reader_screen.dart';
+import 'recent_passages_notifier.dart';
+import 'search_notifier.dart';
+import 'widgets/responsive_container.dart';
+
+/// Non-blocking search screen supporting both scripture references and
+/// normalized full-text search with pagination and highlighted snippets.
+class SearchScreen extends StatefulWidget {
+  /// Creates a [SearchScreen].
+  const SearchScreen({
+    required this.repository,
+    required this.books,
+    this.maxVersesByChapter = const <({int bookId, int chapter}), int>{},
+    this.bookmarksNotifier,
+    this.settingsNotifier,
+    this.recentPassagesNotifier,
+    this.launcherBridge,
+    this.debounceDuration = const Duration(milliseconds: 250),
+    this.pageSize = 100,
+    this.forceLikeFallback = false,
+    this.onOpenPassage,
+    this.translation,
+    this.onSwitchTranslation,
+    this.hasNwtImported = true,
+    this.importedTranslations,
+    super.key,
+  });
+
+  /// Repository executing SQLite FTS4 / LIKE queries.
+  final BibleRepository repository;
+
+  /// Catalog of Bible books used for reference parsing.
+  final List<Book> books;
+
+  /// Per-chapter maximum verse bounds enforced for scripture references.
+  final ChapterVerseCounts maxVersesByChapter;
+
+  /// Optional shared bookmarks notifier forwarded to [BibleReaderPage].
+  final BookmarksNotifier? bookmarksNotifier;
+
+  /// Optional shared settings notifier forwarded to [BibleReaderPage].
+  final AppSettingsNotifier? settingsNotifier;
+
+  /// Optional shared recent-passages notifier updated on navigation.
+  final RecentPassagesNotifier? recentPassagesNotifier;
+
+  /// Optional Android launcher bridge forwarded to [BibleReaderPage].
+  final AndroidLauncherBridge? launcherBridge;
+
+  /// Typing debounce duration for text queries.
+  final Duration debounceDuration;
+
+  /// Maximum hits loaded per page.
+  final int pageSize;
+
+  /// Forces LIKE fallback search when set (primarily for tests).
+  final bool forceLikeFallback;
+
+  /// Optional override invoked when selecting a passage or search hit.
+  final void Function(Book book, int chapter, int? verse)? onOpenPassage;
+
+  /// Optional active translation override (defaults to [settingsNotifier]'s translation).
+  final BibleTranslation? translation;
+
+  /// Optional callback invoked when switching translation inside [BibleReaderPage].
+  final Future<bool> Function(BibleTranslation target)? onSwitchTranslation;
+
+  /// Whether NWT verses are currently imported in the local database.
+  final bool hasNwtImported;
+
+  /// Optional set of translations currently imported in the local database.
+  final Set<BibleTranslation>? importedTranslations;
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  /// Last touch point; the reader reveals from it (container-transform feel).
+  Alignment _tapOrigin = Alignment.center;
+
+  void _rememberTap(PointerDownEvent event) {
+    final size = MediaQuery.sizeOf(context);
+    if (size.isEmpty) return;
+    _tapOrigin = Alignment(
+      (event.position.dx / size.width) * 2 - 1,
+      (event.position.dy / size.height) * 2 - 1,
+    );
+  }
+
+  late final TextEditingController _textController;
+  late final ScrollController _scrollController;
+  late SearchNotifier _notifier;
+  late BibleTranslation _loadedTranslation;
+
+  BibleTranslation get _effectiveTranslation =>
+      widget.translation ??
+      widget.settingsNotifier?.value.translation ??
+      BibleTranslation.nwt;
+
+  SearchNotifier _createSearchNotifier(BibleTranslation translation) {
+    return SearchNotifier(
+      repository: widget.repository,
+      parser: QueryParser(
+        localizeBooksForTranslation(widget.books, translation),
+        maxVersesByChapter: widget.maxVersesByChapter,
+      ),
+      translation: translation,
+      pageSize: widget.pageSize,
+      debounceDuration: widget.debounceDuration,
+      forceLikeFallback: widget.forceLikeFallback,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _textController = TextEditingController();
+    _scrollController = ScrollController()..addListener(_handleScroll);
+    _loadedTranslation = _effectiveTranslation;
+    _notifier = _createSearchNotifier(_loadedTranslation);
+    if (widget.translation == null) {
+      widget.settingsNotifier?.addListener(_handleSettingsChanged);
+    }
+  }
+
+  void _handleSettingsChanged() {
+    final nextTranslation = _effectiveTranslation;
+    if (nextTranslation == _loadedTranslation || !mounted) {
+      return;
+    }
+    final query = _textController.text;
+    final mode = _notifier.value.mode;
+    _notifier.dispose();
+    _loadedTranslation = nextTranslation;
+    _notifier = _createSearchNotifier(nextTranslation);
+    _notifier.setMode(mode);
+    if (query.isNotEmpty) {
+      _notifier.setQuery(query);
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    if (widget.translation == null) {
+      widget.settingsNotifier?.removeListener(_handleSettingsChanged);
+    }
+    _scrollController
+      ..removeListener(_handleScroll)
+      ..dispose();
+    _textController.dispose();
+    _notifier.dispose();
+    super.dispose();
+  }
+
+  void _handleScroll() {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      _notifier.loadMore();
+    }
+  }
+
+  Future<void> _openPassage(Book book, int chapter, int? verse) async {
+    final activeTranslation = _effectiveTranslation;
+    final localizedBook = localizeBookForTranslation(book, activeTranslation);
+    if (widget.onOpenPassage != null) {
+      widget.onOpenPassage!(localizedBook, chapter, verse);
+      return;
+    }
+
+    final canonical = convertVerseReference(
+      VerseRef(bookId: localizedBook.id, chapter: chapter, verse: verse ?? 1),
+      from: activeTranslation,
+      to: BibleTranslation.nwt,
+    );
+
+    await widget.recentPassagesNotifier?.record(
+      bookId: canonical.bookId,
+      chapter: canonical.chapter,
+      verse: canonical.verse,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await Navigator.of(context).push<void>(
+      RevealPageRoute<void>(
+        origin: _tapOrigin,
+        builder: (_) => BibleReaderPage(
+          repository: widget.repository,
+          book: localizedBook,
+          initialChapter: chapter,
+          highlightedVerse: verse ?? 1,
+          searchQuery: _notifier.value.parsedQuery is TextQuery
+              ? _notifier.value.compiledQuery
+              : null,
+          bookmarksNotifier: widget.bookmarksNotifier,
+          settingsNotifier: widget.settingsNotifier,
+          recentPassagesNotifier: widget.recentPassagesNotifier,
+          launcherBridge: widget.launcherBridge,
+          onSwitchTranslation: widget.onSwitchTranslation,
+          hasNwtImported: widget.hasNwtImported,
+          importedTranslations: widget.importedTranslations,
+        ),
+      ),
+    );
+  }
+
+  String _formatReferenceLabel(ReferenceQuery ref) {
+    final base = '${ref.book.abbr} ${ref.chapter}';
+    if (ref.verse == null) {
+      return base;
+    }
+    if (ref.endVerse != null && ref.endVerse != ref.verse) {
+      return '$base:${ref.verse}-${ref.endVerse}';
+    }
+    return '$base:${ref.verse}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Поиск')),
+      body: Listener(
+        onPointerDown: _rememberTap,
+        child: SafeArea(
+          child: ResponsiveContainer(
+            maxWidth: 860,
+            child: ValueListenableBuilder<SearchState>(
+              valueListenable: _notifier,
+              builder: (context, state, _) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                      child: TextField(
+                        key: const Key('search_input_field'),
+                        controller: _textController,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: 'Мф 6:33 или слова из текста...',
+                          prefixIcon: const Icon(Icons.search),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: state.rawQuery.isNotEmpty
+                              ? IconButton(
+                                  key: const Key('search_clear_button'),
+                                  tooltip: 'Очистить',
+                                  constraints: const BoxConstraints(
+                                    minWidth: 48,
+                                    minHeight: 48,
+                                  ),
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () {
+                                    _textController.clear();
+                                    _notifier.clear();
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: _notifier.setQuery,
+                        onSubmitted: (_) {
+                          final parsed = _notifier.value.parsedQuery;
+                          if (parsed is ReferenceQuery) {
+                            _openPassage(
+                              parsed.book,
+                              parsed.chapter,
+                              parsed.verse,
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    SizedBox(
+                      height: 48,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: <Widget>[
+                          Center(
+                            child: ChoiceChip(
+                              key: const Key('search_mode_auto'),
+                              label: const Text('Авто'),
+                              selected: state.mode == SearchMode.auto,
+                              onSelected: (_) =>
+                                  _notifier.setMode(SearchMode.auto),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Center(
+                            child: ChoiceChip(
+                              key: const Key('search_mode_text'),
+                              label: const Text('Текст'),
+                              selected: state.mode == SearchMode.text,
+                              onSelected: (_) =>
+                                  _notifier.setMode(SearchMode.text),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Center(
+                            child: ChoiceChip(
+                              key: const Key('search_mode_reference'),
+                              label: const Text('Ссылка'),
+                              selected: state.mode == SearchMode.reference,
+                              onSelected: (_) =>
+                                  _notifier.setMode(SearchMode.reference),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Center(
+                            child: FilterChip(
+                              key: const Key('search_word_forms_chip'),
+                              label: const Text('Все формы слова'),
+                              selected: state.allWordForms,
+                              onSelected: _notifier.setAllWordForms,
+                            ),
+                          ),
+                          for (final scope in SearchScope.values) ...<Widget>[
+                            const SizedBox(width: 8),
+                            Center(
+                              child: ChoiceChip(
+                                key: Key('search_scope_${scope.name}'),
+                                label: Text(switch (scope) {
+                                  SearchScope.all => 'Вся Библия',
+                                  SearchScope.oldTestament => 'Евр. Писания',
+                                  SearchScope.newTestament => 'Греч. Писания',
+                                }),
+                                selected: state.scope == scope,
+                                onSelected: (_) => _notifier.setScope(scope),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: _buildBody(context, state, theme, colorScheme),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    SearchState state,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    final parsed = state.parsedQuery;
+
+    switch (parsed) {
+      case EmptyQuery():
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Введите ссылку (например, Мф 6:33) или слово для поиска',
+              key: Key('search_prompt_text'),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+
+      case InvalidReferenceQuery():
+        return const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Ссылка не распознана. Пример: Мф 6:33, 1 Кор 13, Ин 3:16-18',
+              key: Key('search_invalid_reference_text'),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
+
+      case ReferenceQuery():
+        final referenceTitle = _formatReferenceLabel(parsed);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Card(
+              child: ListTile(
+                key: const Key('search_reference_tile'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.menu_book_outlined),
+                title: Text(referenceTitle),
+                subtitle: Text(parsed.book.name),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    _openPassage(parsed.book, parsed.chapter, parsed.verse),
+              ),
+            ),
+          ),
+        );
+
+      case TextQuery():
+        if (state.isLoading && state.results.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (state.errorMessage != null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(state.errorMessage!),
+            ),
+          );
+        }
+        if (state.results.isEmpty) {
+          return const EmptyStateView(
+            icon: Icons.search_off,
+            title: 'Ничего не найдено',
+            titleKey: Key('search_empty_results'),
+            message: 'Попробуйте другую форму слова или уберите фильтр.',
+          );
+        }
+
+        final showFooter = state.isLoadingMore;
+        return ListView.separated(
+          controller: _scrollController,
+          itemCount: state.results.length + 1 + (showFooter ? 1 : 0),
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                key: const Key('search_total_count'),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                child: Text(
+                  'Найдено стихов: ${state.totalCount}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              );
+            }
+            index -= 1;
+            if (index >= state.results.length) {
+              return const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            final rawHit = state.results[index];
+            final localizedHit = SearchHit(
+              book: localizeBookForTranslation(
+                rawHit.book,
+                _effectiveTranslation,
+              ),
+              verse: rawHit.verse,
+            );
+            return _SearchHitTile(
+              hit: localizedHit,
+              queryTokens: parsed.tokens,
+              compiledQuery: state.compiledQuery,
+              theme: theme,
+              colorScheme: colorScheme,
+              onTap: (hit) =>
+                  _openPassage(hit.book, hit.verse.chapter, hit.verse.verse),
+            );
+          },
+        );
+    }
+  }
+}
+
+class _SearchHitTile extends StatelessWidget {
+  const _SearchHitTile({
+    required this.hit,
+    required this.queryTokens,
+    required this.compiledQuery,
+    required this.theme,
+    required this.colorScheme,
+    required this.onTap,
+  });
+
+  final SearchHit hit;
+  final List<String> queryTokens;
+  final CompiledSearchQuery? compiledQuery;
+  final ThemeData theme;
+  final ColorScheme colorScheme;
+  final ValueChanged<SearchHit> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final snippet = buildHighlightedSnippet(
+      hit.verse.text,
+      queryTokens,
+      maxLength: 220,
+      matches: compiledQuery?.findMatches(hit.verse.text),
+    );
+    final spans = _buildHighlightedSpans(snippet);
+    final verse = hit.verse;
+
+    return ListTile(
+      key: Key('search_hit_${verse.bookId}_${verse.chapter}_${verse.verse}'),
+      minTileHeight: 48,
+      title: Text(
+        '${hit.book.abbr} ${verse.chapter}:${verse.verse}',
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text.rich(
+          TextSpan(style: theme.textTheme.bodyMedium, children: spans),
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => onTap(hit),
+    );
+  }
+
+  List<InlineSpan> _buildHighlightedSpans(HighlightedSnippet snippet) {
+    if (snippet.highlights.isEmpty) {
+      return <InlineSpan>[TextSpan(text: snippet.text)];
+    }
+
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final range in snippet.highlights) {
+      if (range.start > cursor) {
+        spans.add(TextSpan(text: snippet.text.substring(cursor, range.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: snippet.text.substring(range.start, range.end),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            backgroundColor: colorScheme.primaryContainer,
+            color: colorScheme.onPrimaryContainer,
+          ),
+        ),
+      );
+      cursor = range.end;
+    }
+    if (cursor < snippet.text.length) {
+      spans.add(TextSpan(text: snippet.text.substring(cursor)));
+    }
+    return spans;
+  }
+}

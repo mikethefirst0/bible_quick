@@ -1,0 +1,1532 @@
+import 'cross_reference_notifier.dart';
+import 'extended_mode_notifier.dart';
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../data/android_launcher_bridge.dart';
+import '../data/bible_repository.dart';
+import '../domain/book_abbreviations.dart';
+import '../domain/book_catalog_translation.dart';
+import '../domain/bookmarks_controller.dart';
+import '../domain/models/app_settings.dart';
+import '../domain/models/bible_translation.dart';
+import '../domain/models/book.dart';
+import '../domain/models/bookmark.dart';
+import '../domain/models/verse.dart';
+import '../domain/models/verse_highlight.dart';
+import '../domain/parallel_passages.dart';
+import '../domain/search_query.dart';
+import '../domain/search_snippet.dart';
+import '../domain/verse_copy_formatter.dart';
+import '../domain/verse_highlight_spans.dart';
+import '../domain/versification_mapper.dart';
+import 'app_settings_notifier.dart';
+import 'bookmarks_notifier.dart';
+import 'fast_page_route.dart';
+import 'recent_passages_notifier.dart';
+import 'settings_sheet.dart';
+import 'verse_highlights_notifier.dart';
+import 'verse_selection_notifier.dart';
+import 'widgets/parallel_passages_sheet.dart';
+import 'widgets/reader_chrome.dart';
+import 'widgets/responsive_container.dart';
+import 'widgets/metallic_shimmer.dart';
+import 'widgets/verse_action_menu.dart';
+import 'widgets/verse_highlight_sheet.dart';
+import 'widgets/verse_note_dialog.dart';
+
+/// Chapter reader screen with superscript verse numbers, typography settings,
+/// fading verse highlight, chapter swipe + top/bottom navigation, wakelock,
+/// multi-verse selection, clipboard copy, and long-press verse actions.
+class ReaderScreen extends StatefulWidget {
+  /// Creates a [ReaderScreen].
+  const ReaderScreen({
+    required this.book,
+    required this.chapter,
+    required this.verses,
+    this.highlightedVerse,
+    this.searchQuery,
+    this.bookAbbr,
+    this.settings = const AppSettings(),
+    this.highlightDuration = const Duration(milliseconds: 2500),
+    this.activeTranslation,
+    this.onToggleTranslation,
+    this.onPreviousChapter,
+    this.onNextChapter,
+    this.onOpenSettings,
+    this.onPinChapterShortcut,
+    this.onToggleBookmark,
+    this.isBookmarked,
+    this.onEditNote,
+    this.noteForVerse,
+    this.onHighlightVerse,
+    this.highlightsForVerse,
+    this.parallelCountForVerse,
+    this.onOpenParallelPassages,
+    this.onOpenCrossReferences,
+    this.copyToClipboard,
+    this.onSetWakelock,
+    super.key,
+  });
+
+  /// Book displayed on this screen.
+  final Book book;
+
+  /// Current chapter number (1-based).
+  final int chapter;
+
+  /// Verses of [chapter], sorted or in display order.
+  final List<Verse> verses;
+
+  /// Optional verse number to highlight and auto-scroll into view.
+  final int? highlightedVerse;
+
+  /// Search query whose matched words are emphasized in verse text.
+  final CompiledSearchQuery? searchQuery;
+
+  /// Optional override for book abbreviation (defaults via [bookAbbreviationFor]).
+  final String? bookAbbr;
+
+  /// Active typography and wakelock settings.
+  final AppSettings settings;
+
+  /// Duration before the target verse highlight smoothly fades out.
+  final Duration highlightDuration;
+
+  /// Active Bible translation shown as a compact toggle button when provided.
+  final BibleTranslation? activeTranslation;
+
+  /// Optional callback toggling between NWT and Synodal translations.
+  final VoidCallback? onToggleTranslation;
+
+  /// Optional callback when navigating to the previous chapter.
+  final VoidCallback? onPreviousChapter;
+
+  /// Optional callback when navigating to the next chapter.
+  final VoidCallback? onNextChapter;
+
+  /// Optional callback opening the reader settings modal sheet.
+  final VoidCallback? onOpenSettings;
+
+  /// Optional callback requesting a home screen shortcut for the active chapter.
+  final VoidCallback? onPinChapterShortcut;
+
+  /// Optional callback when toggling bookmark for a verse.
+  final Future<void> Function(Verse verse)? onToggleBookmark;
+
+  /// Optional predicate returning whether [verse] is bookmarked.
+  final bool Function(Verse verse)? isBookmarked;
+
+  /// Optional callback when creating or editing a note for a verse.
+  final Future<void> Function(Verse verse)? onEditNote;
+
+  /// Optional lookup returning the saved note for [verse], or `null`.
+  final String? Function(Verse verse)? noteForVerse;
+
+  /// Optional callback opening the in-verse text highlighter for [verse].
+  final Future<void> Function(Verse verse)? onHighlightVerse;
+
+  /// Optional lookup returning saved in-verse highlights for [verse].
+  final List<VerseHighlight> Function(Verse verse)? highlightsForVerse;
+
+  /// Optional lookup returning how many parallel passages exist for [verse].
+  final int Function(Verse verse)? parallelCountForVerse;
+
+  /// Optional callback opening parallel passages for [verse].
+  final Future<void> Function(Verse verse)? onOpenParallelPassages;
+
+  /// Opens cross-references for a verse.
+  final Future<void> Function(Verse verse)? onOpenCrossReferences;
+
+  /// Optional clipboard writer; defaults to [Clipboard.setData].
+  final Future<void> Function(String text)? copyToClipboard;
+
+  /// Optional wakelock setter (primarily for tests); defaults to `WakelockPlus`.
+  final Future<void> Function(bool enable)? onSetWakelock;
+
+  @override
+  State<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends State<ReaderScreen> {
+  late final VerseSelectionNotifier _selectionNotifier;
+  late final ScrollController _scrollController;
+  late final ValueNotifier<bool> _highlightActive;
+  final GlobalKey _highlightedVerseKey = GlobalKey();
+  Timer? _highlightTimer;
+  double _horizontalDragDx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectionNotifier = VerseSelectionNotifier();
+    _scrollController = ScrollController();
+    _highlightActive = ValueNotifier<bool>(widget.highlightedVerse != null);
+    _scheduleHighlightFade();
+    _scheduleScrollToHighlightedVerse();
+    _applyWakelock(widget.settings.keepScreenOn);
+  }
+
+  @override
+  void didUpdateWidget(covariant ReaderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final chapterChanged =
+        oldWidget.book.id != widget.book.id ||
+        oldWidget.chapter != widget.chapter;
+    if (chapterChanged) {
+      _selectionNotifier.clear();
+    }
+
+    if (chapterChanged ||
+        oldWidget.highlightedVerse != widget.highlightedVerse) {
+      _scheduleHighlightFade();
+    }
+
+    if (chapterChanged ||
+        oldWidget.highlightedVerse != widget.highlightedVerse ||
+        oldWidget.verses.length != widget.verses.length) {
+      if (widget.highlightedVerse != null) {
+        _scheduleScrollToHighlightedVerse();
+      } else if (chapterChanged && _scrollController.hasClients) {
+        _scrollController.jumpTo(0);
+      }
+    }
+
+    if (oldWidget.settings.keepScreenOn != widget.settings.keepScreenOn) {
+      _applyWakelock(widget.settings.keepScreenOn);
+    }
+  }
+
+  void _scheduleHighlightFade() {
+    _highlightTimer?.cancel();
+    _highlightTimer = null;
+    if (widget.highlightedVerse == null) {
+      _highlightActive.value = false;
+      return;
+    }
+    _highlightActive.value = true;
+    _highlightTimer = Timer(widget.highlightDuration, () {
+      if (mounted) {
+        _highlightActive.value = false;
+      }
+    });
+  }
+
+  void _scheduleScrollToHighlightedVerse() {
+    if (widget.highlightedVerse == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final targetContext = _highlightedVerseKey.currentContext;
+      if (targetContext != null) {
+        Scrollable.ensureVisible(
+          targetContext,
+          alignment: 0.25,
+          duration: Duration.zero,
+        );
+      }
+    });
+  }
+
+  Future<void> _applyWakelock(bool enable) async {
+    final handler = widget.onSetWakelock ?? _defaultSetWakelock;
+    await handler(enable);
+  }
+
+  static Future<void> _defaultSetWakelock(bool enable) async {
+    try {
+      await WakelockPlus.toggle(enable: enable);
+    } catch (_) {
+      // Ignore on unsupported desktop/test bindings without plugin channels.
+    }
+  }
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    _applyWakelock(false);
+    _highlightActive.dispose();
+    _scrollController.dispose();
+    _selectionNotifier.dispose();
+    super.dispose();
+  }
+
+  String get _resolvedAbbr =>
+      bookAbbreviationFor(widget.book, overrideAbbr: widget.bookAbbr);
+
+  static Future<void> _defaultCopyToClipboard(String text) {
+    return Clipboard.setData(ClipboardData(text: text));
+  }
+
+  Future<void> _copyVerses(List<Verse> targetVerses) async {
+    if (targetVerses.isEmpty) {
+      return;
+    }
+
+    final formatted = formatVerseForCopy(
+      bookAbbr: _resolvedAbbr,
+      chapter: widget.chapter,
+      verses: targetVerses,
+    );
+
+    final writer = widget.copyToClipboard ?? _defaultCopyToClipboard;
+    await writer(formatted);
+
+    _selectionNotifier.clear();
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Скопировано')));
+  }
+
+  Future<void> _handleVerseLongPress(Verse verse) async {
+    final hasActiveSelection = _selectionNotifier.value.isNotEmpty;
+    final useSelection =
+        hasActiveSelection && _selectionNotifier.isSelected(verse.verse);
+    final targetVerses = useSelection
+        ? _selectionNotifier.selectedVersesFrom(widget.verses)
+        : <Verse>[verse];
+
+    final referenceTitle = formatVerseReference(
+      bookAbbr: _resolvedAbbr,
+      chapter: widget.chapter,
+      verses: targetVerses,
+    );
+
+    final existingNote = BookmarksController.normalizeNote(
+      widget.noteForVerse?.call(verse),
+    );
+    final parallelCount = !useSelection
+        ? (widget.parallelCountForVerse?.call(verse) ?? 0)
+        : 0;
+    final action = await showVerseActionMenu(
+      context,
+      referenceTitle: referenceTitle,
+      showSelectMultiple: !useSelection,
+      showBookmarkAction: widget.onToggleBookmark != null,
+      isBookmarked: widget.isBookmarked?.call(verse) ?? false,
+      showNoteAction: !useSelection && widget.onEditNote != null,
+      hasNote: existingNote != null,
+      showHighlightAction: !useSelection && widget.onHighlightVerse != null,
+      showParallelAction:
+          !useSelection && widget.onOpenParallelPassages != null,
+      showCrossReferencesAction:
+          !useSelection && widget.onOpenCrossReferences != null,
+      crossReferenceCount: widget.onOpenCrossReferences != null
+          ? parallelCount
+          : 0,
+      showPinShortcutAction:
+          !useSelection && widget.onPinChapterShortcut != null,
+    );
+
+    if (!mounted || action == null) {
+      return;
+    }
+
+    switch (action) {
+      case VerseMenuAction.copy:
+        await _copyVerses(targetVerses);
+      case VerseMenuAction.selectMultiple:
+        _selectionNotifier.selectOnly(verse.verse);
+      case VerseMenuAction.toggleBookmark:
+        await widget.onToggleBookmark?.call(verse);
+      case VerseMenuAction.editNote:
+        await widget.onEditNote?.call(verse);
+      case VerseMenuAction.highlightText:
+        await widget.onHighlightVerse?.call(verse);
+      case VerseMenuAction.parallelPassages:
+        await widget.onOpenParallelPassages?.call(verse);
+      case VerseMenuAction.crossReferences:
+        await widget.onOpenCrossReferences?.call(verse);
+      case VerseMenuAction.pinChapterShortcut:
+        widget.onPinChapterShortcut?.call();
+    }
+  }
+
+  void _handleHorizontalDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity < -250 || _horizontalDragDx < -72) {
+      if (widget.onNextChapter != null) {
+        HapticFeedback.selectionClick();
+        widget.onNextChapter!();
+      }
+    } else if (velocity > 250 || _horizontalDragDx > 72) {
+      if (widget.onPreviousChapter != null) {
+        HapticFeedback.selectionClick();
+        widget.onPreviousChapter!();
+      }
+    }
+    _horizontalDragDx = 0;
+  }
+
+  KeyEventResult _handleHardwareKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return KeyEventResult.ignored;
+    }
+    final hardware = HardwareKeyboard.instance;
+    if (hardware.isControlPressed ||
+        hardware.isAltPressed ||
+        hardware.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+        widget.onPreviousChapter != null) {
+      widget.onPreviousChapter!();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight &&
+        widget.onNextChapter != null) {
+      widget.onNextChapter!();
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        _selectionNotifier.value.isNotEmpty) {
+      _selectionNotifier.clear();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final fontFamilyName = widget.settings.fontFamily == ReaderFontFamily.serif
+        ? 'serif'
+        : 'Roboto';
+    final verseTextStyle = TextStyle(
+      fontSize: widget.settings.fontSize,
+      height: widget.settings.lineHeight,
+      fontFamily: fontFamilyName,
+      color: colorScheme.onSurface,
+    );
+
+    return ValueListenableBuilder<Set<int>>(
+      valueListenable: _selectionNotifier,
+      builder: (context, selectedVerses, _) {
+        final inSelectionMode = selectedVerses.isNotEmpty;
+
+        return Focus(
+          autofocus: true,
+          onKeyEvent: _handleHardwareKeyEvent,
+          child: Scaffold(
+            appBar: AppBar(
+              leading: inSelectionMode
+                  ? IconButton(
+                      key: const Key('clear_selection_button'),
+                      tooltip: 'Снять выделение',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.close),
+                      onPressed: _selectionNotifier.clear,
+                    )
+                  : null,
+              title: inSelectionMode || widget.verses.isEmpty
+                  ? Text(
+                      inSelectionMode
+                          ? 'Выбрано: ${selectedVerses.length}'
+                          : '${widget.book.name} ${widget.chapter}',
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  : ReaderCollapsingTitle(
+                      controller: _scrollController,
+                      text: '${widget.book.name} ${widget.chapter}',
+                    ),
+              bottom: widget.verses.isEmpty
+                  ? null
+                  : ReaderProgressBar(controller: _scrollController),
+              actions: inSelectionMode
+                  ? <Widget>[
+                      IconButton(
+                        key: const Key('selection_copy_button'),
+                        tooltip: 'Копировать',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        icon: const Icon(Icons.copy),
+                        onPressed: () {
+                          final selected = _selectionNotifier
+                              .selectedVersesFrom(widget.verses);
+                          _copyVerses(selected);
+                        },
+                      ),
+                    ]
+                  : <Widget>[
+                      if (widget.activeTranslation != null &&
+                          widget.onToggleTranslation != null)
+                        Tooltip(
+                          message: 'Переключить перевод',
+                          child: TextButton(
+                            key: const Key('reader_translation_toggle'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                            ),
+                            onPressed: widget.onToggleTranslation,
+                            child: Text(
+                              widget.activeTranslation!.shortLabel,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (widget.onOpenSettings != null)
+                        IconButton(
+                          key: const Key('reader_settings_button'),
+                          tooltip: 'Настройки чтения',
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          icon: const Icon(Icons.tune),
+                          onPressed: widget.onOpenSettings,
+                        ),
+                    ],
+            ),
+            body: WarmFilterOverlay(
+              enabled: widget.settings.warmFilter,
+              child: SafeArea(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) => _horizontalDragDx = 0,
+                  onHorizontalDragUpdate: (details) {
+                    _horizontalDragDx += details.delta.dx;
+                  },
+                  onHorizontalDragEnd: _handleHorizontalDragEnd,
+                  child: SizedBox.expand(
+                    child: widget.verses.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.menu_book_outlined,
+                                    size: 48,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'Стихи не найдены',
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'В выбранном переводе эта глава пока отсутствует.',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  if (widget.onToggleTranslation !=
+                                      null) ...<Widget>[
+                                    const SizedBox(height: 16),
+                                    FilledButton.tonalIcon(
+                                      key: const Key(
+                                        'empty_chapter_switch_translation_button',
+                                      ),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(48, 48),
+                                      ),
+                                      onPressed: widget.onToggleTranslation,
+                                      icon: const Icon(Icons.translate),
+                                      label: const Text('Переключить перевод'),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          )
+                        : ValueListenableBuilder<bool>(
+                            valueListenable: _highlightActive,
+                            builder: (context, highlightActive, _) {
+                              return SingleChildScrollView(
+                                controller: _scrollController,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                child: ResponsiveContainer(
+                                  maxWidth: widget.settings.readingWidth,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      ReaderLargeHeader(
+                                        bookName: widget.book.name,
+                                        chapter: widget.chapter,
+                                      ),
+                                      for (final verse in widget.verses)
+                                        _buildVerseItem(
+                                          verse: verse,
+                                          selectedVerses: selectedVerses,
+                                          highlightActive: highlightActive,
+                                          verseTextStyle: verseTextStyle,
+                                          theme: theme,
+                                          colorScheme: colorScheme,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Splits a marker [segment] at search [matches] so matched words get an
+  /// emphasized style on top of the user's own highlight color.
+  List<InlineSpan> _buildSegmentSpans(
+    VerseTextSegment segment,
+    List<HighlightRange> matches,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    final baseStyle = segment.color == null
+        ? null
+        : TextStyle(
+            backgroundColor: resolveHighlightDisplayColor(
+              segment.color!,
+              theme.brightness,
+            ),
+          );
+    final matchStyle = (baseStyle ?? const TextStyle()).copyWith(
+      fontWeight: FontWeight.w700,
+      color: colorScheme.onTertiaryContainer,
+      backgroundColor: segment.color == null
+          ? colorScheme.tertiaryContainer
+          : baseStyle!.backgroundColor,
+      decoration: TextDecoration.underline,
+      decorationColor: colorScheme.tertiary,
+    );
+    final spans = <InlineSpan>[];
+    var cursor = segment.start;
+    for (final m in matches) {
+      final start = m.start < cursor ? cursor : m.start;
+      final end = m.end > segment.end ? segment.end : m.end;
+      if (end <= start) {
+        continue;
+      }
+      if (start > cursor) {
+        spans.add(
+          TextSpan(
+            text: segment.text.substring(
+              cursor - segment.start,
+              start - segment.start,
+            ),
+            style: baseStyle,
+          ),
+        );
+      }
+      spans.add(
+        TextSpan(
+          text: segment.text.substring(
+            start - segment.start,
+            end - segment.start,
+          ),
+          style: matchStyle,
+        ),
+      );
+      cursor = end;
+    }
+    if (cursor < segment.end) {
+      spans.add(
+        TextSpan(
+          text: segment.text.substring(cursor - segment.start),
+          style: baseStyle,
+        ),
+      );
+    }
+    return spans;
+  }
+
+  Widget _buildVerseItem({
+    required Verse verse,
+    required Set<int> selectedVerses,
+    required bool highlightActive,
+    required TextStyle verseTextStyle,
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+  }) {
+    final isSelected = selectedVerses.contains(verse.verse);
+    final isTarget = verse.verse == widget.highlightedVerse;
+    final verseBookmarked = widget.isBookmarked?.call(verse) ?? false;
+    final verseNote = BookmarksController.normalizeNote(
+      widget.noteForVerse?.call(verse),
+    );
+    final verseHighlights =
+        widget.highlightsForVerse?.call(verse) ?? const <VerseHighlight>[];
+    final textSegments = buildVerseHighlightSegments(
+      verse.text,
+      verseHighlights,
+    );
+    final searchMatches =
+        widget.searchQuery?.findMatches(verse.text) ?? const <HighlightRange>[];
+
+    final Color backgroundColor;
+    if (isSelected) {
+      backgroundColor = colorScheme.primaryContainer;
+    } else if (isTarget && highlightActive) {
+      backgroundColor = colorScheme.secondaryContainer.withValues(alpha: 0.65);
+    } else {
+      backgroundColor = Colors.transparent;
+    }
+
+    final superscriptSize = (widget.settings.fontSize * 0.65).clamp(10.0, 16.0);
+
+    return Padding(
+      key: isTarget ? _highlightedVerseKey : null,
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            key: Key('verse_tile_${verse.verse}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _selectionNotifier.toggle(verse.verse),
+            onLongPress: () => _handleVerseLongPress(verse),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text.rich(
+                            TextSpan(
+                              style: verseTextStyle,
+                              children: <InlineSpan>[
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.top,
+                                  child: Transform.translate(
+                                    offset: const Offset(0, -3),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: MetallicStatic(
+                                        child: Text(
+                                          '${verse.verse}',
+                                          key: Key(
+                                            'verse_number_${verse.verse}',
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: superscriptSize,
+                                            fontWeight: FontWeight.w700,
+                                            color: colorScheme.primary,
+                                            height: 1.0,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                for (final segment in textSegments)
+                                  ..._buildSegmentSpans(
+                                    segment,
+                                    searchMatches,
+                                    theme,
+                                    colorScheme,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (verseNote != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: InkWell(
+                                key: Key('verse_note_preview_${verse.verse}'),
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: widget.onEditNote == null
+                                    ? null
+                                    : () => widget.onEditNote!(verse),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Icon(
+                                          Icons.sticky_note_2_outlined,
+                                          size: 14,
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          verseNote,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (verseBookmarked)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 4),
+                        child: Icon(
+                          Icons.bookmark,
+                          key: Key('verse_bookmarked_icon_${verse.verse}'),
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReaderChapterState {
+  const _ReaderChapterState({
+    required this.chapter,
+    required this.verses,
+    required this.isLoading,
+    this.highlightedVerse,
+  });
+
+  final int chapter;
+  final List<Verse> verses;
+  final bool isLoading;
+  final int? highlightedVerse;
+}
+
+/// Repository-backed reader page loading chapter verses, bookmarks, settings,
+/// and recording recent passages via [ValueNotifier]s.
+class BibleReaderPage extends StatefulWidget {
+  /// Creates a [BibleReaderPage].
+  const BibleReaderPage({
+    required this.repository,
+    required this.book,
+    required this.initialChapter,
+    this.highlightedVerse,
+    this.searchQuery,
+    this.bookmarksNotifier,
+    this.settingsNotifier,
+    this.recentPassagesNotifier,
+    this.launcherBridge,
+    this.copyToClipboard,
+    this.onSwitchTranslation,
+    this.hasNwtImported = true,
+    this.importedTranslations,
+    super.key,
+  });
+
+  /// SQLite repository providing verses, bookmarks, settings, and history.
+  final BibleRepository repository;
+
+  /// Book to read.
+  final Book book;
+
+  /// Initial chapter number (1-based).
+  final int initialChapter;
+
+  /// Optional verse number to highlight in [initialChapter].
+  final int? highlightedVerse;
+
+  /// Search query whose matched words are emphasized in verse text.
+  final CompiledSearchQuery? searchQuery;
+
+  /// Optional shared bookmarks notifier.
+  final BookmarksNotifier? bookmarksNotifier;
+
+  /// Optional shared app settings notifier.
+  final AppSettingsNotifier? settingsNotifier;
+
+  /// Optional shared recent-passages notifier.
+  final RecentPassagesNotifier? recentPassagesNotifier;
+
+  /// Optional Android launcher bridge for home screen shortcuts.
+  final AndroidLauncherBridge? launcherBridge;
+
+  /// Optional clipboard writer forwarded to [ReaderScreen].
+  final Future<void> Function(String text)? copyToClipboard;
+
+  /// Optional translation-switch callback invoked by toggle or settings sheet.
+  final Future<bool> Function(BibleTranslation target)? onSwitchTranslation;
+
+  /// Whether NWT EPUB is already imported into SQLite.
+  final bool hasNwtImported;
+
+  /// Optional set of translations currently imported in SQLite.
+  final Set<BibleTranslation>? importedTranslations;
+
+  @override
+  State<BibleReaderPage> createState() => _BibleReaderPageState();
+}
+
+class _BibleReaderPageState extends State<BibleReaderPage> {
+  late final ValueNotifier<_ReaderChapterState> _chapterState;
+  late final BookmarksNotifier _bookmarksNotifier;
+  late final VerseHighlightsNotifier _highlightsNotifier;
+  late final AppSettingsNotifier _settingsNotifier;
+  late final bool _ownsBookmarksNotifier;
+  late final bool _ownsSettingsNotifier;
+  late BibleTranslation _loadedTranslation;
+  bool _isSwitchingTranslation = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _chapterState = ValueNotifier<_ReaderChapterState>(
+      _ReaderChapterState(
+        chapter: widget.initialChapter,
+        verses: const <Verse>[],
+        isLoading: true,
+        highlightedVerse: widget.highlightedVerse,
+      ),
+    );
+    if (widget.bookmarksNotifier != null) {
+      _bookmarksNotifier = widget.bookmarksNotifier!;
+      _ownsBookmarksNotifier = false;
+    } else {
+      _bookmarksNotifier = BookmarksNotifier(widget.repository);
+      _ownsBookmarksNotifier = true;
+    }
+    if (widget.settingsNotifier != null) {
+      _settingsNotifier = widget.settingsNotifier!;
+      _ownsSettingsNotifier = false;
+    } else {
+      _settingsNotifier = AppSettingsNotifier(widget.repository);
+      _ownsSettingsNotifier = true;
+    }
+    _loadedTranslation = _settingsNotifier.value.translation;
+    _highlightsNotifier = VerseHighlightsNotifier(
+      widget.repository,
+      translation: _loadedTranslation,
+    );
+    _settingsNotifier.addListener(_handleSettingsChanged);
+    _loadInitial();
+  }
+
+  void _handleSettingsChanged() {
+    final nextTranslation = _settingsNotifier.value.translation;
+    if (nextTranslation != _loadedTranslation && !_isSwitchingTranslation) {
+      _applyTranslationChange(nextTranslation, announceMapping: true);
+    }
+  }
+
+  Future<void> _loadInitial() async {
+    await _bookmarksNotifier.load();
+    if (_ownsSettingsNotifier) {
+      await _settingsNotifier.load();
+    }
+    _loadedTranslation = _settingsNotifier.value.translation;
+    _highlightsNotifier.setTranslation(_loadedTranslation);
+    await _loadChapter(
+      widget.initialChapter,
+      highlightedVerse: widget.highlightedVerse,
+      recordHistory: false,
+      translation: _loadedTranslation,
+    );
+  }
+
+  Future<void> _loadChapter(
+    int chapter, {
+    int? highlightedVerse,
+    bool recordHistory = true,
+    BibleTranslation? translation,
+  }) async {
+    final activeTranslation = translation ?? _loadedTranslation;
+    _loadedTranslation = activeTranslation;
+    _highlightsNotifier.setTranslation(activeTranslation);
+
+    final cachedVerses = widget.repository.peekChapter(
+      widget.book.id,
+      chapter,
+      translation: activeTranslation,
+    );
+    _chapterState.value = _ReaderChapterState(
+      chapter: chapter,
+      verses: cachedVerses ?? _chapterState.value.verses,
+      isLoading: cachedVerses == null,
+      highlightedVerse: highlightedVerse,
+    );
+    final results = await Future.wait<Object>(<Future<Object>>[
+      widget.repository.getChapter(
+        widget.book.id,
+        chapter,
+        translation: activeTranslation,
+      ),
+      _highlightsNotifier
+          .loadChapter(widget.book.id, chapter)
+          .then((_) => true),
+    ]);
+    final verses = results[0] as List<Verse>;
+    if (!mounted) {
+      return;
+    }
+    for (final neighbour in <int>[chapter + 1, chapter - 1]) {
+      if (neighbour >= 1 && neighbour <= widget.book.chapters) {
+        widget.repository.prefetchChapter(
+          widget.book.id,
+          neighbour,
+          translation: activeTranslation,
+        );
+      }
+    }
+    _chapterState.value = _ReaderChapterState(
+      chapter: chapter,
+      verses: verses,
+      isLoading: false,
+      highlightedVerse: highlightedVerse,
+    );
+
+    if (recordHistory) {
+      final canonicalRef = convertVerseReference(
+        VerseRef(
+          bookId: widget.book.id,
+          chapter: chapter,
+          verse: highlightedVerse ?? 1,
+        ),
+        from: activeTranslation,
+        to: BibleTranslation.nwt,
+      );
+      await widget.recentPassagesNotifier?.record(
+        bookId: canonicalRef.bookId,
+        chapter: canonicalRef.chapter,
+        verse: canonicalRef.verse,
+      );
+    }
+  }
+
+  Future<void> _applyTranslationChange(
+    BibleTranslation target, {
+    bool announceMapping = true,
+  }) async {
+    if (_isSwitchingTranslation || target == _loadedTranslation) {
+      return;
+    }
+    _isSwitchingTranslation = true;
+    final oldTranslation = _loadedTranslation;
+    final oldChapter = _chapterState.value.chapter;
+    final oldVerse =
+        _chapterState.value.highlightedVerse ??
+        (_chapterState.value.verses.isNotEmpty
+            ? _chapterState.value.verses.first.verse
+            : 1);
+    final mapped = convertVerseReference(
+      VerseRef(bookId: widget.book.id, chapter: oldChapter, verse: oldVerse),
+      from: oldTranslation,
+      to: target,
+    );
+    try {
+      await _loadChapter(
+        mapped.chapter,
+        highlightedVerse: mapped.verse,
+        recordHistory: false,
+        translation: target,
+      );
+      if (announceMapping &&
+          mounted &&
+          (mapped.chapter != oldChapter || mapped.verse != oldVerse)) {
+        final localizedNewBook = localizeBookForTranslation(
+          widget.book,
+          target,
+        );
+        final localizedOldBook = localizeBookForTranslation(
+          widget.book,
+          oldTranslation,
+        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                '${target.shortLabel}: ${localizedNewBook.abbr} ${mapped.chapter}:${mapped.verse} '
+                '(в ${oldTranslation.shortLabel}: ${localizedOldBook.abbr} $oldChapter:$oldVerse)',
+              ),
+            ),
+          );
+      }
+    } finally {
+      _isSwitchingTranslation = false;
+    }
+  }
+
+  Future<bool> _switchTranslationRequested(BibleTranslation target) async {
+    final oldTranslation = _loadedTranslation;
+    if (target == oldTranslation) {
+      return true;
+    }
+    if (widget.onSwitchTranslation != null) {
+      final switched = await widget.onSwitchTranslation!(target);
+      if (!switched || !mounted) {
+        return false;
+      }
+    } else {
+      await _settingsNotifier.update(
+        _settingsNotifier.value.copyWith(translation: target),
+      );
+    }
+    if (!mounted) {
+      return false;
+    }
+    if (_loadedTranslation != target) {
+      await _applyTranslationChange(target, announceMapping: true);
+    }
+    return true;
+  }
+
+  Future<void> _handleReaderTranslationTap(
+    BibleTranslation activeTranslation,
+  ) async {
+    final imported = widget.importedTranslations;
+    final hasExtraTranslations =
+        imported != null &&
+        (imported.any(
+              (t) => t != BibleTranslation.nwt && t != BibleTranslation.synodal,
+            ) ||
+            !visibleTranslations().contains(activeTranslation.toggled));
+    if (!hasExtraTranslations) {
+      await _switchTranslationRequested(activeTranslation.toggled);
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          key: const Key('reader_translation_picker_sheet'),
+          child: ListView(
+            shrinkWrap: true,
+            children: <Widget>[
+              const ListTile(
+                title: Text(
+                  'Перевод Библии',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              for (final t in visibleTranslations())
+                ListTile(
+                  key: Key('reader_translation_option_${t.id}'),
+                  minTileHeight: 48,
+                  leading: Icon(
+                    t == activeTranslation
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  title: Text(t.displayName),
+                  subtitle: t.requiresEpubImport && !imported.contains(t)
+                      ? const Text('Требуется импорт EPUB')
+                      : null,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    if (t != activeTranslation) {
+                      _switchTranslationRequested(t);
+                    }
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  VerseRef _canonicalCoordinate(int chapter, int verse) {
+    return convertVerseReference(
+      VerseRef(bookId: widget.book.id, chapter: chapter, verse: verse),
+      from: _loadedTranslation,
+      to: BibleTranslation.nwt,
+    );
+  }
+
+  Future<void> _handleToggleBookmark(Verse verse) async {
+    final canonical = _canonicalCoordinate(verse.chapter, verse.verse);
+    final added = await _bookmarksNotifier.toggle(
+      bookId: canonical.bookId,
+      chapter: canonical.chapter,
+      verse: canonical.verse,
+    );
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(added ? 'Добавлено в закладки' : 'Закладка удалена'),
+        ),
+      );
+  }
+
+  Future<void> _handleEditNote(Verse verse) async {
+    final localizedBook = localizeBookForTranslation(
+      widget.book,
+      _loadedTranslation,
+    );
+    final referenceTitle =
+        '${bookAbbreviationFor(localizedBook)} ${verse.chapter}:${verse.verse}';
+    final canonical = _canonicalCoordinate(verse.chapter, verse.verse);
+    final initialNote = _bookmarksNotifier.noteFor(
+      bookId: canonical.bookId,
+      chapter: canonical.chapter,
+      verse: canonical.verse,
+    );
+    final result = await showVerseNoteDialog(
+      context,
+      referenceTitle: referenceTitle,
+      initialNote: initialNote,
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+
+    await _bookmarksNotifier.saveNote(
+      bookId: canonical.bookId,
+      chapter: canonical.chapter,
+      verse: canonical.verse,
+      note: result.note,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            result.note != null ? 'Заметка сохранена' : 'Заметка удалена',
+          ),
+        ),
+      );
+  }
+
+  int _parallelCountForVerse(Verse verse) => _crossReferencesFor(
+    VerseRef(bookId: verse.bookId, chapter: verse.chapter, verse: verse.verse),
+  ).length;
+
+  /// Curated parallels first, then OpenBible.info references, deduplicated.
+  List<VerseRef> _crossReferencesFor(VerseRef ref) {
+    final result = <VerseRef>[
+      ...findParallelPassages(ref, translation: _loadedTranslation),
+    ];
+    final seen = result.toSet();
+    for (final item in crossReferenceIndexNotifier.value.lookup(
+      ref,
+      _loadedTranslation,
+    )) {
+      if (seen.add(item.start)) result.add(item.start);
+    }
+    return result;
+  }
+
+  Future<void> _handleOpenParallelPassages(
+    Verse verse, {
+    ParallelSheetMode mode = ParallelSheetMode.translations,
+  }) async {
+    final sourceRef = VerseRef(
+      bookId: verse.bookId,
+      chapter: verse.chapter,
+      verse: verse.verse,
+    );
+    final parallels = mode == ParallelSheetMode.crossReferences
+        ? _crossReferencesFor(sourceRef)
+        : const <VerseRef>[];
+    final localizedBook = localizeBookForTranslation(
+      widget.book,
+      _loadedTranslation,
+    );
+    final sourceTitle =
+        '${bookAbbreviationFor(localizedBook)} ${verse.chapter}:${verse.verse}';
+    final action = await showParallelPassagesSheet(
+      context,
+      repository: widget.repository,
+      sourceRef: sourceRef,
+      sourceTitle: sourceTitle,
+      parallels: parallels,
+      translation: _loadedTranslation,
+      mode: mode,
+    );
+    if (!mounted || action == null) {
+      return;
+    }
+
+    switch (action) {
+      case SwitchParallelTranslationAction(:final translation):
+        _chapterState.value = _ReaderChapterState(
+          chapter: _chapterState.value.chapter,
+          verses: _chapterState.value.verses,
+          isLoading: false,
+          highlightedVerse: verse.verse,
+        );
+        await _switchTranslationRequested(translation);
+      case OpenParallelReferenceAction(ref: final selected):
+        final rawTargetBook = await widget.repository.getBookById(
+          selected.bookId,
+        );
+        if (!mounted || rawTargetBook == null) {
+          return;
+        }
+        final targetBook = localizeBookForTranslation(
+          rawTargetBook,
+          _loadedTranslation,
+        );
+        final canonical = convertVerseReference(
+          selected,
+          from: _loadedTranslation,
+          to: BibleTranslation.nwt,
+        );
+        await widget.recentPassagesNotifier?.record(
+          bookId: canonical.bookId,
+          chapter: canonical.chapter,
+          verse: canonical.verse,
+        );
+        if (!mounted) {
+          return;
+        }
+        await Navigator.of(context).push<void>(
+          FastPageRoute<void>(
+            builder: (_) => BibleReaderPage(
+              repository: widget.repository,
+              book: targetBook,
+              initialChapter: selected.chapter,
+              highlightedVerse: selected.verse,
+              bookmarksNotifier: _bookmarksNotifier,
+              settingsNotifier: _settingsNotifier,
+              recentPassagesNotifier: widget.recentPassagesNotifier,
+              launcherBridge: widget.launcherBridge,
+              copyToClipboard: widget.copyToClipboard,
+              onSwitchTranslation: widget.onSwitchTranslation,
+              hasNwtImported: widget.hasNwtImported,
+              importedTranslations: widget.importedTranslations,
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _handleHighlightVerse(Verse verse) async {
+    final localizedBook = localizeBookForTranslation(
+      widget.book,
+      _loadedTranslation,
+    );
+    final referenceTitle =
+        '${bookAbbreviationFor(localizedBook)} ${verse.chapter}:${verse.verse}';
+    await showVerseHighlightSheet(
+      context,
+      referenceTitle: referenceTitle,
+      verse: verse,
+      highlightsNotifier: _highlightsNotifier,
+    );
+  }
+
+  Future<void> _handlePinChapterShortcut() async {
+    final bridge = widget.launcherBridge ?? AndroidLauncherBridge();
+    final pinned = await bridge.pinChapterShortcut(
+      book: widget.book,
+      chapter: _chapterState.value.chapter,
+    );
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            pinned
+                ? 'Ярлык добавлен на рабочий стол'
+                : 'Ярлыки не поддерживаются на этом устройстве',
+          ),
+        ),
+      );
+  }
+
+  @override
+  void dispose() {
+    _settingsNotifier.removeListener(_handleSettingsChanged);
+    _chapterState.dispose();
+    _highlightsNotifier.dispose();
+    if (_ownsBookmarksNotifier) {
+      _bookmarksNotifier.dispose();
+    }
+    if (_ownsSettingsNotifier) {
+      _settingsNotifier.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<_ReaderChapterState>(
+      valueListenable: _chapterState,
+      builder: (context, chapterState, _) {
+        final localizedBook = localizeBookForTranslation(
+          widget.book,
+          _settingsNotifier.value.translation,
+        );
+        if (chapterState.isLoading && chapterState.verses.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(
+              title: Text('${localizedBook.name} ${chapterState.chapter}'),
+            ),
+            body: const ReaderSkeleton(),
+          );
+        }
+
+        return ValueListenableBuilder<AppSettings>(
+          valueListenable: _settingsNotifier,
+          builder: (context, settings, _) {
+            final activeTranslation = settings.translation;
+            final displayBook = localizeBookForTranslation(
+              widget.book,
+              activeTranslation,
+            );
+            return ValueListenableBuilder<List<Bookmark>>(
+              valueListenable: _bookmarksNotifier,
+              builder: (context, _, _) {
+                return ValueListenableBuilder<List<VerseHighlight>>(
+                  valueListenable: _highlightsNotifier,
+                  builder: (context, _, _) {
+                    return ReaderScreen(
+                      book: displayBook,
+                      chapter: chapterState.chapter,
+                      verses: chapterState.verses,
+                      highlightedVerse: chapterState.highlightedVerse,
+                      searchQuery: widget.searchQuery,
+                      settings: settings,
+                      activeTranslation: widget.onSwitchTranslation != null
+                          ? activeTranslation
+                          : null,
+                      onToggleTranslation: widget.onSwitchTranslation != null
+                          ? () => _handleReaderTranslationTap(activeTranslation)
+                          : null,
+                      onOpenSettings: () => showReaderSettingsSheet(
+                        context,
+                        _settingsNotifier,
+                        onSelectTranslation: widget.onSwitchTranslation,
+                        hasNwtImported: widget.hasNwtImported,
+                        importedTranslations: widget.importedTranslations,
+                      ),
+                      onPreviousChapter: chapterState.chapter > 1
+                          ? () => _loadChapter(chapterState.chapter - 1)
+                          : null,
+                      onNextChapter: chapterState.chapter < displayBook.chapters
+                          ? () => _loadChapter(chapterState.chapter + 1)
+                          : null,
+                      isBookmarked: (verse) {
+                        final canonical = _canonicalCoordinate(
+                          verse.chapter,
+                          verse.verse,
+                        );
+                        return _bookmarksNotifier.isBookmarked(
+                          bookId: canonical.bookId,
+                          chapter: canonical.chapter,
+                          verse: canonical.verse,
+                        );
+                      },
+                      onToggleBookmark: _handleToggleBookmark,
+                      noteForVerse: (verse) {
+                        final canonical = _canonicalCoordinate(
+                          verse.chapter,
+                          verse.verse,
+                        );
+                        return _bookmarksNotifier.noteFor(
+                          bookId: canonical.bookId,
+                          chapter: canonical.chapter,
+                          verse: canonical.verse,
+                        );
+                      },
+                      onEditNote: _handleEditNote,
+                      highlightsForVerse: (verse) =>
+                          _highlightsNotifier.highlightsForVerse(
+                            bookId: verse.bookId,
+                            chapter: verse.chapter,
+                            verse: verse.verse,
+                          ),
+                      onHighlightVerse: _handleHighlightVerse,
+                      parallelCountForVerse: _parallelCountForVerse,
+                      onOpenParallelPassages: _handleOpenParallelPassages,
+                      onOpenCrossReferences: (verse) =>
+                          _handleOpenParallelPassages(
+                            verse,
+                            mode: ParallelSheetMode.crossReferences,
+                          ),
+                      onPinChapterShortcut:
+                          !kIsWeb &&
+                              defaultTargetPlatform == TargetPlatform.android
+                          ? _handlePinChapterShortcut
+                          : null,
+                      copyToClipboard: widget.copyToClipboard,
+                    );
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}

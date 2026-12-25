@@ -1,0 +1,230 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/book_sections.dart';
+
+import '../../domain/models/book.dart';
+
+enum _CodesFilter { all, oldTestament, newTestament }
+
+/// Opens a modal bottom sheet displaying the full list of quick-input codes
+/// and standard abbreviations for all books in [books].
+Future<void> showBookCodesSheet(
+  BuildContext context, {
+  required List<Book> books,
+  ValueChanged<Book>? onSelectBook,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (ctx) => _BookCodesSheet(books: books, onSelectBook: onSelectBook),
+  );
+}
+
+class _BookCodesSheet extends StatefulWidget {
+  const _BookCodesSheet({required this.books, this.onSelectBook});
+
+  final List<Book> books;
+  final ValueChanged<Book>? onSelectBook;
+
+  @override
+  State<_BookCodesSheet> createState() => _BookCodesSheetState();
+}
+
+class _BookCodesSheetState extends State<_BookCodesSheet> {
+  _CodesFilter _filter = _CodesFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final otCount = widget.books.where((b) => b.id <= 39).length;
+    final ntCount = widget.books.where((b) => b.id >= 40).length;
+    final showFilters = otCount > 0 && ntCount > 0;
+
+    final visibleBooks = switch (_filter) {
+      _CodesFilter.all => widget.books,
+      _CodesFilter.oldTestament =>
+        widget.books.where((b) => b.id <= 39).toList(growable: false),
+      _CodesFilter.newTestament =>
+        widget.books.where((b) => b.id >= 40).toList(growable: false),
+    };
+
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.82,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Список всех сокращений',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.onSelectBook != null
+                            ? 'Код для быстрого ввода · нажмите на книгу для выбора'
+                            : 'Коды книг для быстрого ввода',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const Key('close_codes_sheet_button'),
+                  tooltip: 'Закрыть',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+          if (showFilters) ...<Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  ChoiceChip(
+                    key: const Key('codes_filter_all'),
+                    label: Text('Все (${widget.books.length})'),
+                    selected: _filter == _CodesFilter.all,
+                    onSelected: (_) {
+                      setState(() => _filter = _CodesFilter.all);
+                    },
+                  ),
+                  ChoiceChip(
+                    key: const Key('codes_filter_ot'),
+                    label: Text('Ветхий Завет ($otCount)'),
+                    selected: _filter == _CodesFilter.oldTestament,
+                    onSelected: (_) {
+                      setState(() => _filter = _CodesFilter.oldTestament);
+                    },
+                  ),
+                  ChoiceChip(
+                    key: const Key('codes_filter_nt'),
+                    label: Text('Новый Завет ($ntCount)'),
+                    selected: _filter == _CodesFilter.newTestament,
+                    onSelected: (_) {
+                      setState(() => _filter = _CodesFilter.newTestament);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const Divider(height: 1),
+          Expanded(
+            child: ListView.separated(
+              key: const Key('book_codes_list'),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              itemCount: visibleBooks.length,
+              separatorBuilder: (_, _) => const Divider(height: 1, indent: 80),
+              itemBuilder: (context, index) {
+                final book = visibleBooks[index];
+                final section = BookSection.of(book.id);
+                final badge = Color.lerp(
+                  colorScheme.surfaceContainerHighest,
+                  section.hue,
+                  theme.brightness == Brightness.dark ? 0.45 : 0.22,
+                )!;
+                final showSectionHeader =
+                    index == 0 ||
+                    BookSection.of(visibleBooks[index - 1].id) != section;
+                final tile = ListTile(
+                  key: Key('book_code_row_${book.id}'),
+                  minTileHeight: 48,
+                  leading: Container(
+                    width: 52,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: badge,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border(
+                        left: BorderSide(color: section.hue, width: 3),
+                      ),
+                    ),
+                    child: Text(
+                      book.code,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    book.name,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text('Сокр.: ${book.abbr} · ${book.chapters} гл.'),
+                  trailing: widget.onSelectBook != null
+                      ? const Icon(Icons.chevron_right)
+                      : null,
+                  onTap: widget.onSelectBook == null
+                      ? null
+                      : () {
+                          Navigator.of(context).pop();
+                          widget.onSelectBook!(book);
+                        },
+                );
+                if (!showSectionHeader) return tile;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Padding(
+                      key: Key('book_section_${section.name}'),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: section.hue,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            section.title.toUpperCase(),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              letterSpacing: 1.4,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    tile,
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

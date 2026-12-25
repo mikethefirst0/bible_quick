@@ -1,0 +1,406 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'widgets/metallic_shimmer.dart';
+import '../data/epub_importer.dart';
+import '../data/jw_epub_downloader.dart';
+import '../domain/models/bible_translation.dart';
+import 'epub_import_notifier.dart';
+import 'extended_mode_notifier.dart';
+
+/// Screen guiding the user to pick and import an EPUB Bible archive into SQLite.
+class ImportEpubScreen extends StatefulWidget {
+  /// Creates an [ImportEpubScreen].
+  const ImportEpubScreen({
+    required this.importer,
+    required this.onImportCompleted,
+    this.translation = BibleTranslation.nwt,
+    this.onTranslationSelected,
+    this.canCancel = false,
+    this.filePicker,
+    this.onUseSynodal,
+    this.downloader = const JwEpubDownloader(),
+    super.key,
+  });
+
+  /// EPUB importer writing books and verses into SQLite.
+  final EpubImporter importer;
+
+  /// Target translation for the imported EPUB.
+  final BibleTranslation translation;
+
+  /// Optional listener notified when the user selects which EPUB translation
+  /// they are importing.
+  final ValueChanged<BibleTranslation>? onTranslationSelected;
+
+  /// Callback invoked once import succeeds.
+  final ValueChanged<EpubImportReport> onImportCompleted;
+
+  /// Whether back navigation is expected (e.g. re-importing from the main app).
+  final bool canCancel;
+
+  /// Optional custom file picker (primarily for tests).
+  final EpubFilePicker? filePicker;
+
+  /// Direct jw.org EPUB downloader (replaceable in tests).
+  final JwEpubDownloader downloader;
+
+  /// Optional callback enabling the built-in Public Domain Synodal translation
+  /// without picking an external EPUB file.
+  final Future<void> Function()? onUseSynodal;
+
+  @override
+  State<ImportEpubScreen> createState() => _ImportEpubScreenState();
+}
+
+class _ImportEpubScreenState extends State<ImportEpubScreen> {
+  late final EpubImportNotifier _notifier;
+  late BibleTranslation _selectedTranslation;
+  bool _isLoadingSynodal = false;
+  bool _isDownloading = false;
+  double? _downloadFraction;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedTranslation = widget.translation.requiresEpubImport
+        ? widget.translation
+        : defaultImportTranslation();
+    _notifier = EpubImportNotifier(
+      importer: widget.importer,
+      translation: _selectedTranslation,
+      filePicker: widget.filePicker,
+    );
+  }
+
+  @override
+  void dispose() {
+    _notifier.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handlePickAndImport() async {
+    final report = await _notifier.pickAndImport(
+      targetTranslation: _selectedTranslation,
+    );
+    if (report != null && mounted) {
+      widget.onTranslationSelected?.call(_selectedTranslation);
+      widget.onImportCompleted(report);
+    }
+  }
+
+  Future<bool> _confirmVpnWarning() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('jw_vpn_warning_dialog'),
+        icon: const Icon(Icons.vpn_lock_outlined),
+        title: const Text('Загрузка с jw.org'),
+        content: Text(
+          'Файл «${_selectedTranslation.displayName}» (~15 МБ) будет скачан '
+          'напрямую с официального сайта jw.org и импортирован в приложение.\n\n'
+          'В России доступ к jw.org заблокирован: для загрузки потребуется '
+          'включить VPN.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            key: const Key('jw_download_confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Скачать'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<void> _handleDownloadFromJw() async {
+    if (_selectedTranslation.jwLanguageCode == null ||
+        !await _confirmVpnWarning() ||
+        !mounted) {
+      return;
+    }
+    final translation = _selectedTranslation;
+    final report = await _notifier.pickAndImport(
+      targetTranslation: translation,
+      picker: () async {
+        setState(() {
+          _isDownloading = true;
+          _downloadFraction = null;
+        });
+        try {
+          final path = await widget.downloader.download(
+            translation,
+            onProgress: (f) {
+              if (mounted) {
+                setState(() => _downloadFraction = f);
+              }
+            },
+          );
+          return PickedEpubFile(
+            name: 'nwt_${translation.jwLanguageCode}.epub',
+            path: path,
+          );
+        } on UnsupportedError {
+          rethrow;
+        } catch (error) {
+          throw Exception(
+            'нет связи с jw.org ($error). В России для загрузки нужен VPN.',
+          );
+        } finally {
+          if (mounted) {
+            setState(() => _isDownloading = false);
+          }
+        }
+      },
+    );
+    if (report != null && mounted) {
+      widget.onTranslationSelected?.call(translation);
+      widget.onImportCompleted(report);
+    }
+  }
+
+  Future<void> _handleUseSynodal() async {
+    final callback = widget.onUseSynodal;
+    if (callback == null || _isLoadingSynodal) {
+      return;
+    }
+    setState(() => _isLoadingSynodal = true);
+    try {
+      await callback();
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingSynodal = false);
+      }
+    }
+  }
+
+  String _stageText(EpubImportProgress? progress) {
+    if (progress == null) {
+      return 'Подготовка...';
+    }
+    return switch (progress.stage) {
+      EpubImportStage.readingArchive => 'Чтение архива EPUB...',
+      EpubImportStage.parsingSpine => 'Разбор оглавления...',
+      EpubImportStage.parsingChapters =>
+        'Разбор глав (${progress.current}/${progress.total})...',
+      EpubImportStage.savingToDatabase =>
+        'Сохранение в базу (${progress.current}/${progress.total})...',
+      EpubImportStage.completed => 'Импорт завершён',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: widget.canCancel,
+        title: const Text('Импорт Библии'),
+      ),
+      body: SafeArea(
+        child: ValueListenableBuilder<EpubImportUiState>(
+          valueListenable: _notifier,
+          builder: (context, state, _) {
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const Center(
+                        child: MetallicIcon(Icons.menu_book, size: 72),
+                      ),
+                      const SizedBox(height: 8),
+                      const MetallicOrnament(),
+                      const SizedBox(height: 12),
+                      Text(
+                        _selectedTranslation == BibleTranslation.nwt
+                            ? 'Импорт файла EPUB'
+                            : 'Импорт EPUB: ${_selectedTranslation.displayName}',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Выберите перевод и файл Библии в формате EPUB '
+                        'на устройстве. Текст сохранится локально в базе '
+                        'данных для быстрого офлайн-чтения.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: <Widget>[
+                          for (final t in visibleTranslations())
+                            if (t.requiresEpubImport)
+                              ChoiceChip(
+                                key: Key('import_translation_${t.id}'),
+                                label: Text(t.shortLabel),
+                                selected: _selectedTranslation == t,
+                                onSelected: state.isImporting
+                                    ? null
+                                    : (_) {
+                                        setState(() {
+                                          _selectedTranslation = t;
+                                        });
+                                        widget.onTranslationSelected?.call(t);
+                                      },
+                              ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      if (state.isImporting) ...<Widget>[
+                        LinearProgressIndicator(
+                          value: state.progress?.fraction,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _stageText(state.progress),
+                          key: const Key('import_progress_text'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (state.selectedFileName != null) ...<Widget>[
+                          const SizedBox(height: 4),
+                          Text(
+                            state.selectedFileName!,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 24),
+                      ],
+                      if (state.errorMessage != null) ...<Widget>[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            state.errorMessage!,
+                            key: const Key('import_error_text'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onErrorContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      FilledButton.icon(
+                        key: const Key('pick_epub_button'),
+                        onPressed: state.isImporting || _isLoadingSynodal
+                            ? null
+                            : _handlePickAndImport,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        icon: const Icon(Icons.file_upload_outlined),
+                        label: Text(
+                          state.isImporting
+                              ? 'Идёт импорт...'
+                              : 'Выбрать файл EPUB',
+                        ),
+                      ),
+                      if (_selectedTranslation.isUserEpubOfficial) ...<Widget>[
+                        const SizedBox(height: 12),
+                        Text(
+                          'Укажите EPUB «${_selectedTranslation.displayName}», '
+                          'который вы скачали сами. Текст не встроен в '
+                          'приложение и хранится только на устройстве.',
+                          key: const Key('import_user_epub_hint'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (_selectedTranslation.jwLanguageCode !=
+                          null) ...<Widget>[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          key: const Key('download_jw_button'),
+                          onPressed:
+                              state.isImporting ||
+                                  _isLoadingSynodal ||
+                                  _isDownloading
+                              ? null
+                              : _handleDownloadFromJw,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.cloud_download_outlined),
+                          label: Text(
+                            _isDownloading
+                                ? _downloadFraction == null
+                                      ? 'Загрузка с jw.org...'
+                                      : 'Загрузка с jw.org: '
+                                            '${(_downloadFraction! * 100).round()}%'
+                                : 'Скачать с jw.org',
+                          ),
+                        ),
+                        if (_isDownloading) ...<Widget>[
+                          const SizedBox(height: 8),
+                          LinearProgressIndicator(
+                            key: const Key('jw_download_progress'),
+                            value: _downloadFraction,
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        Text(
+                          'В России для загрузки с jw.org потребуется VPN.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (widget.onUseSynodal != null) ...<Widget>[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          key: const Key('use_synodal_button'),
+                          onPressed: state.isImporting || _isLoadingSynodal
+                              ? null
+                              : _handleUseSynodal,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.auto_stories_outlined),
+                          label: Text(
+                            _isLoadingSynodal
+                                ? 'Загрузка Синодального перевода...'
+                                : 'Открыть Синодальный перевод (встроенный)',
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
