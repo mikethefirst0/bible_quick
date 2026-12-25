@@ -9,16 +9,22 @@ import 'metallic_shimmer.dart';
 
 /// Optional «выбор книги из списка» mode: every book of the active
 /// translation as a small tile with its localized abbreviation, in canon
-/// order, grouped by [BookSection]. Tapping a tile fixes the book; chapter and
-/// verse are then entered on the usual numeric keypad.
+/// order. Books are split into the two parts of the canon; within a part the
+/// [BookSection] is shown by the tile colour, so all 66 books fit on one
+/// phone screen. Tapping a tile fixes the book.
 class BookGridKeypad extends StatelessWidget {
   /// Creates a [BookGridKeypad].
   const BookGridKeypad({
     required this.books,
     required this.onBookSelected,
     this.recentBookIds = const <int>{},
+    this.newWorldNaming = false,
     super.key,
   });
+
+  /// Use the part headings from publications of Jehovah's Witnesses
+  /// («Еврейско-арамейские Писания») instead of «Ветхий Завет».
+  final bool newWorldNaming;
 
   /// Books that get a small «recently opened» dot.
   final Set<int> recentBookIds;
@@ -59,10 +65,15 @@ class BookGridKeypad extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sorted = [...books]..sort((a, b) => a.id.compareTo(b.id));
-    final groups = <BookSection, List<Book>>{};
+    final groups = <Testament, List<Book>>{};
     for (final b in sorted) {
-      groups.putIfAbsent(BookSection.of(b.id), () => <Book>[]).add(b);
+      groups.putIfAbsent(Testament.of(b.id), () => <Book>[]).add(b);
     }
+    final headingStyle = theme.textTheme.labelSmall?.copyWith(
+      letterSpacing: 1.2,
+      fontWeight: FontWeight.w700,
+      color: scheme.onSurfaceVariant,
+    );
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: ListView(
@@ -70,16 +81,43 @@ class BookGridKeypad extends StatelessWidget {
         key: const Key('book_grid_keypad'),
         padding: const EdgeInsets.fromLTRB(_sidePadding, 4, _sidePadding, 8),
         children: [
-          for (final entry in groups.entries) ...[
+          for (final (i, entry) in groups.entries.indexed) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-              child: Text(
-                entry.key.title.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                  fontWeight: FontWeight.w700,
-                  color: Color.lerp(entry.key.hue, scheme.onSurface, 0.35),
-                ),
+              padding: EdgeInsets.fromLTRB(4, i == 0 ? 2 : 10, 4, 4),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      entry.key
+                          .title(newWorldNaming: newWorldNaming)
+                          .toUpperCase(),
+                      key: Key('book_grid_heading_${entry.key.name}'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: headingStyle,
+                    ),
+                  ),
+                  // Legend of the «recently opened» dot, kept in the heading
+                  // row so it costs no extra height.
+                  if (i == 0 && recentBookIds.isNotEmpty) ...<Widget>[
+                    Container(
+                      key: const Key('book_grid_legend'),
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'недавно',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             Wrap(
@@ -92,36 +130,12 @@ class BookGridKeypad extends StatelessWidget {
                     width: tileWidth,
                     book: book,
                     recent: recentBookIds.contains(book.id),
-                    hue: entry.key.hue,
+                    hue: BookSection.of(book.id).hue,
                     onTap: () => onBookSelected(book),
                   ),
               ],
             ),
           ],
-          if (recentBookIds.isNotEmpty)
-            Padding(
-              key: const Key('book_grid_legend'),
-              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-              child: Row(
-                children: <Widget>[
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'недавно открывали',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );
@@ -151,11 +165,11 @@ class _BookTile extends StatelessWidget {
     final abbr = bookAbbreviationFor(book);
     final tile = ExpressivePress(
       child: Tooltip(
-        message: book.name,
+        message: '${book.name} · ${BookSection.of(book.id).title}',
         child: Material(
           key: Key('book_grid_tile_${book.id}'),
           color: Color.alphaBlend(
-            hue.withValues(alpha: 0.16),
+            hue.withValues(alpha: 0.22),
             scheme.surfaceContainerHigh,
           ),
           shape: RoundedRectangleBorder(

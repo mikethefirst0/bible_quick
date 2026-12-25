@@ -905,6 +905,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         return BookGridKeypad(
           books: widget.books,
           recentBookIds: recentMarks.keys.toSet(),
+          newWorldNaming: widget.activeTranslation.id.startsWith('nwt'),
           onBookSelected: (b) {
             _gridUsesDigits = false;
             _notifier.selectBook(b);

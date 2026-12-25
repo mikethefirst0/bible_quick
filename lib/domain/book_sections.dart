@@ -54,3 +54,22 @@ enum BookSection {
     return revelation;
   }
 }
+
+/// The two major parts of the canon (books 1–39 and 40–66).
+enum Testament {
+  /// Genesis–Malachi.
+  hebrew,
+
+  /// Matthew–Revelation.
+  greek;
+
+  /// Part of canonical [bookId] (`1..66`).
+  static Testament of(int bookId) => bookId <= 39 ? hebrew : greek;
+
+  /// Russian heading. With [newWorldNaming] the names used in publications of
+  /// Jehovah's Witnesses are returned, otherwise the traditional ones.
+  String title({required bool newWorldNaming}) => switch (this) {
+    hebrew => newWorldNaming ? 'Еврейско-арамейские Писания' : 'Ветхий Завет',
+    greek => newWorldNaming ? 'Христианские Греческие Писания' : 'Новый Завет',
+  };
+}

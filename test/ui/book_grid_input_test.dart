@@ -3,6 +3,7 @@
 import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/input_controller.dart';
 import 'package:bib_go/domain/models/app_settings.dart';
+import 'package:bib_go/domain/models/bible_translation.dart';
 import 'package:bib_go/domain/models/book.dart';
 import 'package:bib_go/domain/models/recent_passage.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
@@ -187,5 +188,58 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('chapter_grid_mark_3')), findsOneWidget);
     expect(find.byKey(const Key('chapter_grid_mark_4')), findsNothing);
+  });
+
+  testWidgets('all 66 books fit on a 412x915 screen without scrolling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          recentPassages: const <RecentPassage>[
+            RecentPassage(bookId: 1, chapter: 3, verse: 15, openedAt: 1),
+          ],
+        ),
+      ),
+    );
+    for (final id in const <int>[1, 39, 40, 66]) {
+      final rect = tester.getRect(find.byKey(Key('book_grid_tile_$id')));
+      expect(rect.top, greaterThanOrEqualTo(0), reason: 'book $id');
+      expect(rect.bottom, lessThanOrEqualTo(915), reason: 'book $id');
+    }
+    // Rows end flush: the last tile of a full row touches the right padding.
+    final first = tester.getRect(find.byKey(const Key('book_grid_tile_1')));
+    final sixth = tester.getRect(find.byKey(const Key('book_grid_tile_6')));
+    expect(sixth.top, first.top);
+    expect(412 - sixth.right, closeTo(first.left, 6));
+  });
+
+  testWidgets('part headings follow the translation', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    Future<void> pump(BibleTranslation translation) => tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          key: ValueKey<String>(translation.id),
+          books: allBooks,
+          bookGridInput: true,
+          activeTranslation: translation,
+        ),
+      ),
+    );
+    await pump(BibleTranslation.nwt);
+    expect(find.text('ЕВРЕЙСКО-АРАМЕЙСКИЕ ПИСАНИЯ'), findsOneWidget);
+    expect(find.text('ХРИСТИАНСКИЕ ГРЕЧЕСКИЕ ПИСАНИЯ'), findsOneWidget);
+    await pump(BibleTranslation.synodal);
+    await tester.pump();
+    expect(find.text('ВЕТХИЙ ЗАВЕТ'), findsOneWidget);
+    expect(find.text('НОВЫЙ ЗАВЕТ'), findsOneWidget);
+    expect(find.text('ЕВРЕЙСКО-АРАМЕЙСКИЕ ПИСАНИЯ'), findsNothing);
   });
 }
