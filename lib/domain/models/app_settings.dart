@@ -1,4 +1,4 @@
-import 'bible_translation.dart';
+﻿import 'bible_translation.dart';
 
 /// Application theme selection.
 enum AppThemeMode {
@@ -165,7 +165,7 @@ class AppSettings {
     this.showVerseOfDay = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
-    this.shimmerAnimations = true,
+    this.shimmerAnimations = false,
   });
 
   /// Restores settings from SQLite `app_settings` string key-value rows.
@@ -215,7 +215,7 @@ class AppSettings {
       showVerseOfDay: parseBool(map[_keyShowVerseOfDay], false),
       bookNumberInput: parseBool(map[_keyBookNumberInput], false),
       bookGridInput: parseBool(map[_keyBookGridInput], false),
-      shimmerAnimations: parseBool(map[_keyShimmerAnimations], true),
+      shimmerAnimations: parseBool(map[_keyShimmerAnimations], false),
     );
   }
 
@@ -257,7 +257,7 @@ class AppSettings {
   static const String _keyShowVerseOfDay = 'show_verse_of_day';
   static const String _keyBookNumberInput = 'book_number_input';
   static const String _keyBookGridInput = 'book_grid_input';
-  static const String _keyShimmerAnimations = 'shimmer_animations';
+  static const String _keyShimmerAnimations = 'shimmer_animations_v2'; // v2: default flipped to off
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;

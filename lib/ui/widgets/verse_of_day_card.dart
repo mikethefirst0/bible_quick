@@ -60,7 +60,7 @@ class VerseOfDayCard extends StatelessWidget {
               ),
             ),
           ),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
           child: Row(
             children: <Widget>[
               const MetallicIcon(Icons.auto_awesome, size: 20),
@@ -80,7 +80,7 @@ class VerseOfDayCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       data.text,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
                     ),

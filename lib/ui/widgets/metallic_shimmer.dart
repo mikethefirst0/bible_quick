@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 
@@ -22,7 +22,7 @@ class MetallicShimmer extends StatefulWidget {
   static bool animationsEnabled = true;
 
   /// User preference «Анимации блеска»; listened to live.
-  static final ValueNotifier<bool> userEnabled = ValueNotifier<bool>(true);
+  static final ValueNotifier<bool> userEnabled = ValueNotifier<bool>(false);
 
   /// Whether moving glints should run at all.
   static bool get enabled => animationsEnabled && userEnabled.value;

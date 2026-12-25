@@ -1,9 +1,11 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/book_abbreviations.dart';
 import '../../domain/book_sections.dart';
 import '../../domain/models/book.dart';
 import 'expressive_press.dart';
+import 'metallic_shimmer.dart';
 
 /// Optional «выбор книги из списка» mode: every book of the active
 /// translation as a small tile with its localized abbreviation, in canon
@@ -58,6 +60,7 @@ class BookGridKeypad extends StatelessWidget {
               children: [
                 for (final book in entry.value)
                   _BookTile(
+                    index: book.id - 1,
                     book: book,
                     hue: entry.key.hue,
                     onTap: () => onBookSelected(book),
@@ -72,8 +75,14 @@ class BookGridKeypad extends StatelessWidget {
 }
 
 class _BookTile extends StatelessWidget {
-  const _BookTile({required this.book, required this.hue, required this.onTap});
+  const _BookTile({
+    required this.index,
+    required this.book,
+    required this.hue,
+    required this.onTap,
+  });
 
+  final int index;
   final Book book;
   final Color hue;
   final VoidCallback onTap;
@@ -82,7 +91,7 @@ class _BookTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final abbr = bookAbbreviationFor(book);
-    return ExpressivePress(
+    final tile = ExpressivePress(
       child: Tooltip(
         message: book.name,
         child: Material(
@@ -121,5 +130,18 @@ class _BookTile extends StatelessWidget {
         ),
       ),
     );
+    if (!MetallicShimmer.enabled) return tile;
+    // Cascading entrance: tiles pop in book by book, then a glint sweeps.
+    return tile
+        .animate(delay: (index * 9).ms)
+        .fadeIn(duration: 200.ms)
+        .scaleXY(
+          begin: 0.6,
+          end: 1,
+          duration: 360.ms,
+          curve: Curves.easeOutBack,
+        )
+        .then(delay: 120.ms)
+        .shimmer(duration: 700.ms, color: hue.withValues(alpha: 0.45));
   }
 }

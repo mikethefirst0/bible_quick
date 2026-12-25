@@ -1,4 +1,4 @@
-name: bib_go
+﻿name: bib_go
 description: "Fast offline Bible reader with abbreviation navigation."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.14.0
@@ -47,6 +47,8 @@ dependencies:
   web: 1.1.2
   # Material You wallpaper palette on Android 12+ (theme В«Р¦РІРµС‚Р° РѕР±РѕРµРІВ»).
   dynamic_color: 2.1.0
+  # Declarative staggered entrance/press animations (pure Dart, no native code).
+  flutter_animate: 4.5.2
 
 dev_dependencies:
   flutter_test:

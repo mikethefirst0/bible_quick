@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:bib_go/domain/book_catalog_translation.dart';
 import 'package:bib_go/domain/books_csv_parser.dart';
@@ -621,7 +621,7 @@ void main() {
         expectAllButtonsAtLeast48dp(tester);
 
         for (final bottomKey in const <Key>[
-          Key('code_key_Ҫ'),
+          Key('code_backspace_key'),
           Key('code_key_Ӳ'),
         ]) {
           final finder = find.byKey(bottomKey);

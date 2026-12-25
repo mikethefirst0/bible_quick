@@ -1,4 +1,4 @@
-import 'package:bib_go/domain/models/app_settings.dart';
+﻿import 'package:bib_go/domain/models/app_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -24,12 +24,12 @@ void main() {
     expect(AppThemeModeParts.brightnessesFor(ThemePalette.gold).length, 3);
   });
 
-  test('shimmerAnimations defaults on and persists', () {
-    expect(const AppSettings().shimmerAnimations, isTrue);
-    final s = const AppSettings().copyWith(shimmerAnimations: false);
+  test('shimmerAnimations defaults off and persists', () {
+    expect(const AppSettings().shimmerAnimations, isFalse);
+    final s = const AppSettings().copyWith(shimmerAnimations: true);
     expect(
       AppSettings.fromKeyValueMap(s.toKeyValueMap()).shimmerAnimations,
-      isFalse,
+      isTrue,
     );
   });
 }

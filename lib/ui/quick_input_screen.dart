@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'widgets/verse_of_day_card.dart';
@@ -157,6 +158,9 @@ const Duration ambiguousVerseExtraDelay = Duration(milliseconds: 650);
 class _QuickInputScreenState extends State<QuickInputScreen> {
   late InputControllerNotifier _notifier;
   late List<String> _letters;
+
+  /// Letters that can start a code; others appear only when reachable.
+  late Set<String> _startLetters;
   late Map<int, Book> _booksById;
   final SecretTapCounter _secretTaps = SecretTapCounter();
   Timer? _autoOpenTimer;
@@ -175,6 +179,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       ),
     );
     _letters = BookCodeSearch.extractBookCodeLetters(widget.books);
+    _startLetters = _notifier.value.allowedCodeKeys;
     _booksById = <int, Book>{for (final b in widget.books) b.id: b};
     _lastPrefetchKey = null;
     _notifier.addListener(_maybePrefetchChapter);
@@ -436,6 +441,11 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   Widget _buildVerseOfDay({required double bottomGap}) {
     final listenable = widget.verseOfDay;
     if (listenable == null) return const SizedBox.shrink();
+    // On short screens the card would push the input card and keypad
+    // out of view, so it is shown only when there is room.
+    if (MediaQuery.sizeOf(context).height < 680) {
+      return const SizedBox.shrink();
+    }
     return ValueListenableBuilder<VerseOfDayView?>(
       valueListenable: listenable,
       builder: (context, data, _) {
@@ -768,16 +778,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      MetallicShimmer(
-                        phase: 0.15,
-                        child: Text(
-                          _phaseLabel(state),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      Text(
+                        _phaseLabel(state),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -870,6 +876,25 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   }
 
   Widget _buildKeypadWidget(InputState state) {
+    final keypad = _buildKeypadRaw(state);
+    if (!MetallicShimmer.enabled) return keypad;
+    // Letter → digit layout change: soft fade + rise, keyed by phase.
+    return KeyedSubtree(
+      key: ValueKey<bool>(state.phase == InputPhase.selectingBook),
+      child: keypad
+          .animate()
+          .fadeIn(duration: 220.ms, curve: Curves.easeOut)
+          .slideY(
+            begin: 0.05,
+            end: 0,
+            duration: 260.ms,
+            curve: Curves.easeOutCubic,
+          )
+          .scaleXY(begin: 0.98, end: 1, duration: 260.ms),
+    );
+  }
+
+  Widget _buildKeypadRaw(InputState state) {
     if (state.phase == InputPhase.selectingBook && widget.bookGridInput) {
       return BookGridKeypad(
         books: widget.books,
@@ -900,7 +925,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     return state.phase == InputPhase.selectingBook
         ? LetterKeypad(
             state: state,
-            letters: _letters,
+            letters: <String>[
+              for (final l in _letters)
+                if (_startLetters.contains(l) ||
+                    state.allowedCodeKeys.contains(l))
+                  l,
+            ],
             onCharPressed: _notifier.inputCodeChar,
             onBackspace: _handleBackspacePressed,
             onClearAll: _handleClearAll,

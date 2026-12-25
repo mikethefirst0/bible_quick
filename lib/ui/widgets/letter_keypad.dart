@@ -92,62 +92,6 @@ class LetterKeypad extends StatelessWidget {
               ),
               SizedBox(height: verticalGap),
             ],
-            Row(
-              children: <Widget>[
-                for (final d in _bookDigits) ...<Widget>[
-                  Expanded(
-                    child: _buildCodeButton(
-                      context,
-                      label: d,
-                      enabled: state.allowedCodeKeys.contains(d),
-                      height: keyHeight,
-                    ),
-                  ),
-                  SizedBox(width: horizontalGap),
-                ],
-                Expanded(
-                  flex: columns - _bookDigits.length,
-                  child: SizedBox(
-                    height: keyHeight,
-                    child: Semantics(
-                      button: true,
-                      label: 'Стереть символ, удержание очищает ввод',
-                      child: OutlinedButton.icon(
-                        key: const Key('code_backspace_key'),
-                        onPressed: hasPrefix
-                            ? () {
-                                HapticFeedback.selectionClick();
-                                onBackspace();
-                              }
-                            : null,
-                        onLongPress: hasPrefix && onClearAll != null
-                            ? () {
-                                HapticFeedback.mediumImpact();
-                                onClearAll!();
-                              }
-                            : null,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: Size(48, keyHeight),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        icon: hasPrefix
-                            ? const MetallicIcon(
-                                Icons.backspace_outlined,
-                                size: 20,
-                                phase: 0.3,
-                              )
-                            : const Icon(Icons.backspace_outlined, size: 20),
-                        label: const Text('Стереть'),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: verticalGap),
             for (var r = 0; r < rows.length; r++) ...<Widget>[
               Row(
                 children: <Widget>[
@@ -171,8 +115,64 @@ class LetterKeypad extends StatelessWidget {
                   ],
                 ],
               ),
-              if (r + 1 < rows.length) SizedBox(height: verticalGap),
+              SizedBox(height: verticalGap),
             ],
+            Row(
+              children: <Widget>[
+                for (final d in _bookDigits) ...<Widget>[
+                  Expanded(
+                    child: _buildCodeButton(
+                      context,
+                      label: d,
+                      enabled: state.allowedCodeKeys.contains(d),
+                      height: keyHeight,
+                    ),
+                  ),
+                  SizedBox(width: horizontalGap),
+                ],
+                Spacer(flex: columns - _bookDigits.length - 1),
+                if (columns - _bookDigits.length - 1 > 0)
+                  SizedBox(width: horizontalGap),
+                Expanded(
+                  child: SizedBox(
+                    height: keyHeight,
+                    child: Semantics(
+                      button: true,
+                      label: 'Стереть символ, удержание очищает ввод',
+                      child: OutlinedButton(
+                        key: const Key('code_backspace_key'),
+                        onPressed: hasPrefix
+                            ? () {
+                                HapticFeedback.selectionClick();
+                                onBackspace();
+                              }
+                            : null,
+                        onLongPress: hasPrefix && onClearAll != null
+                            ? () {
+                                HapticFeedback.mediumImpact();
+                                onClearAll!();
+                              }
+                            : null,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: Size(48, keyHeight),
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: hasPrefix
+                            ? const MetallicIcon(
+                                Icons.backspace_outlined,
+                                size: 22,
+                                phase: 0.3,
+                              )
+                            : const Icon(Icons.backspace_outlined, size: 22),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         );
       },
@@ -214,12 +214,7 @@ class LetterKeypad extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
             ),
-            child: enabled
-                ? MetallicShimmer(
-                    phase: (label.codeUnitAt(0) % 10) / 10,
-                    child: Text(label),
-                  )
-                : Text(label),
+            child: Text(label),
           ),
         ),
       ),
