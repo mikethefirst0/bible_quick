@@ -14,6 +14,7 @@ import '../domain/book_number_input.dart';
 
 import '../domain/book_abbreviations.dart';
 import '../domain/book_code_search.dart';
+import '../domain/clipboard_reference.dart';
 import '../domain/book_sections.dart';
 import '../domain/hardware_keyboard_mapper.dart';
 import '../domain/extended_mode.dart';
@@ -427,6 +428,37 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       // Collecting for the list: nothing opens, so start the next entry.
       if (widget.collectingVerseList && !keepInput) _handleClearAll();
     }
+  }
+
+  /// Reads the clipboard on demand and opens the first reference found in
+  /// it («см. Ин 3:16» copied from a message or a publication).
+  Future<void> _openClipboardReference() async {
+    _cancelAutoOpen();
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } catch (_) {
+      text = null;
+    }
+    if (!mounted) {
+      return;
+    }
+    final reference = text == null
+        ? null
+        : findReferenceInText(
+            text,
+            widget.books,
+            maxVersesByChapter: widget.maxVersesByChapter,
+          );
+    if (reference == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('В буфере обмена нет ссылки на стих')),
+        );
+      return;
+    }
+    widget.onOpenReference?.call(reference);
   }
 
   Widget _buildCollectBanner(ThemeData theme, ColorScheme colorScheme) {
@@ -870,7 +902,18 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                     ),
                     icon: const Icon(Icons.close),
                   )
-                else if (widget.onToggleBookGrid != null)
+                else if (widget.onOpenReference != null)
+                  IconButton(
+                    key: const Key('paste_reference_button'),
+                    onPressed: _openClipboardReference,
+                    tooltip: 'Открыть ссылку из буфера обмена',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: const Icon(Icons.content_paste_go),
+                  ),
+                if (!hasInput && widget.onToggleBookGrid != null)
                   // One tap between letter keys and the book list.
                   IconButton(
                     key: const Key('input_mode_toggle_button'),
