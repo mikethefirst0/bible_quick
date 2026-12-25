@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/input_controller.dart';
@@ -6,7 +6,12 @@ import 'package:bib_go/domain/models/app_settings.dart';
 import 'package:bib_go/domain/models/bible_translation.dart';
 import 'package:bib_go/domain/models/book.dart';
 import 'package:bib_go/domain/models/recent_passage.dart';
+import 'package:bib_go/data/bible_database.dart';
+import 'package:bib_go/data/bible_repository.dart';
+import 'package:bib_go/ui/app_settings_notifier.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
+import 'package:bib_go/ui/settings_sheet.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -241,5 +246,117 @@ void main() {
     expect(find.text('ВЕТХИЙ ЗАВЕТ'), findsOneWidget);
     expect(find.text('НОВЫЙ ЗАВЕТ'), findsOneWidget);
     expect(find.text('ЕВРЕЙСКО-АРАМЕЙСКИЕ ПИСАНИЯ'), findsNothing);
+  });
+  testWidgets(
+    'settings switch turns the book list on and off; book, chapter, verse open',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final db = (await tester.runAsync(
+        () => BibleDatabase.openInMemory(factory: databaseFactoryFfi),
+      ))!;
+      addTearDown(() => tester.runAsync(db.close));
+      final notifier = AppSettingsNotifier(BibleRepository(db));
+      final opened = <ScriptureReference>[];
+
+      // Same wiring as lib/main.dart: the screen reads the mode from settings.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<AppSettings>(
+            valueListenable: notifier,
+            builder: (context, settings, _) => QuickInputScreen(
+              books: allBooks,
+              bookNumberInput: settings.bookNumberInput,
+              bookGridInput: settings.bookGridInput,
+              maxVersesByChapter: const <({int bookId, int chapter}), int>{
+                (bookId: 1, chapter: 3): 24,
+              },
+              onOpenReference: opened.add,
+              onOpenSettings: () => showReaderSettingsSheet(context, notifier),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
+
+      Future<void> toggle(String key) async {
+        await tester.tap(find.byKey(const Key('app_more_menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('menu_item_settings')));
+        await tester.pumpAndSettle();
+        final sw = find.byKey(Key(key));
+        expect(sw, findsOneWidget);
+        await tester.ensureVisible(sw);
+        await tester.pumpAndSettle();
+        await tester.tap(sw);
+        await tester.pumpAndSettle();
+        // Close the sheet the way a user does: system back.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await toggle('settings_book_grid_input_switch');
+      expect(notifier.value.bookGridInput, isTrue);
+      expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('verse_grid_tile_5')));
+      await tester.pump();
+      expect(opened.single.book.id, 1);
+      expect(opened.single.chapter, 3);
+      expect(opened.single.verse, 5);
+
+      // The two advanced input modes exclude each other.
+      await toggle('settings_book_number_input_switch');
+      expect(notifier.value.bookNumberInput, isTrue);
+      expect(notifier.value.bookGridInput, isFalse);
+      await toggle('settings_book_grid_input_switch');
+      expect(notifier.value.bookGridInput, isTrue);
+      expect(notifier.value.bookNumberInput, isFalse);
+
+      await toggle('settings_book_grid_input_switch');
+      expect(notifier.value.bookGridInput, isFalse);
+      expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
+    },
+  );
+
+  testWidgets('system back walks verse, chapter, book steps', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          maxVersesByChapter: const <({int bookId, int chapter}), int>{
+            (bookId: 1, chapter: 3): 24,
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('verse_grid_digits')));
+    await tester.pump();
+    expect(find.byKey(const Key('num_open_key')), findsOneWidget);
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+    }
+
+    await back();
+    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+    await back();
+    expect(find.byKey(const Key('chapter_grid_keypad')), findsOneWidget);
+    await back();
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
 }

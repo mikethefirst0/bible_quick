@@ -489,7 +489,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   state.selectedBook != null &&
                   state.chapterInput.isNotEmpty;
 
-              return Scaffold(
+              final scaffold = Scaffold(
                 appBar: AppBar(
                   title: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -612,6 +612,17 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                     ),
                   ],
                 ),
+              );
+              // «Выбор книги из списка»: system back returns one step
+              // (verse → chapter → book) instead of leaving the app.
+              final gridBack =
+                  widget.bookGridInput && state.selectedBook != null;
+              return PopScope(
+                canPop: !gridBack,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) _handleGridBack();
+                },
+                child: scaffold,
               );
             },
           );
@@ -884,6 +895,33 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       return _GridStep.verse;
     }
     return null;
+  }
+
+  /// One step back in «выбор книги из списка» mode: digits → verse grid →
+  /// chapter grid → book grid.
+  void _handleGridBack() {
+    _cancelAutoOpen();
+    final state = _notifier.value;
+    final book = state.selectedBook;
+    if (book == null) return;
+    if (state.phase == InputPhase.enteringVerse) {
+      final chapter = state.chapterNumber;
+      // From the digit keypad go back to the verse tiles when there are any.
+      final toVerseGrid =
+          _gridUsesDigits &&
+          chapter != null &&
+          state.currentChapterMaxVerse != null;
+      if (_gridUsesDigits) setState(() => _gridUsesDigits = false);
+      if (toVerseGrid) {
+        _notifier.selectChapter(chapter);
+      } else {
+        _notifier.selectBook(book);
+      }
+    } else if (state.chapterInput.isNotEmpty) {
+      _notifier.selectBook(book);
+    } else {
+      _handleClearAll();
+    }
   }
 
   /// Opens the tapped verse, then shows the verse grid of the same chapter

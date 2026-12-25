@@ -1,4 +1,4 @@
-﻿name: bib_go
+name: bib_go
 description: "Fast offline Bible reader with abbreviation navigation."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.3.3+9
+version: 1.3.4+10
 
 environment:
   sdk: ^3.14.0
@@ -45,7 +45,7 @@ dependencies:
   sqflite_common_ffi_web: 1.3.1
   sqflite_common_ffi: 2.4.7
   web: 1.1.2
-  # Material You wallpaper palette on Android 12+ (theme В«Р¦РІРµС‚Р° РѕР±РѕРµРІВ»).
+  # Material You wallpaper palette on Android 12+ (theme «Цвета обоев»).
   dynamic_color: 2.1.0
   # Declarative staggered entrance/press animations (pure Dart, no native code).
   flutter_animate: 4.5.2
@@ -133,7 +133,7 @@ flutter_native_splash:
 
 msix_config:
   display_name: bib_go
-  # Р—Р°РјРµРЅРёС‚Рµ РЅР° Р·РЅР°С‡РµРЅРёСЏ РёР· Microsoft Partner Center (Product identity) РїРµСЂРµРґ РїСѓР±Р»РёРєР°С†РёРµР№ РІ MS Store:
+  # Замените на значения из Microsoft Partner Center (Product identity) перед публикацией в MS Store:
   publisher_display_name: bib_go
   identity_name: bib.go.app
   publisher: CN=00000000-0000-0000-0000-000000000000

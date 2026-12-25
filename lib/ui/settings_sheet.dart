@@ -354,6 +354,21 @@ Future<void> showReaderSettingsSheet(
                     ),
                   ),
                   SwitchListTile(
+                    key: const Key('settings_book_grid_input_switch'),
+                    title: const Text('Выбор книги из списка'),
+                    subtitle: const Text(
+                      'Вместо букв — все 66 книг плитками по порядку. '
+                      'Нажмите книгу, затем главу, затем стих.',
+                    ),
+                    value: settings.bookGridInput,
+                    onChanged: (v) => notifier.update(
+                      settings.copyWith(
+                        bookGridInput: v,
+                        bookNumberInput: v ? false : null,
+                      ),
+                    ),
+                  ),
+                  SwitchListTile(
                     key: const Key('settings_book_number_input_switch'),
                     title: const Text('Ввод по номеру книги'),
                     subtitle: const Text(
