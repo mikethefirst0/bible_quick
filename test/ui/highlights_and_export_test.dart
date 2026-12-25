@@ -331,4 +331,126 @@ void main() {
       expect(find.text('Файл сохранён'), findsOneWidget);
     },
   );
+  testWidgets(
+    'Restore from a JSON export brings back notes, bookmarks and highlights',
+    (WidgetTester tester) async {
+      setPhoneViewport(tester);
+
+      await tester.runAsync(() async {
+        await repository.addBookmark(
+          bookId: 40,
+          chapter: 6,
+          verse: 33,
+          note: 'Заметка для восстановления',
+          createdAt: 1000,
+        );
+        await repository.addBookmark(
+          bookId: 40,
+          chapter: 6,
+          verse: 34,
+          createdAt: 1500,
+        );
+        await repository.addVerseHighlight(
+          bookId: 40,
+          chapter: 6,
+          verse: 33,
+          startOffset: 7,
+          endOffset: 13,
+          color: HighlightColor.blue,
+          createdAt: 2000,
+        );
+      });
+
+      String? copiedText;
+      String? fileText;
+      Future<void> pumpScreen(Key key) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BookmarksScreen(
+              key: key,
+              repository: repository,
+              books: allBooks,
+              copyToClipboard: (text) async => copiedText = text,
+              pickBackupText: () async => fileText,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> restore() async {
+        await tester.tap(find.byKey(const Key('export_study_data_button')));
+        await tester.pumpAndSettle();
+        final button = find.byKey(const Key('restore_study_button'));
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await flushFfiAndSettle(tester);
+      }
+
+      // 1) Make the backup the way a user does: export as JSON.
+      await pumpScreen(const Key('before'));
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('bookmark_tile_40_6_33')),
+      );
+      await tester.tap(find.byKey(const Key('export_study_data_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('export_format_json')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('export_copy_button')));
+      await flushFfiAndSettle(tester);
+      fileText = copiedText;
+      expect(
+        (jsonDecode(fileText!) as Map<String, Object?>)['translation'],
+        'nwt',
+      );
+
+      // 2) Lose everything, as after reinstalling the app.
+      await tester.runAsync(() async {
+        await repository.removeBookmark(bookId: 40, chapter: 6, verse: 33);
+        await repository.removeBookmark(bookId: 40, chapter: 6, verse: 34);
+        await repository.clearVerseHighlights(
+          bookId: 40,
+          chapter: 6,
+          verse: 33,
+        );
+      });
+      await pumpScreen(const Key('after'));
+      await flushFfiAndSettle(tester);
+      expect(find.byKey(const Key('bookmark_tile_40_6_33')), findsNothing);
+
+      // 3) Restore from the file.
+      await restore();
+      expect(
+        find.text('Восстановлено: закладок и заметок 2, выделений 1'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('bookmark_tile_40_6_33')), findsOneWidget);
+      final bookmarks = (await tester.runAsync(repository.listBookmarks))!;
+      expect(bookmarks, hasLength(2));
+      final withNote = bookmarks.firstWhere((b) => b.verse == 33);
+      expect(withNote.note, 'Заметка для восстановления');
+      expect(withNote.createdAt, 1000);
+      final highlights = (await tester.runAsync(
+        () => repository.listAllHighlights(),
+      ))!;
+      expect(highlights.single.startOffset, 7);
+      expect(highlights.single.color, HighlightColor.blue);
+
+      // 4) Restoring the same file again changes nothing.
+      await restore();
+      expect(find.text('Всё из файла уже есть: 3'), findsOneWidget);
+      expect(
+        (await tester.runAsync(() => repository.listAllHighlights()))!,
+        hasLength(1),
+      );
+
+      // 5) A wrong file is refused with a message.
+      fileText = 'это не экспорт';
+      await restore();
+      expect(find.text('Это не файл экспорта в формате JSON'), findsOneWidget);
+      expect((await tester.runAsync(repository.listBookmarks))!, hasLength(2));
+    },
+  );
 }

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'book_abbreviations.dart';
 import 'bookmarks_controller.dart';
+import 'models/bible_translation.dart';
 import 'models/book.dart';
 import 'models/bookmark.dart';
 import 'models/verse_highlight.dart';
@@ -21,6 +22,7 @@ class StudyExportData {
     required this.highlights,
     required this.verseTextsByKey,
     required this.exportedAt,
+    this.translation,
   });
 
   /// Canonical books catalog indexed by ID.
@@ -37,6 +39,10 @@ class StudyExportData {
 
   /// Timestamp of the export.
   final DateTime exportedAt;
+
+  /// Translation whose verse numbering the entries use. Written to JSON so
+  /// that a restore can map them back (Synodal psalms are numbered apart).
+  final BibleTranslation? translation;
 }
 
 /// Formats [data] as a structured UTF-8 Markdown document.
@@ -212,6 +218,7 @@ String formatStudyExportJson(StudyExportData data) {
   final payload = <String, Object?>{
     'version': 1,
     'exportedAt': data.exportedAt.toUtc().toIso8601String(),
+    if (data.translation != null) 'translation': data.translation!.id,
     'notes': notesList,
     'highlights': highlightsList,
     'bookmarks': bookmarksList,

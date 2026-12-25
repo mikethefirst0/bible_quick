@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +15,10 @@ import '../../domain/study_notes_exporter.dart';
 
 /// Opens a modal sheet to export personal notes, highlights, and bookmarks as
 /// Markdown or JSON via Clipboard, Android Share Sheet, or SAF document save.
+///
+/// With [onRestore] the sheet also offers «Восстановить из файла»: the text
+/// of a picked JSON export is handed to [onRestore], which returns the
+/// message to show (or throws a [FormatException] with one).
 Future<void> showExportStudySheet(
   BuildContext context, {
   required BibleRepository repository,
@@ -21,11 +28,16 @@ Future<void> showExportStudySheet(
   BibleTranslation translation = BibleTranslation.nwt,
   AndroidLauncherBridge? launcherBridge,
   Future<void> Function(String text)? copyToClipboard,
+  Future<String> Function(String json)? onRestore,
+  Future<String?> Function()? pickBackupText,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (_) => _ExportStudySheet(
+      onRestore: onRestore,
+      pickBackupText: pickBackupText,
       repository: repository,
       books: books,
       bookmarks: bookmarks,
@@ -46,8 +58,12 @@ class _ExportStudySheet extends StatefulWidget {
     this.translation = BibleTranslation.nwt,
     this.launcherBridge,
     this.copyToClipboard,
+    this.onRestore,
+    this.pickBackupText,
   });
 
+  final Future<String> Function(String json)? onRestore;
+  final Future<String?> Function()? pickBackupText;
   final BibleRepository repository;
   final List<Book> books;
   final List<Bookmark> bookmarks;
@@ -86,6 +102,7 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
       highlights: widget.highlights,
       verseTextsByKey: verseTexts,
       exportedAt: now,
+      translation: widget.translation,
     );
 
     final content = switch (_format) {
@@ -192,6 +209,29 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
     }
   }
 
+  Future<void> _handleRestore() async {
+    final restore = widget.onRestore;
+    if (_isBusy || restore == null) return;
+    setState(() => _isBusy = true);
+    String? message;
+    try {
+      final raw = await (widget.pickBackupText ?? defaultPickBackupText)();
+      if (raw != null) message = await restore(raw);
+    } on FormatException catch (e) {
+      message = e.message;
+    }
+    if (!mounted) return;
+    if (message == null) {
+      // The file chooser was closed without a file.
+      setState(() => _isBusy = false);
+      return;
+    }
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -270,9 +310,47 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
               icon: const Icon(Icons.save_alt),
               label: const Text('Сохранить в файл'),
             ),
+            if (widget.onRestore != null) ...<Widget>[
+              const Divider(height: 24),
+              Text(
+                'Файл JSON, сохранённый этим приложением, можно вернуть '
+                'обратно. Уже имеющиеся закладки, заметки и выделения не '
+                'изменятся.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('restore_study_button'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: _isBusy ? null : _handleRestore,
+                icon: const Icon(Icons.settings_backup_restore),
+                label: const Text('Восстановить из файла'),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// Lets the user choose a JSON export and returns its text, or `null` when
+/// the chooser was closed. Throws a [FormatException] for an oversized file.
+Future<String?> defaultPickBackupText() async {
+  final picked = await FilePicker.pickFile(
+    dialogTitle: 'Выберите файл экспорта (JSON)',
+    type: FileType.any,
+  );
+  if (picked == null) {
+    return null;
+  }
+  final bytes = await picked.readAsBytes();
+  if (bytes.length > 8 * 1024 * 1024) {
+    throw const FormatException('Файл слишком большой для экспорта заметок');
+  }
+  return utf8.decode(bytes, allowMalformed: true);
 }

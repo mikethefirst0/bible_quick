@@ -12,6 +12,7 @@ import '../domain/models/book.dart';
 import '../domain/models/bookmark.dart';
 import '../domain/models/verse_highlight.dart';
 import '../domain/study_notes_exporter.dart';
+import '../domain/study_notes_importer.dart';
 import '../domain/versification_mapper.dart';
 import 'app_settings_notifier.dart';
 import 'bookmarks_notifier.dart';
@@ -37,6 +38,7 @@ class BookmarksScreen extends StatefulWidget {
     this.launcherBridge,
     this.onOpenBookmark,
     this.copyToClipboard,
+    this.pickBackupText,
     this.onSwitchTranslation,
     this.hasNwtImported = true,
     this.importedTranslations,
@@ -67,6 +69,10 @@ class BookmarksScreen extends StatefulWidget {
 
   /// Optional clipboard writer forwarded to [showExportStudySheet].
   final Future<void> Function(String text)? copyToClipboard;
+
+  /// Optional source of the JSON text for «Восстановить из файла» (the
+  /// system file chooser when omitted).
+  final Future<String?> Function()? pickBackupText;
 
   /// Optional callback invoked when the user switches translation inside [BibleReaderPage].
   final Future<bool> Function(BibleTranslation target)? onSwitchTranslation;
@@ -320,6 +326,57 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       );
   }
 
+  /// Adds what is missing from a JSON export; returns the message to show.
+  Future<String> _restoreFromBackup(String raw) async {
+    final backup = parseStudyBackupJson(raw);
+    // Old exports do not name their translation: assume the active one.
+    final translation = BibleTranslation.values.firstWhere(
+      (t) => t.id == backup.translationId,
+      orElse: () => _activeTranslation,
+    );
+    final plan = planStudyRestore(
+      backup,
+      translation: translation,
+      existingBookmarks: _notifier.value,
+      existingHighlights: await widget.repository.listAllHighlights(
+        translation: translation,
+      ),
+    );
+    for (final bookmark in plan.bookmarks) {
+      await _notifier.add(
+        bookId: bookmark.bookId,
+        chapter: bookmark.chapter,
+        verse: bookmark.verse,
+        note: bookmark.note,
+        createdAt: bookmark.createdAt,
+      );
+    }
+    for (final highlight in plan.highlights) {
+      await widget.repository.addVerseHighlight(
+        bookId: highlight.bookId,
+        chapter: highlight.chapter,
+        verse: highlight.verse,
+        startOffset: highlight.startOffset,
+        endOffset: highlight.endOffset,
+        color: highlight.color,
+        translation: translation,
+        createdAt: highlight.createdAt,
+      );
+    }
+    if (mounted) {
+      await _reloadAll();
+    }
+    final added = plan.bookmarks.length + plan.highlights.length;
+    if (added == 0) {
+      return plan.skipped == 0
+          ? 'В файле нет закладок, заметок и выделений'
+          : 'Всё из файла уже есть: ${plan.skipped}';
+    }
+    return 'Восстановлено: закладок и заметок ${plan.bookmarks.length}, '
+        'выделений ${plan.highlights.length}'
+        '${plan.skipped > 0 ? '. Уже было: ${plan.skipped}' : ''}';
+  }
+
   Future<void> _openExport() {
     final translation = _activeTranslation;
     final exportBooks = localizeBooksForTranslation(widget.books, translation);
@@ -335,6 +392,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       translation: translation,
       launcherBridge: widget.launcherBridge,
       copyToClipboard: widget.copyToClipboard,
+      onRestore: _restoreFromBackup,
+      pickBackupText: widget.pickBackupText,
     );
   }
 
@@ -351,7 +410,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           actions: <Widget>[
             IconButton(
               key: const Key('export_study_data_button'),
-              tooltip: 'Экспорт заметок и выделений',
+              tooltip: 'Экспорт и восстановление заметок',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: const Icon(Icons.ios_share),
               onPressed: _openExport,
