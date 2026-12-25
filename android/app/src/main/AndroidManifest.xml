@@ -2,7 +2,7 @@
     <!-- Optional direct EPUB download from jw.org (hidden extended mode). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="bib_go"
+        android:label="Bible Quick"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

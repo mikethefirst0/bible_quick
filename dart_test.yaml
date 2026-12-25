@@ -1,0 +1,3 @@
+# Heavy SQLite tests (full Synodal import, re-import) can exceed the default
+# 30 s under parallel load (e.g. during a concurrent Gradle build).
+timeout: 3x

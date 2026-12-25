@@ -6,7 +6,7 @@ import 'widgets/responsive_container.dart';
 class AboutScreen extends StatelessWidget {
   /// Creates an [AboutScreen].
   const AboutScreen({
-    this.appVersion = '1.0.0+1',
+    this.appVersion = '1.1.0+2',
     this.onReimportEpub,
     super.key,
   });

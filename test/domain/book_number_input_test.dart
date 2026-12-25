@@ -1,4 +1,4 @@
-﻿import 'package:bib_go/domain/book_number_input.dart';
+import 'package:bib_go/domain/book_number_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

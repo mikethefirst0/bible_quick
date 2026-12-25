@@ -416,7 +416,9 @@ class BibleRepository {
     BibleTranslation translation = BibleTranslation.nwt,
     SearchScope scope = SearchScope.all,
     bool forceLikeFallback = false,
-    int maxCandidates = 5000,
+    // Above the verse count of any single translation (~31.2k), so frequent
+    // words are never silently truncated before ranking.
+    int maxCandidates = 40000,
   }) async {
     List<Map<String, Object?>>? rows;
     // Only coordinates + display text cross the platform channel; book rows

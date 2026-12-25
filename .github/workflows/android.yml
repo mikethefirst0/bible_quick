@@ -1,0 +1,58 @@
+name: Android CI
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart analyze
+      - run: flutter test
+
+  release-apk:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build per-ABI and universal APKs
+        run: |
+          flutter build apk --release --split-per-abi
+          flutter build apk --release
+          mkdir dist
+          v="${GITHUB_REF_NAME#v}"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/bible_quick-$v-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/bible_quick-$v-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "dist/bible_quick-$v-x86_64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/bible_quick-$v-universal.apk"
+      - name: Attach APKs to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Bible Quick ${GITHUB_REF_NAME#v}" --notes "Сборка из CI."
+          gh release upload "$GITHUB_REF_NAME" dist/*.apk --clobber

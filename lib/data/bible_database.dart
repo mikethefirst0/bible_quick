@@ -11,7 +11,7 @@ abstract final class BibleDatabase {
   static const String dbFileName = 'bible_quick.db';
 
   /// Current SQLite schema version.
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
 
   /// Table storing Bible book metadata.
   static const String booksTable = 'books';
@@ -79,15 +79,9 @@ abstract final class BibleDatabase {
       )
     ''');
 
-    await db.execute('''
-      CREATE INDEX $versesLookupIndex
-      ON $versesTable (translation, book_id, chapter, verse)
-    ''');
-
-    await db.execute('''
-      CREATE INDEX $versesNormIndex
-      ON $versesTable (translation, text_norm)
-    ''');
+    // No extra verse indexes: the PRIMARY KEY already covers
+    // (translation, book_id, chapter, verse), and text_norm is searched via
+    // FTS4 or leading-wildcard LIKE, which a B-tree index cannot serve.
 
     await _createBookmarksSchema(db);
     await _createV4Schema(db);
@@ -262,6 +256,17 @@ abstract final class BibleDatabase {
     if (oldVersion < 8) {
       await _upgradeToV8(db);
     }
+
+    if (oldVersion < 9) {
+      await dropRedundantVerseIndexes(db);
+    }
+  }
+
+  /// Drops verse indexes that duplicate the PRIMARY KEY or cannot serve
+  /// search queries; saves storage and speeds up imports (schema v9).
+  static Future<void> dropRedundantVerseIndexes(Database db) async {
+    await db.execute('DROP INDEX IF EXISTS $versesLookupIndex');
+    await db.execute('DROP INDEX IF EXISTS $versesNormIndex');
   }
 
   static Future<void> _upgradeToV8(Database db) async {

@@ -67,8 +67,9 @@ void main() {
         expect(namesByType[BibleDatabase.memoryProgressTable], 'table');
         expect(namesByType[BibleDatabase.verseHighlightsTable], 'table');
         expect(namesByType[BibleDatabase.verseHighlightsChapterIndex], 'index');
-        expect(namesByType[BibleDatabase.versesLookupIndex], 'index');
-        expect(namesByType[BibleDatabase.versesNormIndex], 'index');
+        // Redundant verse indexes are no longer created (schema v9).
+        expect(namesByType[BibleDatabase.versesLookupIndex], isNull);
+        expect(namesByType[BibleDatabase.versesNormIndex], isNull);
         expect(namesByType[BibleDatabase.bookmarksCreatedAtIndex], 'index');
         expect(namesByType[BibleDatabase.recentHistoryOpenedAtIndex], 'index');
         final ftsSupported = await BibleDatabase.isFts4Supported(db);
@@ -1214,6 +1215,18 @@ void main() {
         );
         addTearDown(() => upgradedDb.close());
         final upgradedRepo = BibleRepository(upgradedDb);
+
+        // v9 drops the verse indexes that v7 created.
+        final legacyIndexes = await upgradedDb.query(
+          'sqlite_master',
+          where: 'type = ? AND name IN (?, ?)',
+          whereArgs: <Object>[
+            'index',
+            BibleDatabase.versesLookupIndex,
+            BibleDatabase.versesNormIndex,
+          ],
+        );
+        expect(legacyIndexes, isEmpty);
 
         final nwtVerse = await upgradedRepo.getVerse(
           40,
