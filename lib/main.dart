@@ -657,6 +657,10 @@ class _AppRootState extends State<_AppRoot> {
       await settingsNotifier.update(
         settingsNotifier.value.copyWith(translation: BibleTranslation.synodal),
       );
+      // The root can be disposed while the settings row is being written.
+      if (_disposed) {
+        return false;
+      }
       _stateNotifier.value = _AppState(
         isLoading: false,
         books: _stateNotifier.value.books,
@@ -700,6 +704,9 @@ class _AppRootState extends State<_AppRoot> {
     await settingsNotifier.update(
       settingsNotifier.value.copyWith(translation: target),
     );
+    if (_disposed) {
+      return false;
+    }
     _stateNotifier.value = _AppState(
       isLoading: false,
       books: _stateNotifier.value.books,

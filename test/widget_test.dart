@@ -127,9 +127,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('open_bookmarks_button')));
       await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
+      await pumpUntilFound(tester, find.byType(BookmarksScreen));
       await tester.pumpAndSettle();
       expect(find.byType(BookmarksScreen), findsOneWidget);
 

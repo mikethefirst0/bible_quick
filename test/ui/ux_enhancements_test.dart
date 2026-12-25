@@ -319,9 +319,17 @@ void main() {
         await tester.tap(find.byKey(const Key('settings_left_handed_switch')));
         await tester.pumpAndSettle();
 
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
+        // Saving is asynchronous: wait until SQLite holds what the notifier
+        // shows instead of sleeping a fixed 50 ms.
+        for (var i = 0; i < 120; i++) {
+          final stored = await tester.runAsync(() => repository.loadSettings());
+          if (stored == notifier.value) {
+            break;
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)),
+          );
+        }
 
         expect(notifier.value.themeMode, AppThemeMode.amoled);
         expect(notifier.value.fontFamily, ReaderFontFamily.serif);

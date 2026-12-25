@@ -16,6 +16,24 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  // FFI SQLite reads finish in real time, which pumpAndSettle does not wait
+  // for; poll for the widget instead of sleeping a fixed 50 ms.
+  Future<void> pumpUntilFound(
+    WidgetTester tester,
+    Finder finder, {
+    int maxAttempts = 120,
+  }) async {
+    for (var i = 0; i < maxAttempts; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      if (finder.evaluate().isNotEmpty) {
+        return;
+      }
+    }
+  }
+
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
@@ -150,9 +168,7 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
+      await pumpUntilFound(tester, find.byKey(const Key('verse_tile_19')));
       await tester.pumpAndSettle();
 
       await tester.longPress(find.byKey(const Key('verse_tile_19')));
@@ -161,8 +177,9 @@ void main() {
       final parallelItem = find.byKey(const Key('verse_menu_cross_refs'));
       expect(parallelItem, findsOneWidget);
       await tester.tap(parallelItem);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      await pumpUntilFound(
+        tester,
+        find.byKey(const Key('parallel_passages_sheet')),
       );
       await tester.pumpAndSettle();
 
@@ -315,9 +332,7 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
+      await pumpUntilFound(tester, find.byKey(const Key('verse_tile_1')));
       await tester.pumpAndSettle();
 
       // 1) Ordinary verse with 0 cross-references still opens parallel sheet with all translations.
