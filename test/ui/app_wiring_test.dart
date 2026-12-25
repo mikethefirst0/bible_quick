@@ -139,4 +139,28 @@ void main() {
 
     await stopApp(tester, db);
   });
+  testWidgets('a book opened twice appears in the frequent row', (
+    tester,
+  ) async {
+    final db = await openSeededDb(tester);
+    await startApp(tester, db);
+
+    for (var i = 0; i < 2; i++) {
+      await typeMatthew633(tester);
+      await pumpUntilFound(tester, find.byKey(const Key('verse_tile_33')));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      if (find.byKey(const Key('clear_input_button')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('clear_input_button')));
+        await tester.pump();
+      }
+    }
+
+    await tester.tap(find.byKey(const Key('input_mode_toggle_button')));
+    await pumpUntilFound(tester, find.byKey(const Key('book_grid_keypad')));
+    expect(find.byKey(const Key('book_grid_frequent_40')), findsOneWidget);
+
+    await stopApp(tester, db);
+  });
 }

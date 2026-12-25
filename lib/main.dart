@@ -9,6 +9,7 @@ import 'data/cross_reference_loader.dart';
 import 'data/epub_importer.dart';
 import 'data/synodal_asset_importer.dart';
 import 'domain/book_catalog_translation.dart';
+import 'domain/book_usage.dart';
 import 'domain/input_controller.dart';
 import 'domain/models/app_settings.dart';
 import 'domain/models/bible_translation.dart';
@@ -20,6 +21,7 @@ import 'domain/versification_mapper.dart';
 import 'ui/about_screen.dart';
 import 'ui/app_settings_notifier.dart';
 import 'ui/app_theme.dart';
+import 'ui/book_usage_notifier.dart';
 import 'ui/bookmarks_notifier.dart';
 import 'ui/bookmarks_screen.dart';
 import 'ui/cross_reference_notifier.dart';
@@ -191,6 +193,7 @@ class _AppRootState extends State<_AppRoot> {
   EpubImporter? _importer;
   BookmarksNotifier? _bookmarksNotifier;
   VerseListNotifier? _verseListNotifier;
+  BookUsageNotifier? _bookUsageNotifier;
 
   /// True while confirmed references are added to the «список стихов».
   final ValueNotifier<bool> _collectingVerseList = ValueNotifier<bool>(false);
@@ -518,6 +521,7 @@ class _AppRootState extends State<_AppRoot> {
       final settingsNotifier = AppSettingsNotifier(repository);
       final recentPassagesNotifier = RecentPassagesNotifier(repository);
       final verseListNotifier = VerseListNotifier(repository);
+      final bookUsageNotifier = BookUsageNotifier(repository);
 
       // Upsert every launch: keeps book codes in sync with assets/books.csv
       // after scheme changes (e.g. ИЯ→ИС, ДЯ→ДЕ in 1.2.1).
@@ -527,6 +531,7 @@ class _AppRootState extends State<_AppRoot> {
       await settingsNotifier.load();
       await recentPassagesNotifier.load();
       await verseListNotifier.load();
+      await bookUsageNotifier.load();
 
       final extended =
           settingsNotifier.value.extendedMode || debugForceExtendedMode;
@@ -568,6 +573,7 @@ class _AppRootState extends State<_AppRoot> {
         settingsNotifier.dispose();
         recentPassagesNotifier.dispose();
         verseListNotifier.dispose();
+        bookUsageNotifier.dispose();
         if (_openedDatabase != null) {
           await _openedDatabase!.close();
           _openedDatabase = null;
@@ -581,6 +587,7 @@ class _AppRootState extends State<_AppRoot> {
       _settingsNotifier = settingsNotifier;
       _recentPassagesNotifier = recentPassagesNotifier;
       _verseListNotifier = verseListNotifier;
+      _bookUsageNotifier = bookUsageNotifier;
 
       settingsNotifier.addListener(_syncThemeSettings);
       recentPassagesNotifier.addListener(_syncWidgetFromRecent);
@@ -838,6 +845,7 @@ class _AppRootState extends State<_AppRoot> {
       chapter: canonical.chapter,
       verse: canonical.verse,
     );
+    await _bookUsageNotifier?.record(canonical.bookId);
 
     if (!context.mounted) {
       return;
@@ -1068,6 +1076,7 @@ class _AppRootState extends State<_AppRoot> {
     _recentPassagesNotifier?.dispose();
     _bookmarksNotifier?.dispose();
     _verseListNotifier?.dispose();
+    _bookUsageNotifier?.dispose();
     _collectingVerseList.dispose();
     _stateNotifier.dispose();
     _openedDatabase?.close();
@@ -1132,9 +1141,11 @@ class _AppRootState extends State<_AppRoot> {
               valueListenable: _recentPassagesNotifier!,
               builder: (context, recentPassages, _) {
                 final verseList = _verseListNotifier!;
+                final bookUsage = _bookUsageNotifier!;
                 return ListenableBuilder(
                   listenable: Listenable.merge(<Listenable>[
                     verseList,
+                    bookUsage,
                     _collectingVerseList,
                   ]),
                   builder: (context, _) => QuickInputScreen(
@@ -1163,6 +1174,7 @@ class _AppRootState extends State<_AppRoot> {
                           chapter,
                           translation: settings.translation,
                         ),
+                    frequentBookIds: frequentBookIds(bookUsage.value),
                     collectingVerseList: _collectingVerseList.value,
                     verseListCount: verseList.value.length,
                     onOpenVerseList: () => _openVerseList(context, state.books),

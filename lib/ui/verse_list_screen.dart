@@ -135,7 +135,7 @@ class VerseListScreen extends StatelessWidget {
                                     ? 'Нет в этом переводе'
                                     : verseListLabel(target, fullName: true),
                                 key: Key('verse_list_item_$index'),
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               onTap: target == null
@@ -287,6 +287,8 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
                     Expanded(
                       child: Align(
                         alignment: Alignment.centerRight,
+                        // Without it the bar grows to the whole screen.
+                        heightFactor: 1,
                         child: FilledButton(
                           key: const Key('verse_list_next_button'),
                           onPressed: isLast

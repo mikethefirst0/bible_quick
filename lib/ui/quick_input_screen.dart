@@ -53,6 +53,7 @@ class QuickInputScreen extends StatefulWidget {
     this.bookNumberInput = false,
     this.bookGridInput = false,
     this.onToggleBookGrid,
+    this.frequentBookIds = const <int>[],
     this.collectingVerseList = false,
     this.verseListCount = 0,
     this.onOpenVerseList,
@@ -95,6 +96,9 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Switches between letter keys and the book list right on this screen.
   final VoidCallback? onToggleBookGrid;
+
+  /// Most opened books, shown as a row above the book list.
+  final List<int> frequentBookIds;
 
   /// While true every confirmed reference goes to the «список стихов»
   /// (through [onOpenReference]) and the input is cleared for the next one.
@@ -1096,6 +1100,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         return BookGridKeypad(
           books: widget.books,
           recentBookIds: recentMarks.keys.toSet(),
+          frequentBookIds: widget.frequentBookIds,
           newWorldNaming: widget.activeTranslation.id.startsWith('nwt'),
           onBookSelected: (b) {
             _gridUsesDigits = false;

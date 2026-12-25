@@ -112,6 +112,19 @@ void main() {
     expect(find.text('reader ${verseListLabel(john)}'), findsOneWidget);
     expect(find.text('1 из 3'), findsOneWidget);
     expect(find.text('Дальше: ${verseListLabel(rom)}'), findsOneWidget);
+    // The bar is a thin strip at the bottom; the reader keeps the screen.
+    final bar = tester.getRect(
+      find
+          .ancestor(
+            of: find.byKey(const Key('verse_list_next_button')),
+            matching: find.byType(SafeArea),
+          )
+          .first,
+    );
+    expect(bar.height, lessThan(80));
+    expect(bar.bottom, 835);
+    final reader = tester.getRect(find.text('reader ${verseListLabel(john)}'));
+    expect(reader.bottom, lessThan(bar.top));
 
     await tester.tap(find.byKey(const Key('verse_list_next_button')));
     await tester.pumpAndSettle();

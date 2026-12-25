@@ -18,6 +18,7 @@ class BookGridKeypad extends StatelessWidget {
     required this.books,
     required this.onBookSelected,
     this.recentBookIds = const <int>{},
+    this.frequentBookIds = const <int>[],
     this.newWorldNaming = false,
     super.key,
   });
@@ -25,6 +26,10 @@ class BookGridKeypad extends StatelessWidget {
   /// Use the part headings from publications of Jehovah's Witnesses
   /// («Еврейско-арамейские Писания») instead of «Ветхий Завет».
   final bool newWorldNaming;
+
+  /// Most opened books (most frequent first), repeated in one row above the
+  /// canon so they are reachable without looking for them.
+  final List<int> frequentBookIds;
 
   /// Books that get a small «recently opened» dot.
   final Set<int> recentBookIds;
@@ -56,12 +61,17 @@ class BookGridKeypad extends StatelessWidget {
         );
         final tileWidth = ((inner - _gap * (columns - 1)) / columns)
             .floorToDouble();
-        return _buildList(context, maxHeight, tileWidth);
+        return _buildList(context, maxHeight, tileWidth, columns);
       },
     );
   }
 
-  Widget _buildList(BuildContext context, double maxHeight, double tileWidth) {
+  Widget _buildList(
+    BuildContext context,
+    double maxHeight,
+    double tileWidth,
+    int columns,
+  ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sorted = [...books]..sort((a, b) => a.id.compareTo(b.id));
@@ -69,6 +79,12 @@ class BookGridKeypad extends StatelessWidget {
     for (final b in sorted) {
       groups.putIfAbsent(Testament.of(b.id), () => <Book>[]).add(b);
     }
+    final byId = <int, Book>{for (final b in sorted) b.id: b};
+    // One row at most: the canon below must stay as close as possible.
+    final frequent = <Book>[
+      for (final id in frequentBookIds.take(columns))
+        if (byId[id] != null) byId[id]!,
+    ];
     final headingStyle = theme.textTheme.labelSmall?.copyWith(
       letterSpacing: 1.2,
       fontWeight: FontWeight.w700,
@@ -81,6 +97,33 @@ class BookGridKeypad extends StatelessWidget {
         key: const Key('book_grid_keypad'),
         padding: const EdgeInsets.fromLTRB(_sidePadding, 4, _sidePadding, 8),
         children: [
+          if (frequent.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
+              child: Text(
+                'ЧАСТЫЕ',
+                key: const Key('book_grid_heading_frequent'),
+                style: headingStyle,
+              ),
+            ),
+            Wrap(
+              spacing: _gap,
+              runSpacing: _gap,
+              children: [
+                for (final book in frequent)
+                  _BookTile(
+                    keyPrefix: 'book_grid_frequent',
+                    index: 0,
+                    width: tileWidth,
+                    book: book,
+                    recent: false,
+                    hue: BookSection.of(book.id).hue,
+                    onTap: () => onBookSelected(book),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           for (final (i, entry) in groups.entries.indexed) ...[
             Padding(
               padding: EdgeInsets.fromLTRB(4, i == 0 ? 2 : 10, 4, 4),
@@ -144,6 +187,7 @@ class BookGridKeypad extends StatelessWidget {
 
 class _BookTile extends StatelessWidget {
   const _BookTile({
+    this.keyPrefix = 'book_grid_tile',
     required this.index,
     required this.width,
     required this.book,
@@ -152,6 +196,7 @@ class _BookTile extends StatelessWidget {
     required this.onTap,
   });
 
+  final String keyPrefix;
   final int index;
   final double width;
   final Book book;
@@ -167,7 +212,7 @@ class _BookTile extends StatelessWidget {
       child: Tooltip(
         message: '${book.name} · ${BookSection.of(book.id).title}',
         child: Material(
-          key: Key('book_grid_tile_${book.id}'),
+          key: Key('${keyPrefix}_${book.id}'),
           color: Color.alphaBlend(
             hue.withValues(alpha: 0.22),
             scheme.surfaceContainerHigh,

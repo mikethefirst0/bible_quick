@@ -452,4 +452,51 @@ void main() {
     expect(opened.last.verse, 2);
     expect(opened.last.endVerse, isNull);
   });
+  testWidgets('frequent books get one row above the canon', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          // More than fits in one row: the rest is dropped, not wrapped.
+          frequentBookIds: const <int>[19, 43, 45, 40, 1, 23, 66, 58, 20],
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('book_grid_heading_frequent')), findsOneWidget);
+    final first = find.byKey(const Key('book_grid_frequent_19'));
+    expect(first, findsOneWidget);
+    final frequentTiles = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('book_grid_frequent_'),
+    );
+    final rowTops = <double>{
+      for (final e in frequentTiles.evaluate())
+        tester.getTopLeft(find.byKey(e.widget.key!)).dy,
+    };
+    expect(rowTops, hasLength(1), reason: 'exactly one row');
+    expect(frequentTiles.evaluate().length, lessThan(9));
+    // The row sits above the first book of the canon.
+    expect(
+      tester.getTopLeft(first).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('book_grid_tile_1'))).dy),
+    );
+
+    await tester.tap(first);
+    await tester.pump();
+    expect(find.byKey(const Key('chapter_grid_keypad')), findsOneWidget);
+  });
+
+  testWidgets('no frequent row until some book was opened repeatedly', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: QuickInputScreen(books: allBooks, bookGridInput: true)),
+    );
+    expect(find.byKey(const Key('book_grid_heading_frequent')), findsNothing);
+  });
 }
