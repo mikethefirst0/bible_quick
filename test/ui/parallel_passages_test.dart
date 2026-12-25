@@ -351,6 +351,19 @@ void main() {
         await tester.pump();
       }
       expect(find.textContaining('Син Пс 82:2 текст.'), findsOneWidget);
+      // The translation being read is listed first, for comparison.
+      final currentCard = find.byKey(const Key('parallel_translation_current'));
+      expect(
+        find.descendant(
+          of: currentCard,
+          matching: find.textContaining('NWT Ps 83:1 text.'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(currentCard).dy,
+        lessThan(tester.getTopLeft(synPs82_2).dy),
+      );
       expect(find.textContaining('EN Ps 83:1 text.'), findsOneWidget);
       expect(find.textContaining('CV Пс 83:1 текст.'), findsOneWidget);
 

@@ -58,6 +58,7 @@ typedef _ParallelSheetData = ({
   Map<int, Book> booksById,
   Map<VerseKey, String> crossRefTexts,
   List<_TranslationVerseEntry> translationEntries,
+  String? currentText,
 });
 
 /// Displays a modal bottom sheet showing:
@@ -144,6 +145,17 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
       translation: widget.translation,
     );
 
+    // The verse in the translation being read, shown first so that all
+    // versions can be compared in one place.
+    final currentVerse = _showTranslations
+        ? await widget.repository.getVerse(
+            widget.sourceRef.bookId,
+            widget.sourceRef.chapter,
+            widget.sourceRef.verse,
+            translation: widget.translation,
+          )
+        : null;
+
     final translationEntries = <_TranslationVerseEntry>[];
     for (final targetTranslation in visibleTranslations()) {
       if (targetTranslation == widget.translation ||
@@ -180,6 +192,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
       booksById: booksById,
       crossRefTexts: crossRefTexts,
       translationEntries: translationEntries,
+      currentText: currentVerse?.text,
     );
   }
 
@@ -236,12 +249,48 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                   final translationEntries =
                       snapshot.data?.translationEntries ??
                       const <_TranslationVerseEntry>[];
+                  final currentText = snapshot.data?.currentText;
 
                   return ListView(
                     shrinkWrap: true,
                     padding: const EdgeInsets.only(bottom: 12),
                     children: <Widget>[
                       if (_showTranslations) ...<Widget>[
+                        if (currentText != null && currentText.isNotEmpty)
+                          ListTile(
+                            key: const Key('parallel_translation_current'),
+                            minTileHeight: 48,
+                            leading: Container(
+                              width: 48,
+                              height: 28,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: colorScheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  widget.translation.shortLabel,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colorScheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              '${widget.sourceTitle} · '
+                              '${widget.translation.displayName}',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(currentText),
+                          ),
                         _SectionHeader(
                           title: 'В других переводах',
                           theme: theme,
@@ -307,11 +356,8 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                               subtitle:
                                   entry.verseText != null &&
                                       entry.verseText!.isNotEmpty
-                                  ? Text(
-                                      entry.verseText!,
-                                      maxLines: 6,
-                                      overflow: TextOverflow.ellipsis,
-                                    )
+                                  // Full text: a cut verse cannot be compared.
+                                  ? Text(entry.verseText!)
                                   : const Text(
                                       'Стих отсутствует в этом переводе',
                                     ),
