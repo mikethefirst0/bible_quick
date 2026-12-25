@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/verse_of_day_card.dart';
 import 'widgets/ambient_backdrop.dart';
+import 'widgets/book_grid_keypad.dart';
 import 'widgets/book_number_keypad.dart';
 import '../domain/book_number_input.dart';
 
@@ -40,6 +41,7 @@ class QuickInputScreen extends StatefulWidget {
     this.recentPassages = const <RecentPassage>[],
     this.autoOpenVerse = false,
     this.bookNumberInput = false,
+    this.bookGridInput = false,
     this.autoOpenDelay = const Duration(milliseconds: 400),
     this.leftHandedMode = false,
     this.backgroundAssetPath,
@@ -74,6 +76,9 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Advanced mode: pick the book by its canonical number (1 = Бытие).
   final bool bookNumberInput;
+
+  /// Optional book-tile grid instead of letter keys (canon order, by section).
+  final bool bookGridInput;
 
   /// Whether entering verse digits after `:` auto-opens reading after [autoOpenDelay].
   final bool autoOpenVerse;
@@ -861,6 +866,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   }
 
   Widget _buildKeypadWidget(InputState state) {
+    if (state.phase == InputPhase.selectingBook && widget.bookGridInput) {
+      return BookGridKeypad(
+        books: widget.books,
+        onBookSelected: _notifier.selectBook,
+      );
+    }
     if (state.phase == InputPhase.selectingBook && widget.bookNumberInput) {
       return ValueListenableBuilder<String>(
         valueListenable: _bookNumberBuffer,

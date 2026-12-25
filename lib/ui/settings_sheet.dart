@@ -321,8 +321,12 @@ Future<void> showReaderSettingsSheet(
                       '66 — Откровение. Затем глава и стих как обычно.',
                     ),
                     value: settings.bookNumberInput,
-                    onChanged: (v) =>
-                        notifier.update(settings.copyWith(bookNumberInput: v)),
+                    onChanged: (v) => notifier.update(
+                      settings.copyWith(
+                        bookNumberInput: v,
+                        bookGridInput: v ? false : null,
+                      ),
+                    ),
                   ),
                 ],
               ),

@@ -1087,6 +1087,7 @@ class _AppRootState extends State<_AppRoot> {
                   recentPassages: recentPassages,
                   autoOpenVerse: settings.autoOpenVerse,
                   bookNumberInput: settings.bookNumberInput,
+                  bookGridInput: settings.bookGridInput,
                   leftHandedMode: settings.leftHandedMode,
                   backgroundAssetPath: _backgroundAssetPath,
                   activeTranslation: settings.translation,

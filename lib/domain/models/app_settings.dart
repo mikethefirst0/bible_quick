@@ -56,6 +56,7 @@ class AppSettings {
     this.warmFilter = false,
     this.showVerseOfDay = false,
     this.bookNumberInput = false,
+    this.bookGridInput = false,
   });
 
   /// Restores settings from SQLite `app_settings` string key-value rows.
@@ -104,6 +105,7 @@ class AppSettings {
       warmFilter: parseBool(map[_keyWarmFilter], false),
       showVerseOfDay: parseBool(map[_keyShowVerseOfDay], false),
       bookNumberInput: parseBool(map[_keyBookNumberInput], false),
+      bookGridInput: parseBool(map[_keyBookGridInput], false),
     );
   }
 
@@ -144,6 +146,7 @@ class AppSettings {
   static const String _keyWarmFilter = 'warm_filter';
   static const String _keyShowVerseOfDay = 'show_verse_of_day';
   static const String _keyBookNumberInput = 'book_number_input';
+  static const String _keyBookGridInput = 'book_grid_input';
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;
@@ -197,6 +200,9 @@ class AppSettings {
   /// Advanced: type the canonical book number (1 = Бытие) instead of letters.
   final bool bookNumberInput;
 
+  /// Optional: pick the book from a grid of abbreviation tiles in canon order.
+  final bool bookGridInput;
+
   /// Copy with reading-appearance values (font size, line spacing, typeface)
   /// restored to their defaults; other preferences are kept.
   AppSettings withDefaultReadingAppearance() => copyWith(
@@ -230,6 +236,7 @@ class AppSettings {
     bool? warmFilter,
     bool? showVerseOfDay,
     bool? bookNumberInput,
+    bool? bookGridInput,
   }) {
     return AppSettings(
       fontSize: fontSize != null ? clampFontSize(fontSize) : this.fontSize,
@@ -249,6 +256,7 @@ class AppSettings {
       warmFilter: warmFilter ?? this.warmFilter,
       showVerseOfDay: showVerseOfDay ?? this.showVerseOfDay,
       bookNumberInput: bookNumberInput ?? this.bookNumberInput,
+      bookGridInput: bookGridInput ?? this.bookGridInput,
     );
   }
 
@@ -268,6 +276,7 @@ class AppSettings {
       _keyWarmFilter: warmFilter.toString(),
       _keyShowVerseOfDay: showVerseOfDay.toString(),
       _keyBookNumberInput: bookNumberInput.toString(),
+      _keyBookGridInput: bookGridInput.toString(),
     };
   }
 
@@ -287,7 +296,8 @@ class AppSettings {
         other.readingWidth == readingWidth &&
         other.warmFilter == warmFilter &&
         other.showVerseOfDay == showVerseOfDay &&
-        other.bookNumberInput == bookNumberInput;
+        other.bookNumberInput == bookNumberInput &&
+        other.bookGridInput == bookGridInput;
   }
 
   @override
@@ -305,6 +315,7 @@ class AppSettings {
     warmFilter,
     showVerseOfDay,
     bookNumberInput,
+    bookGridInput,
   );
 
   @override

@@ -1,0 +1,125 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/book_abbreviations.dart';
+import '../../domain/book_sections.dart';
+import '../../domain/models/book.dart';
+import 'expressive_press.dart';
+
+/// Optional «выбор книги из списка» mode: every book of the active
+/// translation as a small tile with its localized abbreviation, in canon
+/// order, grouped by [BookSection]. Tapping a tile fixes the book; chapter and
+/// verse are then entered on the usual numeric keypad.
+class BookGridKeypad extends StatelessWidget {
+  /// Creates a [BookGridKeypad].
+  const BookGridKeypad({
+    required this.books,
+    required this.onBookSelected,
+    super.key,
+  });
+
+  /// Localized catalog of the active translation (any language).
+  final List<Book> books;
+
+  /// Called with the tapped book.
+  final ValueChanged<Book> onBookSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sorted = [...books]..sort((a, b) => a.id.compareTo(b.id));
+    final groups = <BookSection, List<Book>>{};
+    for (final b in sorted) {
+      groups.putIfAbsent(BookSection.of(b.id), () => <Book>[]).add(b);
+    }
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: ListView(
+        shrinkWrap: true,
+        key: const Key('book_grid_keypad'),
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        children: [
+          for (final entry in groups.entries) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+              child: Text(
+                entry.key.title.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: Color.lerp(entry.key.hue, scheme.onSurface, 0.35),
+                ),
+              ),
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final book in entry.value)
+                  _BookTile(
+                    book: book,
+                    hue: entry.key.hue,
+                    onTap: () => onBookSelected(book),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BookTile extends StatelessWidget {
+  const _BookTile({required this.book, required this.hue, required this.onTap});
+
+  final Book book;
+  final Color hue;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final abbr = bookAbbreviationFor(book);
+    return ExpressivePress(
+      child: Tooltip(
+        message: book.name,
+        child: Material(
+          key: Key('book_grid_tile_${book.id}'),
+          color: Color.alphaBlend(
+            hue.withValues(alpha: 0.16),
+            scheme.surfaceContainerHigh,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: 56,
+              height: 48,
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      abbr,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
