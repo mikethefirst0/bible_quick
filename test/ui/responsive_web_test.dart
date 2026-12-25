@@ -34,6 +34,25 @@ void main() {
     });
   }
 
+  // FFI SQLite reads finish in real time, which pumpAndSettle does not wait
+  // for; poll for the widget instead of sleeping a fixed 50 ms (flaky when
+  // the machine is busy, e.g. during a Gradle build).
+  Future<void> pumpUntilFound(
+    WidgetTester tester,
+    Finder finder, {
+    int maxAttempts = 120,
+  }) async {
+    for (var i = 0; i < maxAttempts; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      if (finder.evaluate().isNotEmpty) {
+        return;
+      }
+    }
+  }
+
   group('Universal responsive web & desktop support', () {
     testWidgets(
       'QuickInputScreen adapts to desktop workspace with NavigationRail and hardware keyboard',
@@ -233,9 +252,7 @@ void main() {
               ),
             ),
           );
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 50)),
-          );
+          await pumpUntilFound(tester, find.byKey(const Key('verse_tile_16')));
           await tester.pumpAndSettle();
 
           expect(

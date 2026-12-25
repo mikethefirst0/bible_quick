@@ -215,6 +215,8 @@ void main() {
       find.byKey(Key('highlight_list_tile_${seededHighlight.id}')),
       findsOneWidget,
     );
+    // The quoted snippet is read from SQLite after the tile appears.
+    await pumpUntilFound(tester, find.text('«Первый»'));
     expect(find.text('«Первый»'), findsOneWidget);
 
     // Delete highlight from tab
