@@ -134,4 +134,34 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
+
+  testWidgets('long press on a chapter tile opens the whole chapter', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    ScriptureReference? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          maxVersesByChapter: const <({int bookId, int chapter}), int>{
+            (bookId: 19, chapter: 23): 6,
+          },
+          onOpenReference: (ref) => opened = ref,
+        ),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const Key('book_grid_tile_19')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('book_grid_tile_19')));
+    await tester.pump();
+    await tester.longPress(find.byKey(const Key('chapter_grid_tile_23')));
+    await tester.pump();
+    expect(opened?.book.id, 19);
+    expect(opened?.chapter, 23);
+    expect(opened?.verse, isNull);
+  });
 }

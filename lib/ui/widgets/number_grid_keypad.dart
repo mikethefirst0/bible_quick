@@ -15,6 +15,7 @@ class NumberGridKeypad extends StatelessWidget {
     required this.onBack,
     required this.backTooltip,
     this.onLongPress,
+    this.hint,
     this.actions = const <Widget>[],
     this.marked = const <int>{},
     super.key,
@@ -41,6 +42,9 @@ class NumberGridKeypad extends StatelessWidget {
 
   /// Optional long-press action for a tile.
   final ValueChanged<int>? onLongPress;
+
+  /// Optional one-line tip under the header (e.g. the long-press gesture).
+  final String? hint;
 
   /// Returns to the previous step.
   final VoidCallback onBack;
@@ -88,6 +92,18 @@ class NumberGridKeypad extends StatelessWidget {
               ...actions,
             ],
           ),
+          if (hint != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Text(
+                hint!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           Flexible(
             child: GridView.builder(
               shrinkWrap: true,

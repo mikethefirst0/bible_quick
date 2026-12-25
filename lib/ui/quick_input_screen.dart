@@ -909,10 +909,16 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         return NumberGridKeypad(
           keyPrefix: 'chapter_grid',
           title: '${bookAbbreviationFor(book!)} · глава',
+          hint: 'Удерживайте номер, чтобы открыть главу целиком',
           itemLabel: 'Глава',
           count: book.chapters,
           hue: BookSection.of(book.id).hue,
           onSelected: _notifier.selectChapter,
+          // Long press skips the verse step and opens the whole chapter.
+          onLongPress: (chapter) {
+            _notifier.selectChapter(chapter);
+            _handleSubmit();
+          },
           onBack: _handleClearAll,
           backTooltip: 'К списку книг',
         );
