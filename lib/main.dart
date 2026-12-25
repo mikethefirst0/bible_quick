@@ -1,4 +1,4 @@
-﻿import 'package:dynamic_color/dynamic_color.dart';
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -15,6 +15,7 @@ import 'domain/models/bible_translation.dart';
 import 'domain/models/book.dart';
 import 'domain/models/launch_passage.dart';
 import 'domain/models/recent_passage.dart';
+import 'domain/verse_list.dart';
 import 'domain/versification_mapper.dart';
 import 'ui/about_screen.dart';
 import 'ui/app_settings_notifier.dart';
@@ -33,6 +34,8 @@ import 'ui/reader_screen.dart';
 import 'ui/recent_passages_notifier.dart';
 import 'ui/search_screen.dart';
 import 'ui/settings_sheet.dart';
+import 'ui/verse_list_notifier.dart';
+import 'ui/verse_list_screen.dart';
 import 'ui/widgets/metallic_shimmer.dart';
 
 void main() {
@@ -187,6 +190,10 @@ class _AppRootState extends State<_AppRoot> {
   BibleRepository? _repository;
   EpubImporter? _importer;
   BookmarksNotifier? _bookmarksNotifier;
+  VerseListNotifier? _verseListNotifier;
+
+  /// True while confirmed references are added to the «список стихов».
+  final ValueNotifier<bool> _collectingVerseList = ValueNotifier<bool>(false);
   AppSettingsNotifier? _settingsNotifier;
   RecentPassagesNotifier? _recentPassagesNotifier;
   LaunchPassage? _pendingExternalPassage;
@@ -376,20 +383,108 @@ class _AppRootState extends State<_AppRoot> {
     required int verse,
   }) {
     return RevealPageRoute<void>(
-      builder: (_) => BibleReaderPage(
+      builder: (_) => _buildReaderPage(
         repository: repository,
-        book: localizeBookForTranslation(book, _activeTranslation),
-        initialChapter: chapter,
-        highlightedVerse: verse,
-        bookmarksNotifier: _bookmarksNotifier,
-        settingsNotifier: _settingsNotifier,
-        recentPassagesNotifier: _recentPassagesNotifier,
-        launcherBridge: _launcherBridge,
-        onSwitchTranslation: _switchTranslation,
-        hasNwtImported: _stateNotifier.value.hasNwtVerses,
-        importedTranslations: _stateNotifier.value.importedTranslations,
+        book: book,
+        chapter: chapter,
+        verse: verse,
       ),
     );
+  }
+
+  Widget _buildReaderPage({
+    required BibleRepository repository,
+    required Book book,
+    required int chapter,
+    required int verse,
+    Key? key,
+  }) {
+    return BibleReaderPage(
+      key: key,
+      repository: repository,
+      book: localizeBookForTranslation(book, _activeTranslation),
+      initialChapter: chapter,
+      highlightedVerse: verse,
+      bookmarksNotifier: _bookmarksNotifier,
+      settingsNotifier: _settingsNotifier,
+      recentPassagesNotifier: _recentPassagesNotifier,
+      launcherBridge: _launcherBridge,
+      onSwitchTranslation: _switchTranslation,
+      hasNwtImported: _stateNotifier.value.hasNwtVerses,
+      importedTranslations: _stateNotifier.value.importedTranslations,
+    );
+  }
+
+  /// Opens the prepared «список стихов»; «Добавить» there returns here in
+  /// collecting mode, where each confirmed reference goes to the list.
+  Future<void> _openVerseList(BuildContext context, List<Book> books) async {
+    final repository = _repository;
+    final list = _verseListNotifier;
+    if (repository == null || list == null) {
+      return;
+    }
+    _collectingVerseList.value = false;
+    // The «добавлено» message must not cover the buttons of the list.
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final addMore = await Navigator.of(context).push<bool>(
+      FastPageRoute<bool>(
+        builder: (_) => VerseListScreen(
+          notifier: list,
+          resolve: (item) => resolveVerseListItem(
+            item,
+            books: books,
+            translation: _activeTranslation,
+          ),
+          readerBuilder: (context, target, key) => _buildReaderPage(
+            key: key,
+            repository: repository,
+            book: target.book,
+            chapter: target.chapter,
+            verse: target.verse ?? 1,
+          ),
+        ),
+      ),
+    );
+    if (addMore == true && !_disposed) {
+      _collectingVerseList.value = true;
+    }
+  }
+
+  Future<void> _addToVerseList(
+    BuildContext context,
+    List<Book> books,
+    ScriptureReference reference,
+  ) async {
+    final list = _verseListNotifier;
+    if (list == null) {
+      return;
+    }
+    final item = verseListItemFromReference(
+      reference,
+      from: _activeTranslation,
+    );
+    final added = await list.add(item);
+    if (!context.mounted) {
+      return;
+    }
+    final target = resolveVerseListItem(
+      item,
+      books: books,
+      translation: _activeTranslation,
+    );
+    final label = target == null ? '' : verseListLabel(target);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(milliseconds: 1500),
+          content: Text(
+            added
+                ? 'Добавлено в список: $label'
+                : 'Уже последний в списке: $label',
+          ),
+        ),
+      );
   }
 
   Future<Set<BibleTranslation>> _loadImportedTranslations(
@@ -422,6 +517,7 @@ class _AppRootState extends State<_AppRoot> {
       final bookmarksNotifier = BookmarksNotifier(repository);
       final settingsNotifier = AppSettingsNotifier(repository);
       final recentPassagesNotifier = RecentPassagesNotifier(repository);
+      final verseListNotifier = VerseListNotifier(repository);
 
       // Upsert every launch: keeps book codes in sync with assets/books.csv
       // after scheme changes (e.g. ИЯ→ИС, ДЯ→ДЕ in 1.2.1).
@@ -430,6 +526,7 @@ class _AppRootState extends State<_AppRoot> {
       await bookmarksNotifier.load();
       await settingsNotifier.load();
       await recentPassagesNotifier.load();
+      await verseListNotifier.load();
 
       final extended =
           settingsNotifier.value.extendedMode || debugForceExtendedMode;
@@ -470,6 +567,7 @@ class _AppRootState extends State<_AppRoot> {
         bookmarksNotifier.dispose();
         settingsNotifier.dispose();
         recentPassagesNotifier.dispose();
+        verseListNotifier.dispose();
         if (_openedDatabase != null) {
           await _openedDatabase!.close();
           _openedDatabase = null;
@@ -482,6 +580,7 @@ class _AppRootState extends State<_AppRoot> {
       _bookmarksNotifier = bookmarksNotifier;
       _settingsNotifier = settingsNotifier;
       _recentPassagesNotifier = recentPassagesNotifier;
+      _verseListNotifier = verseListNotifier;
 
       settingsNotifier.addListener(_syncThemeSettings);
       recentPassagesNotifier.addListener(_syncWidgetFromRecent);
@@ -968,6 +1067,8 @@ class _AppRootState extends State<_AppRoot> {
     _settingsNotifier?.dispose();
     _recentPassagesNotifier?.dispose();
     _bookmarksNotifier?.dispose();
+    _verseListNotifier?.dispose();
+    _collectingVerseList.dispose();
     _stateNotifier.dispose();
     _openedDatabase?.close();
     super.dispose();
@@ -1030,66 +1131,79 @@ class _AppRootState extends State<_AppRoot> {
             return ValueListenableBuilder<List<RecentPassage>>(
               valueListenable: _recentPassagesNotifier!,
               builder: (context, recentPassages, _) {
-                return QuickInputScreen(
-                  books: localizedBooks,
-                  maxVersesByChapter: state.maxVersesByChapter,
-                  recentPassages: recentPassages,
-                  autoOpenVerse: settings.autoOpenVerse,
-                  bookNumberInput: settings.bookNumberInput,
-                  bookGridInput: settings.bookGridInput,
-                  onToggleBookGrid: () => _settingsNotifier!.update(
-                    settings.copyWith(
-                      bookGridInput: !settings.bookGridInput,
-                      bookNumberInput: settings.bookGridInput ? null : false,
+                final verseList = _verseListNotifier!;
+                return ListenableBuilder(
+                  listenable: Listenable.merge(<Listenable>[
+                    verseList,
+                    _collectingVerseList,
+                  ]),
+                  builder: (context, _) => QuickInputScreen(
+                    books: localizedBooks,
+                    maxVersesByChapter: state.maxVersesByChapter,
+                    recentPassages: recentPassages,
+                    autoOpenVerse: settings.autoOpenVerse,
+                    bookNumberInput: settings.bookNumberInput,
+                    bookGridInput: settings.bookGridInput,
+                    onToggleBookGrid: () => _settingsNotifier!.update(
+                      settings.copyWith(
+                        bookGridInput: !settings.bookGridInput,
+                        bookNumberInput: settings.bookGridInput ? null : false,
+                      ),
                     ),
-                  ),
-                  leftHandedMode: settings.leftHandedMode,
-                  backgroundAssetPath: _backgroundAssetPath,
-                  activeTranslation: settings.translation,
-                  importedTranslations: state.importedTranslations,
-                  onToggleTranslation: () =>
-                      _switchTranslation(settings.translation.toggled),
-                  onSelectTranslation: _switchTranslation,
-                  onPrefetchChapter: (book, chapter) =>
-                      _repository?.prefetchChapter(
-                        book.id,
-                        chapter,
-                        translation: settings.translation,
-                      ),
-                  onOpenReference: (reference) =>
-                      _openReaderForReference(context, reference),
-                  onOpenRecent: (passage) =>
-                      _openRecent(context, state.books, passage),
-                  onOpenSearch: () => _openSearch(context, state.books),
-                  onOpenBookmarks: () => _openBookmarks(context, state.books),
-                  onOpenMemorization: () =>
-                      _openMemorization(context, state.books),
-                  onAddBookmark: (reference) async {
-                    final canonical = convertVerseReference(
-                      VerseRef(
-                        bookId: reference.book.id,
-                        chapter: reference.chapter,
-                        verse: reference.verse ?? 1,
-                      ),
-                      from: settings.translation,
-                      to: BibleTranslation.nwt,
-                    );
-                    await _bookmarksNotifier?.add(
-                      bookId: canonical.bookId,
-                      chapter: canonical.chapter,
-                      verse: canonical.verse,
-                    );
-                  },
-                  onImportEpub: () => _openReimport(context),
-                  onSecretGesture: () => _toggleExtendedMode(context),
-                  onOpenSettings: () => showReaderSettingsSheet(
-                    context,
-                    _settingsNotifier!,
-                    onSelectTranslation: _switchTranslation,
-                    hasNwtImported: state.hasNwtVerses,
+                    leftHandedMode: settings.leftHandedMode,
+                    backgroundAssetPath: _backgroundAssetPath,
+                    activeTranslation: settings.translation,
                     importedTranslations: state.importedTranslations,
+                    onToggleTranslation: () =>
+                        _switchTranslation(settings.translation.toggled),
+                    onSelectTranslation: _switchTranslation,
+                    onPrefetchChapter: (book, chapter) =>
+                        _repository?.prefetchChapter(
+                          book.id,
+                          chapter,
+                          translation: settings.translation,
+                        ),
+                    collectingVerseList: _collectingVerseList.value,
+                    verseListCount: verseList.value.length,
+                    onOpenVerseList: () => _openVerseList(context, state.books),
+                    onFinishCollecting: () =>
+                        _openVerseList(context, state.books),
+                    onOpenReference: (reference) => _collectingVerseList.value
+                        ? _addToVerseList(context, state.books, reference)
+                        : _openReaderForReference(context, reference),
+                    onOpenRecent: (passage) =>
+                        _openRecent(context, state.books, passage),
+                    onOpenSearch: () => _openSearch(context, state.books),
+                    onOpenBookmarks: () => _openBookmarks(context, state.books),
+                    onOpenMemorization: () =>
+                        _openMemorization(context, state.books),
+                    onAddBookmark: (reference) async {
+                      final canonical = convertVerseReference(
+                        VerseRef(
+                          bookId: reference.book.id,
+                          chapter: reference.chapter,
+                          verse: reference.verse ?? 1,
+                        ),
+                        from: settings.translation,
+                        to: BibleTranslation.nwt,
+                      );
+                      await _bookmarksNotifier?.add(
+                        bookId: canonical.bookId,
+                        chapter: canonical.chapter,
+                        verse: canonical.verse,
+                      );
+                    },
+                    onImportEpub: () => _openReimport(context),
+                    onSecretGesture: () => _toggleExtendedMode(context),
+                    onOpenSettings: () => showReaderSettingsSheet(
+                      context,
+                      _settingsNotifier!,
+                      onSelectTranslation: _switchTranslation,
+                      hasNwtImported: state.hasNwtVerses,
+                      importedTranslations: state.importedTranslations,
+                    ),
+                    onOpenAbout: () => _openAbout(context),
                   ),
-                  onOpenAbout: () => _openAbout(context),
                 );
               },
             );

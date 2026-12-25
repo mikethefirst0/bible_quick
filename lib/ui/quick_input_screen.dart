@@ -31,7 +31,14 @@ import 'widgets/metallic_shimmer.dart';
 import 'widgets/numeric_keypad.dart';
 import 'widgets/responsive_container.dart';
 
-enum _MoreMenuAction { translation, memorization, settings, reimport, about }
+enum _MoreMenuAction {
+  translation,
+  verseList,
+  memorization,
+  settings,
+  reimport,
+  about,
+}
 
 /// Main quick-input screen with zero system keyboard, live preview, optional
 /// 400ms auto-open, recent places bar, left-handed numeric layout, and >=48dp keys.
@@ -45,6 +52,10 @@ class QuickInputScreen extends StatefulWidget {
     this.bookNumberInput = false,
     this.bookGridInput = false,
     this.onToggleBookGrid,
+    this.collectingVerseList = false,
+    this.verseListCount = 0,
+    this.onOpenVerseList,
+    this.onFinishCollecting,
     this.autoOpenDelay = const Duration(milliseconds: 400),
     this.leftHandedMode = false,
     this.backgroundAssetPath,
@@ -83,6 +94,19 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Switches between letter keys and the book list right on this screen.
   final VoidCallback? onToggleBookGrid;
+
+  /// While true every confirmed reference goes to the «список стихов»
+  /// (through [onOpenReference]) and the input is cleared for the next one.
+  final bool collectingVerseList;
+
+  /// Number of entries in the «список стихов», shown while collecting.
+  final int verseListCount;
+
+  /// Opens the «список стихов» screen.
+  final VoidCallback? onOpenVerseList;
+
+  /// Ends collecting verses for the list.
+  final VoidCallback? onFinishCollecting;
 
   /// Whether entering verse digits after `:` auto-opens reading after [autoOpenDelay].
   final bool autoOpenVerse;
@@ -388,7 +412,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     return KeyEventResult.handled;
   }
 
-  void _handleSubmit() {
+  void _handleSubmit({bool keepInput = false}) {
     _cancelAutoOpen();
     if (!mounted) {
       return;
@@ -400,7 +424,46 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     final reference = _notifier.submit();
     if (reference != null) {
       widget.onOpenReference?.call(reference);
+      // Collecting for the list: nothing opens, so start the next entry.
+      if (widget.collectingVerseList && !keepInput) _handleClearAll();
     }
+  }
+
+  Widget _buildCollectBanner(ThemeData theme, ColorScheme colorScheme) {
+    return Card(
+      key: const Key('collect_banner'),
+      elevation: 0,
+      color: colorScheme.primaryContainer,
+      margin: const EdgeInsets.only(bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.playlist_add,
+              size: 20,
+              color: colorScheme.onPrimaryContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'В список стихов · ${widget.verseListCount}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              key: const Key('collect_done_button'),
+              onPressed: widget.onFinishCollecting,
+              child: const Text('Готово'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _handleQuickAddBookmark() async {
@@ -464,6 +527,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     final hasOverflowMenu =
         _hasTranslationAction ||
         widget.onOpenMemorization != null ||
+        widget.onOpenVerseList != null ||
         widget.onOpenSettings != null ||
         widget.onOpenAbout != null;
     final showBackgroundImage =
@@ -678,6 +742,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             switch (action) {
               case _MoreMenuAction.translation:
                 _handleTranslationAction();
+              case _MoreMenuAction.verseList:
+                widget.onOpenVerseList?.call();
               case _MoreMenuAction.memorization:
                 widget.onOpenMemorization?.call();
               case _MoreMenuAction.settings:
@@ -699,6 +765,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   title: const Text('Сменить перевод'),
                   subtitle: Text(widget.activeTranslation.displayName),
                 ),
+              ),
+            if (widget.onOpenVerseList != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_verse_list'),
+                value: _MoreMenuAction.verseList,
+                child: Text('Список стихов'),
               ),
             if (widget.onOpenMemorization != null)
               const PopupMenuItem<_MoreMenuAction>(
@@ -967,7 +1039,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     } else {
       _notifier.selectVerse(verse);
     }
-    _handleSubmit();
+    _handleSubmit(keepInput: true);
     if (chapter != null) _notifier.selectChapter(chapter);
   }
 
@@ -1103,6 +1175,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
+          if (widget.collectingVerseList)
+            _buildCollectBanner(theme, colorScheme),
           if (widget.recentPassages.isNotEmpty) ...<Widget>[
             _RecentPassagesBar(
               recentPassages: widget.recentPassages,

@@ -718,6 +718,30 @@ class BibleRepository {
     });
   }
 
+  /// Reads one raw value of the `app_settings` key-value table.
+  Future<String?> loadSettingValue(String key) async {
+    final rows = await _db.query(
+      BibleDatabase.appSettingsTable,
+      columns: <String>['value'],
+      where: 'key = ?',
+      whereArgs: <Object>[key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String?;
+  }
+
+  /// Writes one raw value of the `app_settings` key-value table.
+  Future<void> saveSettingValue(String key, String value) async {
+    await _db.rawInsert(
+      '''
+      INSERT INTO ${BibleDatabase.appSettingsTable} (key, value)
+      VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      ''',
+      <Object>[key, value],
+    );
+  }
+
   /// Returns matching verses for [verseNumbers] in ([bookId], [chapter]),
   /// ordered ascending by verse number.
   Future<List<Verse>> getVerses(
