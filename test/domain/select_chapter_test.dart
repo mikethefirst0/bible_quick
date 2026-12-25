@@ -21,4 +21,24 @@ void main() {
   test('no book code uses the letter Я', () {
     expect(books.where((b) => b.code.contains('Я')), isEmpty);
   });
+
+  test('selectVerse sets the verse and rejects numbers past the chapter', () {
+    final c = InputController(
+      books,
+      maxVersesByChapter: const <({int bookId, int chapter}), int>{
+        (bookId: 1, chapter: 3): 24,
+      },
+    );
+    c.selectBook(books.firstWhere((b) => b.id == 1));
+    c.selectVerse(2);
+    expect(c.state.verseInput, isEmpty, reason: 'no chapter yet');
+    c.selectChapter(3);
+    c.selectVerse(25);
+    expect(c.state.error, InputError.verseOutOfRange);
+    expect(c.state.verseInput, isEmpty);
+    c.selectVerse(24);
+    final ref = c.submit();
+    expect(ref?.chapter, 3);
+    expect(ref?.verse, 24);
+  });
 }

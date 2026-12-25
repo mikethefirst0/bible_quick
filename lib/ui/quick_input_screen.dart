@@ -8,12 +8,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/ambient_backdrop.dart';
 import 'widgets/book_grid_keypad.dart';
-import 'widgets/chapter_grid_keypad.dart';
+import 'widgets/number_grid_keypad.dart';
 import 'widgets/book_number_keypad.dart';
 import '../domain/book_number_input.dart';
 
 import '../domain/book_abbreviations.dart';
 import '../domain/book_code_search.dart';
+import '../domain/book_sections.dart';
 import '../domain/hardware_keyboard_mapper.dart';
 import '../domain/extended_mode.dart';
 import '../domain/input_controller.dart';
@@ -258,6 +259,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
 
   void _handleClearAll() {
     _cancelAutoOpen();
+    _gridUsesDigits = false;
     _bookNumberBuffer.value = '';
     _notifier.clear();
   }
@@ -845,7 +847,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     if (!MetallicShimmer.enabled) return keypad;
     // Letter → digit layout change: soft fade + rise, keyed by phase.
     return KeyedSubtree(
-      key: ValueKey<bool>(state.phase == InputPhase.selectingBook),
+      key: ValueKey<String>(
+        '${state.phase.name}-${_gridStep(state)?.name ?? 'keys'}',
+      ),
       child: keypad
           .animate()
           .fadeIn(duration: 220.ms, curve: Curves.easeOut)
@@ -859,21 +863,85 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     );
   }
 
-  Widget _buildKeypadRaw(InputState state) {
+  /// In «выбор книги из списка» mode the user typed digits instead of
+  /// tapping tiles (needed for verse ranges such as 3:5-8).
+  bool _gridUsesDigits = false;
+
+  /// Which tile grid replaces the keypad for [state], if any.
+  _GridStep? _gridStep(InputState state) {
+    if (!widget.bookGridInput) return null;
+    if (state.phase == InputPhase.selectingBook) return _GridStep.book;
+    if (_gridUsesDigits) return null;
     if (state.phase == InputPhase.enteringChapter &&
-        widget.bookGridInput &&
         state.chapterInput.isEmpty) {
-      return ChapterGridKeypad(
-        book: state.selectedBook!,
-        onChapterSelected: _notifier.selectChapter,
-        onBack: _handleClearAll,
-      );
+      return _GridStep.chapter;
     }
-    if (state.phase == InputPhase.selectingBook && widget.bookGridInput) {
-      return BookGridKeypad(
-        books: widget.books,
-        onBookSelected: _notifier.selectBook,
-      );
+    if (state.phase == InputPhase.enteringVerse &&
+        state.verseInput.isEmpty &&
+        !state.hasVerseDash &&
+        state.currentChapterMaxVerse != null) {
+      return _GridStep.verse;
+    }
+    return null;
+  }
+
+  /// Opens the tapped verse, then shows the verse grid of the same chapter
+  /// again so the next verse is one tap away after returning.
+  void _openVerseFromGrid(int verse) {
+    final chapter = _notifier.value.chapterNumber;
+    _notifier.selectVerse(verse);
+    _handleSubmit();
+    if (chapter != null) _notifier.selectChapter(chapter);
+  }
+
+  Widget _buildKeypadRaw(InputState state) {
+    final book = state.selectedBook;
+    switch (_gridStep(state)) {
+      case _GridStep.book:
+        return BookGridKeypad(
+          books: widget.books,
+          onBookSelected: (b) {
+            _gridUsesDigits = false;
+            _notifier.selectBook(b);
+          },
+        );
+      case _GridStep.chapter:
+        return NumberGridKeypad(
+          keyPrefix: 'chapter_grid',
+          title: '${bookAbbreviationFor(book!)} · глава',
+          itemLabel: 'Глава',
+          count: book.chapters,
+          hue: BookSection.of(book.id).hue,
+          onSelected: _notifier.selectChapter,
+          onBack: _handleClearAll,
+          backTooltip: 'К списку книг',
+        );
+      case _GridStep.verse:
+        return NumberGridKeypad(
+          keyPrefix: 'verse_grid',
+          title: '${bookAbbreviationFor(book!)} ${state.chapterNumber} · стих',
+          itemLabel: 'Стих',
+          count: state.currentChapterMaxVerse!,
+          hue: BookSection.of(book.id).hue,
+          onSelected: _openVerseFromGrid,
+          onBack: () => _notifier.selectBook(book),
+          backTooltip: 'К списку глав',
+          actions: <Widget>[
+            IconButton(
+              key: const Key('verse_grid_digits'),
+              tooltip: 'Ввести цифрами (диапазон стихов)',
+              onPressed: () => setState(() => _gridUsesDigits = true),
+              icon: const Icon(Icons.dialpad),
+            ),
+            TextButton(
+              key: const Key('verse_grid_whole_chapter'),
+              onPressed: _handleSubmit,
+              child: const Text('Вся глава'),
+            ),
+          ],
+        );
+      case null:
+        break;
     }
     if (state.phase == InputPhase.selectingBook && widget.bookNumberInput) {
       return ValueListenableBuilder<String>(
@@ -1304,3 +1372,6 @@ class _SelectedBookChipBar extends StatelessWidget {
     );
   }
 }
+
+/// Tile grids of the «выбор книги из списка» mode.
+enum _GridStep { book, chapter, verse }

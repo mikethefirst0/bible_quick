@@ -483,6 +483,43 @@ class InputController {
     return _state;
   }
 
+  /// Picks [verse] of the current chapter in one tap (verse grid).
+  /// Replaces any typed verse or range; out-of-range values are rejected.
+  InputState selectVerse(int verse) {
+    final book = _state.selectedBook;
+    final chapter = _state.chapterNumber;
+    if (_state.phase != InputPhase.enteringVerse ||
+        book == null ||
+        chapter == null) {
+      return _state;
+    }
+    final maxVerse = _maxVerseFor(book, chapter);
+    if (verse < 1 || (maxVerse != null && verse > maxVerse)) {
+      _state = _withError(
+        InputError.verseOutOfRange,
+        maxVerse != null
+            ? 'В главе ${bookAbbreviationFor(book)} $chapter только $maxVerse ст.'
+            : 'Номер стиха должен быть больше 0',
+      );
+      return _state;
+    }
+    _state = InputState(
+      phase: InputPhase.enteringVerse,
+      bookCodePrefix: _state.bookCodePrefix,
+      matchingBooks: _state.matchingBooks,
+      exactBookMatch: _state.exactBookMatch,
+      allowedCodeKeys: const <String>{},
+      selectedBook: book,
+      chapterInput: _state.chapterInput,
+      verseInput: '$verse',
+      error: null,
+      errorMessage: null,
+      currentChapterMaxVerse: maxVerse,
+      isAutoColon: _state.isAutoColon,
+    );
+    return _state;
+  }
+
   /// Handles a digit press (`0..9`) across book, chapter, or verse phases.
   InputState inputDigit(int digit) {
     if (digit < 0 || digit > 9) {

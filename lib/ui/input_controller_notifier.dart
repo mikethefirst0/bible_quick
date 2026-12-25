@@ -33,6 +33,11 @@ class InputControllerNotifier extends ValueNotifier<InputState> {
     value = _controller.selectChapter(chapter);
   }
 
+  /// Picks a verse in one tap (verse grid).
+  void selectVerse(int verse) {
+    value = _controller.selectVerse(verse);
+  }
+
   /// Handles a digit press (`0..9`).
   void inputDigit(int digit) {
     value = _controller.inputDigit(digit);

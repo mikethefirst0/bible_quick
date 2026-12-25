@@ -59,4 +59,79 @@ void main() {
     expect(opened?.chapter, 3);
     expect(opened?.verse, 5);
   });
+
+  testWidgets('verse grid: one tap opens the verse, grid stays for the next', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final opened = <ScriptureReference>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          maxVersesByChapter: const <({int bookId, int chapter}), int>{
+            (bookId: 1, chapter: 3): 24,
+          },
+          onOpenReference: opened.add,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+    await tester.pump();
+    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+    expect(find.byKey(const Key('verse_grid_tile_24')), findsOneWidget);
+    expect(find.byKey(const Key('verse_grid_tile_25')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('verse_grid_tile_5')));
+    await tester.pump();
+    expect(opened.single.book.id, 1);
+    expect(opened.single.chapter, 3);
+    expect(opened.single.verse, 5);
+    // Still on the verse grid of the same chapter.
+    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('verse_grid_whole_chapter')));
+    await tester.pump();
+    expect(opened.last.chapter, 3);
+    expect(opened.last.verse, isNull);
+
+    // Digits are still available for ranges; back returns to chapters.
+    await tester.tap(find.byKey(const Key('verse_grid_digits')));
+    await tester.pump();
+    expect(find.byKey(const Key('num_open_key')), findsOneWidget);
+  });
+
+  testWidgets('verse grid back arrow returns to the chapter grid', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          maxVersesByChapter: const <({int bookId, int chapter}), int>{
+            (bookId: 1, chapter: 3): 24,
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('verse_grid_back')));
+    await tester.pump();
+    expect(find.byKey(const Key('chapter_grid_keypad')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chapter_grid_back')));
+    await tester.pump();
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+  });
 }
