@@ -400,4 +400,56 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
   });
+  testWidgets('verse tiles: hold the first verse, tap the last, range opens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final opened = <ScriptureReference>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          maxVersesByChapter: const <({int bookId, int chapter}), int>{
+            (bookId: 1, chapter: 3): 24,
+          },
+          onOpenReference: opened.add,
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+    await tester.pump();
+
+    await tester.longPress(find.byKey(const Key('verse_grid_tile_8')));
+    await tester.pump();
+    expect(find.text('От стиха 8 — нажмите последний стих'), findsOneWidget);
+    expect(opened, isEmpty);
+
+    // The last verse may be before the first one.
+    await tester.tap(find.byKey(const Key('verse_grid_tile_5')));
+    await tester.pump();
+    expect(opened.single.chapter, 3);
+    expect(opened.single.verse, 5);
+    expect(opened.single.endVerse, 8);
+    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+    expect(
+      find.text('Удерживайте стих, чтобы выбрать диапазон'),
+      findsOneWidget,
+    );
+
+    // System back first drops a half-picked range, then leaves the step.
+    await tester.longPress(find.byKey(const Key('verse_grid_tile_2')));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('verse_grid_tile_2')));
+    await tester.pump();
+    expect(opened.last.verse, 2);
+    expect(opened.last.endVerse, isNull);
+  });
 }

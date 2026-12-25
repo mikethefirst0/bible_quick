@@ -18,6 +18,7 @@ class NumberGridKeypad extends StatelessWidget {
     this.hint,
     this.actions = const <Widget>[],
     this.marked = const <int>{},
+    this.selected,
     super.key,
   });
 
@@ -57,6 +58,9 @@ class NumberGridKeypad extends StatelessWidget {
 
   /// Numbers that get a small «recently opened» dot.
   final Set<int> marked;
+
+  /// Number drawn as the chosen start of a range, if any.
+  final int? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -130,12 +134,15 @@ class NumberGridKeypad extends StatelessWidget {
               itemBuilder: (context, i) {
                 final number = i + 1;
                 final isMarked = marked.contains(number);
+                final isSelected = selected == number;
                 return Material(
                   key: Key('${keyPrefix}_tile_$number'),
-                  color: Color.alphaBlend(
-                    hue.withValues(alpha: 0.14),
-                    scheme.surfaceContainerHigh,
-                  ),
+                  color: isSelected
+                      ? scheme.primary
+                      : Color.alphaBlend(
+                          hue.withValues(alpha: 0.14),
+                          scheme.surfaceContainerHigh,
+                        ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -156,11 +163,14 @@ class NumberGridKeypad extends StatelessWidget {
                         Center(
                           child: Text(
                             '$number',
-                            semanticsLabel: isMarked
+                            semanticsLabel: isSelected
+                                ? '$itemLabel $number, начало диапазона'
+                                : isMarked
                                 ? '$itemLabel $number, недавно открывали'
                                 : '$itemLabel $number',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w600,
+                              color: isSelected ? scheme.onPrimary : null,
                             ),
                           ),
                         ),

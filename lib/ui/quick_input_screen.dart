@@ -261,6 +261,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   void _handleClearAll() {
     _cancelAutoOpen();
     _gridUsesDigits = false;
+    _rangeStart = null;
     _bookNumberBuffer.value = '';
     _notifier.clear();
   }
@@ -900,6 +901,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   /// tapping tiles (needed for verse ranges such as 3:5-8).
   bool _gridUsesDigits = false;
 
+  /// First verse of a range being picked on the verse tiles.
+  int? _rangeStart;
+
   /// Which tile grid replaces the keypad for [state], if any.
   _GridStep? _gridStep(InputState state) {
     if (!widget.bookGridInput) return null;
@@ -925,6 +929,11 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     final state = _notifier.value;
     final book = state.selectedBook;
     if (book == null) return;
+    if (_rangeStart != null) {
+      // First back only drops the half-picked range.
+      setState(() => _rangeStart = null);
+      return;
+    }
     if (state.phase == InputPhase.enteringVerse) {
       final chapter = state.chapterNumber;
       // From the digit keypad go back to the verse tiles when there are any.
@@ -949,7 +958,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   /// again so the next verse is one tap away after returning.
   void _openVerseFromGrid(int verse) {
     final chapter = _notifier.value.chapterNumber;
-    _notifier.selectVerse(verse);
+    final start = _rangeStart;
+    if (start != null) {
+      setState(() => _rangeStart = null);
+      // Tapping the marked verse again just cancels the range.
+      if (start == verse) return;
+      _notifier.selectVerseRange(start, verse);
+    } else {
+      _notifier.selectVerse(verse);
+    }
     _handleSubmit();
     if (chapter != null) _notifier.selectChapter(chapter);
   }
@@ -993,16 +1010,25 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           keyPrefix: 'verse_grid',
           title: '${bookAbbreviationFor(book!)} ${state.chapterNumber} · стих',
           itemLabel: 'Стих',
+          hint: _rangeStart == null
+              ? 'Удерживайте стих, чтобы выбрать диапазон'
+              : 'От стиха $_rangeStart — нажмите последний стих',
           count: state.currentChapterMaxVerse!,
           hue: BookSection.of(book.id).hue,
+          selected: _rangeStart,
           onSelected: _openVerseFromGrid,
-          onBack: () => _notifier.selectBook(book),
+          onLongPress: (verse) =>
+              setState(() => _rangeStart = _rangeStart == verse ? null : verse),
+          onBack: _handleGridBack,
           backTooltip: 'К списку глав',
           actions: <Widget>[
             IconButton(
               key: const Key('verse_grid_digits'),
               tooltip: 'Ввести цифрами (диапазон стихов)',
-              onPressed: () => setState(() => _gridUsesDigits = true),
+              onPressed: () => setState(() {
+                _gridUsesDigits = true;
+                _rangeStart = null;
+              }),
               icon: const Icon(Icons.dialpad),
             ),
             TextButton(

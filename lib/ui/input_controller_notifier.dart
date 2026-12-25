@@ -38,6 +38,11 @@ class InputControllerNotifier extends ValueNotifier<InputState> {
     value = _controller.selectVerse(verse);
   }
 
+  /// Picks a verse range between two tapped tiles (verse grid).
+  void selectVerseRange(int first, int last) {
+    value = _controller.selectVerseRange(first, last);
+  }
+
   /// Handles a digit press (`0..9`).
   void inputDigit(int digit) {
     value = _controller.inputDigit(digit);

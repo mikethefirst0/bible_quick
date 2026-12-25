@@ -41,4 +41,27 @@ void main() {
     expect(ref?.chapter, 3);
     expect(ref?.verse, 24);
   });
+  test('selectVerseRange accepts either order and rejects past the end', () {
+    final c = InputController(
+      books,
+      maxVersesByChapter: const <({int bookId, int chapter}), int>{
+        (bookId: 1, chapter: 3): 24,
+      },
+    );
+    c.selectBook(books.firstWhere((b) => b.id == 1));
+    c.selectChapter(3);
+    c.selectVerseRange(8, 5);
+    expect(c.state.formattedDisplay, endsWith('3:5-8'));
+    final ref = c.submit();
+    expect(ref?.verse, 5);
+    expect(ref?.endVerse, 8);
+
+    c.selectVerseRange(20, 25);
+    expect(c.state.error, InputError.verseOutOfRange);
+
+    c.selectVerseRange(7, 7);
+    final single = c.submit();
+    expect(single?.verse, 7);
+    expect(single?.endVerse, isNull);
+  });
 }
