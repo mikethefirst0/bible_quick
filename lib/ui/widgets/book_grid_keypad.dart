@@ -29,8 +29,33 @@ class BookGridKeypad extends StatelessWidget {
   /// Called with the tapped book.
   final ValueChanged<Book> onBookSelected;
 
+  static const double _gap = 6;
+  static const double _minTileWidth = 56;
+  static const double _sidePadding = 8;
+
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Fill the space the parent offers; inside an unbounded scroll view
+        // fall back to half of the screen.
+        final maxHeight = box.maxHeight.isFinite
+            ? box.maxHeight
+            : MediaQuery.sizeOf(context).height * 0.5;
+        // Tiles share the row width evenly so rows end flush on the right.
+        final inner = box.maxWidth - _sidePadding * 2;
+        final columns = ((inner + _gap) / (_minTileWidth + _gap)).floor().clamp(
+          1,
+          12,
+        );
+        final tileWidth = ((inner - _gap * (columns - 1)) / columns)
+            .floorToDouble();
+        return _buildList(context, maxHeight, tileWidth);
+      },
+    );
+  }
+
+  Widget _buildList(BuildContext context, double maxHeight, double tileWidth) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final sorted = [...books]..sort((a, b) => a.id.compareTo(b.id));
@@ -38,13 +63,12 @@ class BookGridKeypad extends StatelessWidget {
     for (final b in sorted) {
       groups.putIfAbsent(BookSection.of(b.id), () => <Book>[]).add(b);
     }
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: ListView(
         shrinkWrap: true,
         key: const Key('book_grid_keypad'),
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        padding: const EdgeInsets.fromLTRB(_sidePadding, 4, _sidePadding, 8),
         children: [
           for (final entry in groups.entries) ...[
             Padding(
@@ -59,12 +83,13 @@ class BookGridKeypad extends StatelessWidget {
               ),
             ),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: _gap,
+              runSpacing: _gap,
               children: [
                 for (final book in entry.value)
                   _BookTile(
                     index: book.id - 1,
+                    width: tileWidth,
                     book: book,
                     recent: recentBookIds.contains(book.id),
                     hue: entry.key.hue,
@@ -106,6 +131,7 @@ class BookGridKeypad extends StatelessWidget {
 class _BookTile extends StatelessWidget {
   const _BookTile({
     required this.index,
+    required this.width,
     required this.book,
     required this.recent,
     required this.hue,
@@ -113,6 +139,7 @@ class _BookTile extends StatelessWidget {
   });
 
   final int index;
+  final double width;
   final Book book;
   final bool recent;
   final Color hue;
@@ -138,7 +165,7 @@ class _BookTile extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             child: SizedBox(
-              width: 56,
+              width: width,
               height: 48,
               child: Stack(
                 children: <Widget>[

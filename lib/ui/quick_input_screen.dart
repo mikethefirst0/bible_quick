@@ -1,4 +1,4 @@
-﻿import 'extended_mode_notifier.dart';
+import 'extended_mode_notifier.dart';
 
 import 'dart:async';
 
@@ -757,7 +757,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                       const SizedBox(height: 2),
                       Text(
                         state.formattedDisplay.isEmpty
-                            ? 'Код книги'
+                            ? (widget.bookGridInput ? 'Книга' : 'Код книги')
                             : state.formattedDisplay,
                         key: const Key('input_display_text'),
                         maxLines: 2,
@@ -1012,53 +1012,58 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     // the remaining space and stays pinned to the bottom.
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Flexible(
-            flex: 2,
-            child: SingleChildScrollView(
-              key: const Key('quick_input_scroll'),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (widget.recentPassages.isNotEmpty) ...<Widget>[
-                    _RecentPassagesBar(
-                      recentPassages: widget.recentPassages,
-                      formatLabel: _formatRecentLabel,
-                      onOpenRecent: widget.onOpenRecent,
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // The header may take at most 40% of the height and scrolls beyond
+            // that; whatever it does not use goes to the keypad, which stays
+            // pinned to the bottom edge and does not jump while typing.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+              child: SingleChildScrollView(
+                key: const Key('quick_input_scroll'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (widget.recentPassages.isNotEmpty) ...<Widget>[
+                      _RecentPassagesBar(
+                        recentPassages: widget.recentPassages,
+                        formatLabel: _formatRecentLabel,
+                        onOpenRecent: widget.onOpenRecent,
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    StaggeredEntrance(
+                      index: 1,
+                      child: _buildInputCard(
+                        theme: theme,
+                        colorScheme: colorScheme,
+                        state: state,
+                        hasInput: hasInput,
+                      ),
                     ),
                     const SizedBox(height: 4),
+                    _buildHintOrCandidatePanel(state),
+                    const SizedBox(height: 4),
                   ],
-                  StaggeredEntrance(
-                    index: 1,
-                    child: _buildInputCard(
-                      theme: theme,
-                      colorScheme: colorScheme,
-                      state: state,
-                      hasInput: hasInput,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  _buildHintOrCandidatePanel(state),
-                  const SizedBox(height: 4),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: SingleChildScrollView(
-                child: StaggeredEntrance(
-                  index: 3,
-                  child: _buildKeypadWidget(state),
                 ),
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: StaggeredEntrance(
+                  index: 3,
+                  // Tile grids scroll by themselves and use the full height.
+                  child: _gridStep(state) != null
+                      ? _buildKeypadWidget(state)
+                      : SingleChildScrollView(child: _buildKeypadWidget(state)),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1260,6 +1265,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   }
 
   Widget _buildHintOrCandidatePanel(InputState state) {
+    // Tile grids need the room; the letter-code scheme is irrelevant there.
+    if (_gridStep(state) != null) return const SizedBox.shrink();
     if (state.phase == InputPhase.selectingBook) {
       if (state.bookCodePrefix.isEmpty) {
         return BookCodeSchemeCard(
@@ -1280,6 +1287,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   }
 
   String _phaseLabel(InputState state) {
+    switch (_gridStep(state)) {
+      case _GridStep.chapter:
+        return 'Выберите главу (1–${state.selectedBook!.chapters})';
+      case _GridStep.verse:
+        return 'Выберите стих (1–${state.currentChapterMaxVerse})';
+      case _GridStep.book:
+      case null:
+        break;
+    }
     return switch (state.phase) {
       InputPhase.selectingBook =>
         'Выберите книгу (${state.matchingBooks.length})',

@@ -60,9 +60,21 @@ class NumberGridKeypad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) => _buildGrid(
+        context,
+        // Fill the space the parent offers; inside an unbounded scroll view
+        // fall back to half of the screen.
+        box.maxHeight.isFinite
+            ? box.maxHeight
+            : MediaQuery.sizeOf(context).height * 0.5,
+      ),
+    );
+  }
+
+  Widget _buildGrid(BuildContext context, double maxHeight) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
     return ConstrainedBox(
       key: Key('${keyPrefix}_keypad'),
       constraints: BoxConstraints(maxHeight: maxHeight),
