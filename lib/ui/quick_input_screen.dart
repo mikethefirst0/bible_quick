@@ -44,6 +44,7 @@ class QuickInputScreen extends StatefulWidget {
     this.autoOpenVerse = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
+    this.onToggleBookGrid,
     this.autoOpenDelay = const Duration(milliseconds: 400),
     this.leftHandedMode = false,
     this.backgroundAssetPath,
@@ -80,6 +81,9 @@ class QuickInputScreen extends StatefulWidget {
   /// Optional book-tile grid instead of letter keys (canon order, by section).
   final bool bookGridInput;
 
+  /// Switches between letter keys and the book list right on this screen.
+  final VoidCallback? onToggleBookGrid;
+
   /// Whether entering verse digits after `:` auto-opens reading after [autoOpenDelay].
   final bool autoOpenVerse;
 
@@ -109,10 +113,6 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Callback invoked when tapping «Последнее» or a recent passage chip.
   final ValueChanged<RecentPassage>? onOpenRecent;
-
-  /// Verse of the day shown above the input while it is empty.
-
-  /// Opens the verse of the day.
 
   /// Optional callback invoked when tapping the bookmarks screen button.
   final VoidCallback? onOpenBookmarks;
@@ -796,6 +796,27 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                       minHeight: 48,
                     ),
                     icon: const Icon(Icons.close),
+                  )
+                else if (widget.onToggleBookGrid != null)
+                  // One tap between letter keys and the book list.
+                  IconButton(
+                    key: const Key('input_mode_toggle_button'),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onToggleBookGrid!();
+                    },
+                    tooltip: widget.bookGridInput
+                        ? 'Буквенная клавиатура'
+                        : 'Список книг',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: Icon(
+                      widget.bookGridInput
+                          ? Icons.keyboard_alt_outlined
+                          : Icons.apps,
+                    ),
                   ),
               ],
             ),

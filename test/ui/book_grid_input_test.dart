@@ -359,4 +359,45 @@ void main() {
     await back();
     expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
+  testWidgets('toggle button on the input card switches letters and list', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final grid = ValueNotifier<bool>(false);
+    addTearDown(grid.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: grid,
+          builder: (context, on, _) => QuickInputScreen(
+            books: allBooks,
+            bookGridInput: on,
+            onToggleBookGrid: () => grid.value = !grid.value,
+          ),
+        ),
+      ),
+    );
+    final toggle = find.byKey(const Key('input_mode_toggle_button'));
+    expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
+    expect(find.byTooltip('Список книг'), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+    expect(find.byTooltip('Буквенная клавиатура'), findsOneWidget);
+
+    // While a book is chosen the same place holds the «очистить» button.
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pump();
+    expect(toggle, findsNothing);
+    expect(find.byKey(const Key('clear_input_button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('clear_input_button')));
+    await tester.pump();
+
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
+  });
 }
