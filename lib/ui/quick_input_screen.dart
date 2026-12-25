@@ -21,6 +21,7 @@ import '../domain/input_controller.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
 import '../domain/models/recent_passage.dart';
+import '../domain/recent_marks.dart';
 import '../domain/versification_mapper.dart';
 import 'input_controller_notifier.dart';
 import 'widgets/book_code_scheme_card.dart';
@@ -896,10 +897,14 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
 
   Widget _buildKeypadRaw(InputState state) {
     final book = state.selectedBook;
+    final recentMarks = widget.bookGridInput
+        ? recentChaptersByBook(widget.recentPassages, widget.activeTranslation)
+        : const <int, Set<int>>{};
     switch (_gridStep(state)) {
       case _GridStep.book:
         return BookGridKeypad(
           books: widget.books,
+          recentBookIds: recentMarks.keys.toSet(),
           onBookSelected: (b) {
             _gridUsesDigits = false;
             _notifier.selectBook(b);
@@ -921,6 +926,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           },
           onBack: _handleClearAll,
           backTooltip: 'К списку книг',
+          marked: recentMarks[book.id] ?? const <int>{},
         );
       case _GridStep.verse:
         return NumberGridKeypad(

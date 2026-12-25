@@ -16,8 +16,12 @@ class BookGridKeypad extends StatelessWidget {
   const BookGridKeypad({
     required this.books,
     required this.onBookSelected,
+    this.recentBookIds = const <int>{},
     super.key,
   });
+
+  /// Books that get a small «recently opened» dot.
+  final Set<int> recentBookIds;
 
   /// Localized catalog of the active translation (any language).
   final List<Book> books;
@@ -62,12 +66,37 @@ class BookGridKeypad extends StatelessWidget {
                   _BookTile(
                     index: book.id - 1,
                     book: book,
+                    recent: recentBookIds.contains(book.id),
                     hue: entry.key.hue,
                     onTap: () => onBookSelected(book),
                   ),
               ],
             ),
           ],
+          if (recentBookIds.isNotEmpty)
+            Padding(
+              key: const Key('book_grid_legend'),
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'недавно открывали',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -78,12 +107,14 @@ class _BookTile extends StatelessWidget {
   const _BookTile({
     required this.index,
     required this.book,
+    required this.recent,
     required this.hue,
     required this.onTap,
   });
 
   final int index;
   final Book book;
+  final bool recent;
   final Color hue;
   final VoidCallback onTap;
 
@@ -109,21 +140,39 @@ class _BookTile extends StatelessWidget {
             child: SizedBox(
               width: 56,
               height: 48,
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      abbr,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurface,
+              child: Stack(
+                children: <Widget>[
+                  Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          abbr,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  if (recent)
+                    Positioned(
+                      top: 5,
+                      right: 5,
+                      child: Container(
+                        key: Key('book_grid_mark_${book.id}'),
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

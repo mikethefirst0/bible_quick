@@ -4,6 +4,7 @@ import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/input_controller.dart';
 import 'package:bib_go/domain/models/app_settings.dart';
 import 'package:bib_go/domain/models/book.dart';
+import 'package:bib_go/domain/models/recent_passage.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -163,5 +164,28 @@ void main() {
     expect(opened?.book.id, 19);
     expect(opened?.chapter, 23);
     expect(opened?.verse, isNull);
+  });
+
+  testWidgets('recently opened books and chapters get a dot', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuickInputScreen(
+          books: allBooks,
+          bookGridInput: true,
+          recentPassages: const <RecentPassage>[
+            RecentPassage(bookId: 1, chapter: 3, verse: 15, openedAt: 1),
+          ],
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('book_grid_mark_1')), findsOneWidget);
+    expect(find.byKey(const Key('book_grid_mark_2')), findsNothing);
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pump();
+    expect(find.byKey(const Key('chapter_grid_mark_3')), findsOneWidget);
+    expect(find.byKey(const Key('chapter_grid_mark_4')), findsNothing);
   });
 }
