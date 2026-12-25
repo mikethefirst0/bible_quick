@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/input_controller.dart';
@@ -43,8 +43,11 @@ void main() {
     expect(find.byKey(const Key('book_grid_tile_1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('book_grid_tile_1')));
     await tester.pump();
+    expect(find.byKey(const Key('chapter_grid_keypad')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+    await tester.pump();
     expect(find.byKey(const Key('num_open_key')), findsOneWidget);
-    for (final k in ['num_key_3', 'num_colon_key', 'num_key_5']) {
+    for (final k in ['num_key_5']) {
       final f = find.byKey(Key(k));
       if (f.evaluate().isEmpty) fail('missing $k');
       await tester.tap(f);

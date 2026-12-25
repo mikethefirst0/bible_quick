@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/ambient_backdrop.dart';
 import 'widgets/book_grid_keypad.dart';
+import 'widgets/chapter_grid_keypad.dart';
 import 'widgets/book_number_keypad.dart';
 import '../domain/book_number_input.dart';
 
@@ -859,6 +860,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   }
 
   Widget _buildKeypadRaw(InputState state) {
+    if (state.phase == InputPhase.enteringChapter &&
+        widget.bookGridInput &&
+        state.chapterInput.isEmpty) {
+      return ChapterGridKeypad(
+        book: state.selectedBook!,
+        onChapterSelected: _notifier.selectChapter,
+        onBack: _handleClearAll,
+      );
+    }
     if (state.phase == InputPhase.selectingBook && widget.bookGridInput) {
       return BookGridKeypad(
         books: widget.books,

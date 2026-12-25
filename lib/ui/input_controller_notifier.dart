@@ -28,6 +28,11 @@ class InputControllerNotifier extends ValueNotifier<InputState> {
     value = _controller.selectBook(book);
   }
 
+  /// Picks a chapter in one tap (chapter grid).
+  void selectChapter(int chapter) {
+    value = _controller.selectChapter(chapter);
+  }
+
   /// Handles a digit press (`0..9`).
   void inputDigit(int digit) {
     value = _controller.inputDigit(digit);

@@ -452,6 +452,37 @@ class InputController {
     return _state;
   }
 
+  /// Picks [chapter] of the selected book in one tap (chapter grid) and
+  /// moves straight to verse entry. Out-of-range values are rejected.
+  InputState selectChapter(int chapter) {
+    final book = _state.selectedBook;
+    if (book == null || _state.phase == InputPhase.selectingBook) {
+      return _state;
+    }
+    if (chapter < 1 || chapter > book.chapters) {
+      _state = _withError(
+        InputError.chapterOutOfRange,
+        'В книге «${book.name}» только ${book.chapters} гл.',
+      );
+      return _state;
+    }
+    _state = InputState(
+      phase: InputPhase.enteringVerse,
+      bookCodePrefix: _state.bookCodePrefix,
+      matchingBooks: _state.matchingBooks,
+      exactBookMatch: _state.exactBookMatch,
+      allowedCodeKeys: const <String>{},
+      selectedBook: book,
+      chapterInput: '$chapter',
+      verseInput: '',
+      error: null,
+      errorMessage: null,
+      currentChapterMaxVerse: _maxVerseFor(book, chapter),
+      isAutoColon: true,
+    );
+    return _state;
+  }
+
   /// Handles a digit press (`0..9`) across book, chapter, or verse phases.
   InputState inputDigit(int digit) {
     if (digit < 0 || digit > 9) {
