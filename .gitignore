@@ -54,3 +54,9 @@ app.*.map.json
 tools/xref/*.txt
 tools/xref/*.zip
 tools/xref/*.gz
+
+/tool/
+*.epub
+autopilot.log
+.autopilot-last.ndjson
+/.autopilot/

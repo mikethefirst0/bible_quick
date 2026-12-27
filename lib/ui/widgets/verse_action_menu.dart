@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 /// Actions available from the reader verse long-press menu.
 enum VerseMenuAction {
   copy,
-  selectMultiple,
   toggleBookmark,
   editNote,
   highlightText,
@@ -14,12 +13,11 @@ enum VerseMenuAction {
 
 /// Displays a modal action sheet for a verse or selected verse range.
 ///
-/// Order: copy, select multiple | other translations, cross-references |
+/// Order: copy | other translations, cross-references |
 /// note, highlight | bookmark, home-screen shortcut.
 Future<VerseMenuAction?> showVerseActionMenu(
   BuildContext context, {
   required String referenceTitle,
-  bool showSelectMultiple = true,
   bool showBookmarkAction = false,
   bool isBookmarked = false,
   bool showNoteAction = false,
@@ -137,13 +135,6 @@ Future<VerseMenuAction?> showVerseActionMenu(
                 title: 'Копировать',
                 action: VerseMenuAction.copy,
               ),
-              if (showSelectMultiple)
-                tile(
-                  key: 'verse_menu_select_multiple',
-                  icon: Icons.checklist,
-                  title: 'Выбрать несколько',
-                  action: VerseMenuAction.selectMultiple,
-                ),
               if (compareTools.isNotEmpty) ...<Widget>[
                 groupGap,
                 ...compareTools,

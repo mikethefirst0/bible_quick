@@ -113,38 +113,125 @@ void main() {
     },
   );
 
-  testWidgets(
-    'entering multi-select from menu and tapping AppBar copy copies range',
-    (WidgetTester tester) async {
-      final copiedTexts = installClipboardSpy();
+  Future<void> twoFingerTap(WidgetTester tester, Finder finder) async {
+    final center = tester.getCenter(finder);
+    final first = await tester.startGesture(
+      center + const Offset(-16, 0),
+      pointer: 1,
+    );
+    final second = await tester.startGesture(
+      center + const Offset(16, 0),
+      pointer: 2,
+    );
+    await tester.pump(const Duration(milliseconds: 40));
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+  }
 
-      await tester.pumpWidget(
-        buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
-      );
+  testWidgets('long-press selects verse and menu has no select-multiple item', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
 
-      await tester.longPress(find.byKey(const Key('verse_tile_33')));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+    );
 
-      await tester.tap(find.byKey(const Key('verse_menu_select_multiple')));
-      await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const Key('verse_tile_33')));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Выбрано: 1'), findsOneWidget);
+    expect(find.byKey(const Key('verse_menu_copy')), findsOneWidget);
+    expect(find.byKey(const Key('verse_menu_select_multiple')), findsNothing);
+    expect(find.text('Выбрать несколько'), findsNothing);
 
-      await tester.tap(find.byKey(const Key('verse_tile_34')));
-      await tester.pumpAndSettle();
+    // Dismissing the sheet keeps the verse selected.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Выбрано: 2'), findsOneWidget);
+    expect(find.text('Выбрано: 1'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('selection_copy_button')));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('verse_tile_34')));
+    await tester.pumpAndSettle();
 
-      expect(copiedTexts, <String>[
-        'Мф 6:33-34 «Синтетический стих 33. Синтетический стих 34.»',
-      ]);
-      expect(find.text('Скопировано'), findsOneWidget);
-      expect(find.text('Выбрано: 2'), findsNothing);
-    },
-  );
+    expect(find.text('Выбрано: 2'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('selection_copy_button')));
+    await tester.pumpAndSettle();
+
+    expect(copiedTexts, <String>[
+      'Мф 6:33-34 «Синтетический стих 33. Синтетический стих 34.»',
+    ]);
+    expect(find.text('Скопировано'), findsOneWidget);
+    expect(find.text('Выбрано: 2'), findsNothing);
+  });
+
+  testWidgets('long-press on another verse extends the selection', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
+
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+    );
+
+    await tester.longPress(find.byKey(const Key('verse_tile_33')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byKey(const Key('verse_tile_34')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Мф 6:33-34'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('verse_menu_copy')));
+    await tester.pumpAndSettle();
+
+    expect(copiedTexts, <String>[
+      'Мф 6:33-34 «Синтетический стих 33. Синтетический стих 34.»',
+    ]);
+    expect(find.text('Скопировано'), findsOneWidget);
+  });
+
+  testWidgets('two-finger tap copies the verse to clipboard automatically', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
+
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+    );
+
+    await twoFingerTap(tester, find.byKey(const Key('verse_tile_33')));
+
+    expect(copiedTexts, <String>['Мф 6:33 «Синтетический стих 33.»']);
+    expect(find.text('Скопировано'), findsOneWidget);
+    expect(find.text('Выбрано: 1'), findsNothing);
+    expect(find.text('Матфея 6'), findsOneWidget);
+  });
+
+  testWidgets('two-finger tap adds the verse to selection before copying', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
+
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+    );
+
+    await tester.tap(find.byKey(const Key('verse_tile_33')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+
+    await twoFingerTap(tester, find.byKey(const Key('verse_tile_34')));
+
+    expect(copiedTexts, <String>[
+      'Мф 6:33-34 «Синтетический стих 33. Синтетический стих 34.»',
+    ]);
+    expect(find.text('Скопировано'), findsOneWidget);
+    expect(find.text('Выбрано: 2'), findsNothing);
+  });
 
   testWidgets('long-press copy formats numbered book abbreviation', (
     WidgetTester tester,

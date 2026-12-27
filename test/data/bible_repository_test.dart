@@ -8,6 +8,7 @@ import 'package:bib_go/domain/memorization/memory_models.dart';
 import 'package:bib_go/domain/memorization/memory_progress.dart';
 import 'package:bib_go/domain/models/app_settings.dart';
 import 'package:bib_go/domain/models/bible_translation.dart';
+import 'package:bib_go/domain/models/heading.dart';
 import 'package:bib_go/domain/models/verse.dart';
 import 'package:bib_go/domain/models/verse_highlight.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,7 +38,7 @@ void main() {
         final objects = await db.query(
           'sqlite_master',
           columns: <String>['type', 'name'],
-          where: 'name IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          where: 'name IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           whereArgs: <Object>[
             BibleDatabase.booksTable,
             BibleDatabase.versesTable,
@@ -46,6 +47,8 @@ void main() {
             BibleDatabase.appSettingsTable,
             BibleDatabase.memoryProgressTable,
             BibleDatabase.verseHighlightsTable,
+            BibleDatabase.footnotesTable,
+            BibleDatabase.headingsTable,
             BibleDatabase.versesLookupIndex,
             BibleDatabase.versesNormIndex,
             BibleDatabase.bookmarksCreatedAtIndex,
@@ -66,6 +69,8 @@ void main() {
         expect(namesByType[BibleDatabase.appSettingsTable], 'table');
         expect(namesByType[BibleDatabase.memoryProgressTable], 'table');
         expect(namesByType[BibleDatabase.verseHighlightsTable], 'table');
+        expect(namesByType[BibleDatabase.footnotesTable], 'table');
+        expect(namesByType[BibleDatabase.headingsTable], 'table');
         expect(namesByType[BibleDatabase.verseHighlightsChapterIndex], 'index');
         // Redundant verse indexes are no longer created (schema v9).
         expect(namesByType[BibleDatabase.versesLookupIndex], isNull);
@@ -1333,6 +1338,290 @@ void main() {
         );
         expect(hits, isNotEmpty);
         expect(hits.first.book.name, 'Псалтирь');
+      },
+    );
+
+    test(
+      'getChapterFootnotes orders notes and filters by translation',
+      () async {
+        Future<void> insertFootnote({
+          required String translation,
+          required int verse,
+          required int noteNumber,
+          int? offset,
+          String label = '',
+          String text = 'Note',
+        }) {
+          return db.insert(BibleDatabase.footnotesTable, <String, Object?>{
+            'translation': translation,
+            'book_id': 1,
+            'chapter': 1,
+            'verse': verse,
+            'note_number': noteNumber,
+            'label': label,
+            'text': '$text $noteNumber',
+            'offset': offset,
+          });
+        }
+
+        await insertFootnote(
+          translation: 'nwt',
+          verse: 2,
+          noteNumber: 4,
+          offset: null,
+        );
+        await insertFootnote(
+          translation: 'nwt',
+          verse: 1,
+          noteNumber: 2,
+          offset: 10,
+        );
+        await insertFootnote(
+          translation: 'nwt',
+          verse: 2,
+          noteNumber: 3,
+          offset: 5,
+        );
+        await insertFootnote(
+          translation: 'nwt',
+          verse: 1,
+          noteNumber: 1,
+          offset: null,
+        );
+        await insertFootnote(
+          translation: 'nwt',
+          verse: 1,
+          noteNumber: 5,
+          offset: 2,
+          label: 'Gen 1:1',
+        );
+        await insertFootnote(
+          translation: BibleTranslation.srp.id,
+          verse: 1,
+          noteNumber: 9,
+          offset: 0,
+        );
+        await insertFootnote(
+          translation: 'nwt',
+          verse: 1,
+          noteNumber: 6,
+          offset: 0,
+        );
+        await db.insert(BibleDatabase.footnotesTable, <String, Object?>{
+          'translation': 'nwt',
+          'book_id': 1,
+          'chapter': 2,
+          'verse': 1,
+          'note_number': 1,
+          'label': '',
+          'text': 'Other chapter',
+          'offset': null,
+        });
+
+        final nwtNotes = await repository.getChapterFootnotes(1, 1);
+        expect(
+          nwtNotes.map((f) => f.noteNumber).toList(),
+          <int>[6, 5, 2, 1, 3, 4],
+        );
+        expect(nwtNotes[1].label, 'Gen 1:1');
+        expect(nwtNotes[1].offset, 2);
+        expect(nwtNotes[3].offset, isNull);
+        expect(nwtNotes[3].text, 'Note 1');
+
+        final srpNotes = await repository.getChapterFootnotes(
+          1,
+          1,
+          translation: BibleTranslation.srp,
+        );
+        expect(srpNotes.map((f) => f.noteNumber).toList(), <int>[9]);
+        expect(
+          await repository.getChapterFootnotes(
+            1,
+            2,
+            translation: BibleTranslation.srp,
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'getChapterHeadings orders by afterVerse/order and filters translation',
+      () async {
+        Future<void> insertHeading({
+          required String translation,
+          required int chapter,
+          required int afterVerse,
+          required int order,
+          required String kind,
+          required String text,
+        }) {
+          return db.insert(BibleDatabase.headingsTable, <String, Object?>{
+            'translation': translation,
+            'book_id': 19,
+            'chapter': chapter,
+            'after_verse': afterVerse,
+            'ord': order,
+            'kind': kind,
+            'text': text,
+          });
+        }
+
+        await insertHeading(
+          translation: 'nwt',
+          chapter: 1,
+          afterVerse: 2,
+          order: 1,
+          kind: 'note',
+          text: 'Note after verse two',
+        );
+        await insertHeading(
+          translation: 'nwt',
+          chapter: 1,
+          afterVerse: 0,
+          order: 1,
+          kind: 'section',
+          text: 'Second before verse one',
+        );
+        await insertHeading(
+          translation: 'nwt',
+          chapter: 1,
+          afterVerse: 0,
+          order: 0,
+          kind: 'superscription',
+          text: 'Title',
+        );
+        await insertHeading(
+          translation: 'nwt',
+          chapter: 1,
+          afterVerse: 2,
+          order: 0,
+          kind: 'section',
+          text: 'Acrostic',
+        );
+        await insertHeading(
+          translation: 'nwt',
+          chapter: 1,
+          afterVerse: 1,
+          order: 0,
+          kind: 'section',
+          text: 'Between verses',
+        );
+        await insertHeading(
+          translation: 'nwt',
+          chapter: 2,
+          afterVerse: 0,
+          order: 0,
+          kind: 'superscription',
+          text: 'Other chapter',
+        );
+        await insertHeading(
+          translation: BibleTranslation.srp.id,
+          chapter: 1,
+          afterVerse: 0,
+          order: 0,
+          kind: 'superscription',
+          text: 'Srp title',
+        );
+
+        final nwtHeadings = await repository.getChapterHeadings(19, 1);
+        expect(nwtHeadings.map((h) => h.text).toList(), <String>[
+          'Title',
+          'Second before verse one',
+          'Between verses',
+          'Acrostic',
+          'Note after verse two',
+        ]);
+        expect(nwtHeadings.first.kind, HeadingKind.superscription);
+        expect(nwtHeadings[1].order, 1);
+        expect(nwtHeadings.last.kind, HeadingKind.note);
+        expect(nwtHeadings.every((h) => h.bookId == 19 && h.chapter == 1), isTrue);
+
+        final srpHeadings = await repository.getChapterHeadings(
+          19,
+          1,
+          translation: BibleTranslation.srp,
+        );
+        expect(srpHeadings.map((h) => h.text).toList(), <String>['Srp title']);
+        expect(
+          await repository.getChapterHeadings(
+            19,
+            2,
+            translation: BibleTranslation.srp,
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'onUpgrade v10 -> v11 adds headings table and preserves footnotes',
+      () async {
+        final tempDir = Directory.systemTemp.createTempSync('bible_quick_v10_');
+        addTearDown(() {
+          if (tempDir.existsSync()) {
+            tempDir.deleteSync(recursive: true);
+          }
+        });
+        final dbPath = p.join(tempDir.path, 'legacy.db');
+
+        final v10Db = await databaseFactoryFfi.openDatabase(
+          dbPath,
+          options: OpenDatabaseOptions(
+            version: 10,
+            onCreate: (database, _) async {
+              await BibleDatabase.createSchema(database);
+              await database.execute(
+                'DROP TABLE ${BibleDatabase.headingsTable}',
+              );
+            },
+          ),
+        );
+        await v10Db.insert(BibleDatabase.footnotesTable, <String, Object?>{
+          'translation': 'nwt',
+          'book_id': 40,
+          'chapter': 6,
+          'verse': 33,
+          'note_number': 1,
+          'label': 'Мф 6:33',
+          'text': 'Preserved note.',
+          'offset': 2,
+        });
+        await v10Db.close();
+
+        final upgradedDb = await BibleDatabase.open(
+          factory: databaseFactoryFfi,
+          path: dbPath,
+        );
+        addTearDown(() async {
+          await upgradedDb.close();
+        });
+        final upgradedRepo = BibleRepository(upgradedDb);
+
+        final headingsTables = await upgradedDb.query(
+          'sqlite_master',
+          columns: <String>['name'],
+          where: 'type = ? AND name = ?',
+          whereArgs: <Object>['table', BibleDatabase.headingsTable],
+        );
+        expect(headingsTables, hasLength(1));
+        expect(
+          (await upgradedRepo.getChapterFootnotes(40, 6)).single.text,
+          'Preserved note.',
+        );
+
+        await upgradedDb.insert(BibleDatabase.headingsTable, <String, Object?>{
+          'translation': 'nwt',
+          'book_id': 19,
+          'chapter': 3,
+          'after_verse': 0,
+          'ord': 0,
+          'kind': 'superscription',
+          'text': 'Upgraded title',
+        });
+        final headings = await upgradedRepo.getChapterHeadings(19, 3);
+        expect(headings.single.text, 'Upgraded title');
+        expect(headings.single.kind, HeadingKind.superscription);
       },
     );
   });

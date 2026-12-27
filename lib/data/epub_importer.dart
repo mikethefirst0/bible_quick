@@ -8,6 +8,8 @@ import '../domain/epub_import_models.dart';
 import '../domain/epub_parser.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
+import '../domain/models/footnote.dart';
+import '../domain/models/heading.dart';
 import '../domain/models/verse.dart';
 import 'bible_database.dart';
 import 'books_asset_loader.dart';
@@ -111,6 +113,8 @@ class EpubImporter {
       chaptersCount: parsed.chaptersCount,
       versesCount: parsed.verses.length,
       missingVerses: parsed.missingVerses,
+      footnotesCount: parsed.footnotes.length,
+      headingsCount: parsed.headings.length,
     );
   }
 
@@ -123,12 +127,33 @@ class EpubImporter {
     for (final verse in parsed.verses) {
       (versesByBook[verse.bookId] ??= <Verse>[]).add(verse);
     }
+    final footnotesByBook = <int, List<Footnote>>{};
+    for (final footnote in parsed.footnotes) {
+      (footnotesByBook[footnote.bookId] ??= <Footnote>[]).add(footnote);
+    }
+    final headingsByBook = <int, List<Heading>>{};
+    for (final heading in parsed.headings) {
+      (headingsByBook[heading.bookId] ??= <Heading>[]).add(heading);
+    }
 
     await _db.transaction((txn) async {
       // Clear only the target translation verses on re-import so other
       // translations, bookmarks, notes, highlights, and progress stay intact.
       await txn.delete(
         BibleDatabase.versesTable,
+        where: 'translation = ?',
+        whereArgs: <Object>[translation.id],
+      );
+      // Footnotes are replaced together with the translation's verses; a
+      // translation without footnotes (e.g. custom layouts) ends up with none.
+      await txn.delete(
+        BibleDatabase.footnotesTable,
+        where: 'translation = ?',
+        whereArgs: <Object>[translation.id],
+      );
+      // Headings are likewise tied to the translation's verses.
+      await txn.delete(
+        BibleDatabase.headingsTable,
         where: 'translation = ?',
         whereArgs: <Object>[translation.id],
       );
@@ -165,6 +190,38 @@ class EpubImporter {
             }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await versesBatch.commit(noResult: true);
+        }
+
+        final bookFootnotes = footnotesByBook[book.id] ?? const <Footnote>[];
+        if (bookFootnotes.isNotEmpty) {
+          final footnotesBatch = txn.batch();
+          for (final footnote in bookFootnotes) {
+            footnotesBatch.insert(
+              BibleDatabase.footnotesTable,
+              <String, Object?>{
+                ...footnote.toMap(),
+                'translation': translation.id,
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          await footnotesBatch.commit(noResult: true);
+        }
+
+        final bookHeadings = headingsByBook[book.id] ?? const <Heading>[];
+        if (bookHeadings.isNotEmpty) {
+          final headingsBatch = txn.batch();
+          for (final heading in bookHeadings) {
+            headingsBatch.insert(
+              BibleDatabase.headingsTable,
+              <String, Object?>{
+                ...heading.toMap(),
+                'translation': translation.id,
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          await headingsBatch.commit(noResult: true);
         }
 
         savedBooks++;

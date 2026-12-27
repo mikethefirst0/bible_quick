@@ -17,6 +17,8 @@ import '../domain/models/app_settings.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
 import '../domain/models/bookmark.dart';
+import '../domain/models/footnote.dart';
+import '../domain/models/heading.dart';
 import '../domain/models/verse.dart';
 import '../domain/models/verse_highlight.dart';
 import '../domain/parallel_passages.dart';
@@ -49,6 +51,8 @@ class ReaderScreen extends StatefulWidget {
     required this.book,
     required this.chapter,
     required this.verses,
+    this.footnotes = const <Footnote>[],
+    this.headings = const <Heading>[],
     this.highlightedVerse,
     this.searchQuery,
     this.bookAbbr,
@@ -82,6 +86,15 @@ class ReaderScreen extends StatefulWidget {
 
   /// Verses of [chapter], sorted or in display order.
   final List<Verse> verses;
+
+  /// Footnotes belonging to [chapter]. Notes with a non-null `offset` render
+  /// an inline `*` marker at that UTF-16 offset in the verse text; all notes
+  /// are listed in the chapter footnotes sheet.
+  final List<Footnote> footnotes;
+
+  /// Chapter headings/superscriptions rendered in document order relative to
+  /// the verses they follow ([Heading.afterVerse] 0 means before verse 1).
+  final List<Heading> headings;
 
   /// Optional verse number to highlight and auto-scroll into view.
   final int? highlightedVerse;
@@ -160,6 +173,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
   final GlobalKey _highlightedVerseKey = GlobalKey();
   Timer? _highlightTimer;
   double _horizontalDragDx = 0;
+  final Map<int, _VerseTouchTracker> _verseTouchTrackers =
+      <int, _VerseTouchTracker>{};
 
   @override
   void initState() {
@@ -180,6 +195,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         oldWidget.chapter != widget.chapter;
     if (chapterChanged) {
       _selectionNotifier.clear();
+      _verseTouchTrackers.clear();
     }
 
     if (chapterChanged ||
@@ -290,13 +306,165 @@ class _ReaderScreenState extends State<ReaderScreen> {
       ..showSnackBar(const SnackBar(content: Text('Скопировано')));
   }
 
+  Future<void> _openFootnote(Footnote footnote) async {
+    if (!mounted) {
+      return;
+    }
+    final reference =
+        '${widget.book.name} ${footnote.chapter}:${footnote.verse}';
+    final heading = footnote.label.isEmpty
+        ? reference
+        : '$reference · ${footnote.label}';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          key: Key('footnote_sheet_${footnote.noteNumber}'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Сноска',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    heading,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    footnote.text,
+                    key: Key('footnote_text_${footnote.noteNumber}'),
+                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openChapterFootnotes() async {
+    if (!mounted || widget.footnotes.isEmpty) {
+      return;
+    }
+    final sorted = List<Footnote>.of(widget.footnotes)
+      ..sort((a, b) {
+        final verseCompare = a.verse.compareTo(b.verse);
+        if (verseCompare != 0) {
+          return verseCompare;
+        }
+        final offsetCompare = (a.offset ?? -1).compareTo(b.offset ?? -1);
+        if (offsetCompare != 0) {
+          return offsetCompare;
+        }
+        return a.noteNumber.compareTo(b.noteNumber);
+      });
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          key: const Key('chapter_footnotes_sheet'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.75,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    'Сноски главы',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    itemCount: sorted.length,
+                    separatorBuilder: (context, index) =>
+                        const Divider(height: 20),
+                    itemBuilder: (context, index) {
+                      final footnote = sorted[index];
+                      final reference =
+                          '${widget.book.name} ${footnote.chapter}:${footnote.verse}';
+                      final heading = footnote.label.isEmpty
+                          ? reference
+                          : '$reference · ${footnote.label}';
+                      return InkWell(
+                        key: Key('chapter_footnote_${footnote.noteNumber}'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          unawaited(_openFootnote(footnote));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                heading,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                footnote.text,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _handleVerseLongPress(Verse verse) async {
-    final hasActiveSelection = _selectionNotifier.value.isNotEmpty;
-    final useSelection =
-        hasActiveSelection && _selectionNotifier.isSelected(verse.verse);
-    final targetVerses = useSelection
-        ? _selectionNotifier.selectedVersesFrom(widget.verses)
-        : <Verse>[verse];
+    if (!_selectionNotifier.isSelected(verse.verse)) {
+      _selectionNotifier.toggle(verse.verse);
+    }
+    final selectedVerses = _selectionNotifier.selectedVersesFrom(widget.verses);
+    final targetVerses = selectedVerses.isEmpty
+        ? <Verse>[verse]
+        : selectedVerses;
+    final singleVerse = targetVerses.length == 1;
+    final primaryVerse = singleVerse ? targetVerses.first : verse;
 
     final referenceTitle = formatVerseReference(
       bookAbbr: _resolvedAbbr,
@@ -305,53 +473,105 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
 
     final existingNote = BookmarksController.normalizeNote(
-      widget.noteForVerse?.call(verse),
+      widget.noteForVerse?.call(primaryVerse),
     );
-    final parallelCount = !useSelection
-        ? (widget.parallelCountForVerse?.call(verse) ?? 0)
+    final parallelCount = singleVerse
+        ? (widget.parallelCountForVerse?.call(primaryVerse) ?? 0)
         : 0;
     final action = await showVerseActionMenu(
       context,
       referenceTitle: referenceTitle,
-      showSelectMultiple: !useSelection,
       showBookmarkAction: widget.onToggleBookmark != null,
       isBookmarked: widget.isBookmarked?.call(verse) ?? false,
-      showNoteAction: !useSelection && widget.onEditNote != null,
+      showNoteAction: singleVerse && widget.onEditNote != null,
       hasNote: existingNote != null,
-      showHighlightAction: !useSelection && widget.onHighlightVerse != null,
-      showParallelAction:
-          !useSelection && widget.onOpenParallelPassages != null,
+      showHighlightAction: singleVerse && widget.onHighlightVerse != null,
+      showParallelAction: singleVerse && widget.onOpenParallelPassages != null,
       showCrossReferencesAction:
-          !useSelection && widget.onOpenCrossReferences != null,
-      crossReferenceCount: widget.onOpenCrossReferences != null
+          singleVerse && widget.onOpenCrossReferences != null,
+      crossReferenceCount: singleVerse && widget.onOpenCrossReferences != null
           ? parallelCount
           : 0,
-      showPinShortcutAction:
-          !useSelection && widget.onPinChapterShortcut != null,
+      showPinShortcutAction: singleVerse && widget.onPinChapterShortcut != null,
     );
 
-    if (!mounted || action == null) {
+    if (!mounted) {
+      return;
+    }
+    if (action == null) {
+      // The long press itself selects the verse; keep the selection so the
+      // user can extend it with more long presses, taps or two-finger taps.
       return;
     }
 
     switch (action) {
       case VerseMenuAction.copy:
         await _copyVerses(targetVerses);
-      case VerseMenuAction.selectMultiple:
-        _selectionNotifier.selectOnly(verse.verse);
       case VerseMenuAction.toggleBookmark:
         await widget.onToggleBookmark?.call(verse);
       case VerseMenuAction.editNote:
-        await widget.onEditNote?.call(verse);
+        await widget.onEditNote?.call(primaryVerse);
       case VerseMenuAction.highlightText:
-        await widget.onHighlightVerse?.call(verse);
+        await widget.onHighlightVerse?.call(primaryVerse);
       case VerseMenuAction.parallelPassages:
-        await widget.onOpenParallelPassages?.call(verse);
+        await widget.onOpenParallelPassages?.call(primaryVerse);
       case VerseMenuAction.crossReferences:
-        await widget.onOpenCrossReferences?.call(verse);
+        await widget.onOpenCrossReferences?.call(primaryVerse);
       case VerseMenuAction.pinChapterShortcut:
         widget.onPinChapterShortcut?.call();
     }
+    _selectionNotifier.clear();
+  }
+
+  _VerseTouchTracker _touchTrackerFor(int verseNumber) {
+    return _verseTouchTrackers.putIfAbsent(
+      verseNumber,
+      () => _VerseTouchTracker(),
+    );
+  }
+
+  void _handleVersePointerDown(int verseNumber, PointerDownEvent event) {
+    _touchTrackerFor(verseNumber).onPointerDown(event);
+  }
+
+  void _handleVersePointerMove(int verseNumber, PointerMoveEvent event) {
+    _touchTrackerFor(verseNumber).onPointerMove(event);
+  }
+
+  void _handleVersePointerUp(int verseNumber, PointerUpEvent event) {
+    final tracker = _touchTrackerFor(verseNumber);
+    tracker.onPointerUp(event);
+    if (tracker.takeTwoFingerTap()) {
+      final verse = _verseByNumber(verseNumber);
+      if (verse != null) {
+        unawaited(_handleTwoFingerTap(verse));
+      }
+    }
+  }
+
+  void _handleVersePointerCancel(int verseNumber, PointerCancelEvent event) {
+    _touchTrackerFor(verseNumber).onPointerCancel(event);
+  }
+
+  Verse? _verseByNumber(int verseNumber) {
+    for (final verse in widget.verses) {
+      if (verse.verse == verseNumber) {
+        return verse;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _handleTwoFingerTap(Verse verse) async {
+    HapticFeedback.selectionClick();
+    if (!_selectionNotifier.isSelected(verse.verse)) {
+      _selectionNotifier.toggle(verse.verse);
+    }
+    final targetVerses = _selectionNotifier.selectedVersesFrom(widget.verses);
+    if (targetVerses.isEmpty) {
+      return;
+    }
+    await _copyVerses(targetVerses);
   }
 
   void _handleHorizontalDragEnd(DragEndDetails details) {
@@ -471,6 +691,17 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       ),
                     ]
                   : <Widget>[
+                      if (widget.footnotes.isNotEmpty)
+                        IconButton(
+                          key: const Key('reader_footnotes_button'),
+                          tooltip: 'Сноски главы',
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          icon: const Icon(Icons.notes),
+                          onPressed: _openChapterFootnotes,
+                        ),
                       if (widget.activeTranslation != null &&
                           widget.onToggleTranslation != null)
                         Tooltip(
@@ -581,15 +812,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                         bookName: widget.book.name,
                                         chapter: widget.chapter,
                                       ),
-                                      for (final verse in widget.verses)
-                                        _buildVerseItem(
-                                          verse: verse,
-                                          selectedVerses: selectedVerses,
-                                          highlightActive: highlightActive,
-                                          verseTextStyle: verseTextStyle,
-                                          theme: theme,
-                                          colorScheme: colorScheme,
-                                        ),
+                                      ..._buildChapterContent(
+                                        selectedVerses: selectedVerses,
+                                        highlightActive: highlightActive,
+                                        verseTextStyle: verseTextStyle,
+                                        theme: theme,
+                                        colorScheme: colorScheme,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -606,11 +835,50 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
-  /// Splits a marker [segment] at search [matches] so matched words get an
-  /// emphasized style on top of the user's own highlight color.
+  /// Builds the tappable superscript `*` marker rendered at a footnote's
+  /// inline UTF-16 [Footnote.offset].
+  InlineSpan _buildFootnoteMarkerSpan(
+    Footnote footnote,
+    ColorScheme colorScheme,
+  ) {
+    final markerSize = (widget.settings.fontSize * 0.7).clamp(11.0, 18.0);
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.top,
+      child: Semantics(
+        button: true,
+        label: 'Сноска ${footnote.noteNumber}',
+        child: GestureDetector(
+          key: Key('footnote_marker_${footnote.noteNumber}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => unawaited(_openFootnote(footnote)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            child: Transform.translate(
+              offset: const Offset(0, -3),
+              child: Text(
+                '*',
+                style: TextStyle(
+                  fontSize: markerSize,
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.primary,
+                  height: 1.0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Splits a marker [segment] at search [matches] and footnote marker
+  /// offsets so matched words get an emphasized style and footnote `*`
+  /// widgets are inserted at the exact verse text position.
   List<InlineSpan> _buildSegmentSpans(
     VerseTextSegment segment,
     List<HighlightRange> matches,
+    List<Footnote> verseFootnotes,
+    int verseTextLength,
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
@@ -631,45 +899,165 @@ class _ReaderScreenState extends State<ReaderScreen> {
       decoration: TextDecoration.underline,
       decorationColor: colorScheme.tertiary,
     );
-    final spans = <InlineSpan>[];
-    var cursor = segment.start;
+
+    final markersByOffset = <int, List<Footnote>>{};
+    for (final footnote in verseFootnotes) {
+      final offset = footnote.offset;
+      if (offset == null) {
+        continue;
+      }
+      final ownsMarker =
+          offset >= segment.start &&
+          (offset < segment.end ||
+              (offset == segment.end && segment.end == verseTextLength));
+      if (!ownsMarker) {
+        continue;
+      }
+      (markersByOffset[offset] ??= <Footnote>[]).add(footnote);
+    }
+
+    final cuts = <int>{segment.start, segment.end};
+    final clippedMatches = <HighlightRange>[];
     for (final m in matches) {
-      final start = m.start < cursor ? cursor : m.start;
+      final start = m.start < segment.start ? segment.start : m.start;
       final end = m.end > segment.end ? segment.end : m.end;
       if (end <= start) {
         continue;
       }
-      if (start > cursor) {
-        spans.add(
-          TextSpan(
-            text: segment.text.substring(
-              cursor - segment.start,
-              start - segment.start,
-            ),
-            style: baseStyle,
-          ),
-        );
+      clippedMatches.add(HighlightRange(start, end));
+      cuts.add(start);
+      cuts.add(end);
+    }
+    cuts.addAll(markersByOffset.keys);
+
+    final sortedCuts = cuts.toList()..sort();
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < sortedCuts.length; i++) {
+      final cut = sortedCuts[i];
+      final markers = markersByOffset[cut];
+      if (markers != null) {
+        for (final marker in markers) {
+          spans.add(_buildFootnoteMarkerSpan(marker, colorScheme));
+        }
+      }
+      if (i == sortedCuts.length - 1 || cut < segment.start) {
+        continue;
+      }
+      final next = sortedCuts[i + 1];
+      if (next <= cut) {
+        continue;
+      }
+      var inMatch = false;
+      for (final m in clippedMatches) {
+        if (m.start <= cut && cut < m.end) {
+          inMatch = true;
+          break;
+        }
       }
       spans.add(
         TextSpan(
           text: segment.text.substring(
-            start - segment.start,
-            end - segment.start,
+            cut - segment.start,
+            next - segment.start,
           ),
-          style: matchStyle,
-        ),
-      );
-      cursor = end;
-    }
-    if (cursor < segment.end) {
-      spans.add(
-        TextSpan(
-          text: segment.text.substring(cursor - segment.start),
-          style: baseStyle,
+          style: inMatch ? matchStyle : baseStyle,
         ),
       );
     }
     return spans;
+  }
+
+  List<Widget> _buildChapterContent({
+    required Set<int> selectedVerses,
+    required bool highlightActive,
+    required TextStyle verseTextStyle,
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+  }) {
+    final widgets = <Widget>[];
+    final sortedHeadings = List<Heading>.of(widget.headings)
+      ..sort((a, b) {
+        final byVerse = a.afterVerse.compareTo(b.afterVerse);
+        return byVerse != 0 ? byVerse : a.order.compareTo(b.order);
+      });
+    var headingIndex = 0;
+
+    void addHeadingsBefore(int verseNumber) {
+      while (headingIndex < sortedHeadings.length &&
+          sortedHeadings[headingIndex].afterVerse < verseNumber) {
+        widgets.add(
+          _buildHeadingItem(sortedHeadings[headingIndex], colorScheme),
+        );
+        headingIndex++;
+      }
+    }
+
+    for (final verse in widget.verses) {
+      addHeadingsBefore(verse.verse);
+      widgets.add(
+        _buildVerseItem(
+          verse: verse,
+          selectedVerses: selectedVerses,
+          highlightActive: highlightActive,
+          verseTextStyle: verseTextStyle,
+          theme: theme,
+          colorScheme: colorScheme,
+        ),
+      );
+    }
+    while (headingIndex < sortedHeadings.length) {
+      widgets.add(_buildHeadingItem(sortedHeadings[headingIndex], colorScheme));
+      headingIndex++;
+    }
+    return widgets;
+  }
+
+  Widget _buildHeadingItem(Heading heading, ColorScheme colorScheme) {
+    final baseSize = widget.settings.fontSize;
+    final double fontSize;
+    final TextStyle style;
+    final EdgeInsets padding;
+    switch (heading.kind) {
+      case HeadingKind.superscription:
+        fontSize = (baseSize * 0.95).clamp(14.0, 26.0);
+        style = TextStyle(
+          fontSize: fontSize,
+          fontStyle: FontStyle.italic,
+          fontWeight: FontWeight.w600,
+          height: 1.35,
+          color: colorScheme.onSurfaceVariant,
+        );
+        padding = const EdgeInsets.fromLTRB(10, 0, 10, 8);
+      case HeadingKind.section:
+        fontSize = (baseSize * 0.85).clamp(12.0, 22.0);
+        style = TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          height: 1.3,
+          color: colorScheme.primary,
+        );
+        padding = const EdgeInsets.fromLTRB(10, 12, 10, 4);
+      case HeadingKind.note:
+        fontSize = (baseSize * 0.8).clamp(12.0, 20.0);
+        style = TextStyle(
+          fontSize: fontSize,
+          fontStyle: FontStyle.italic,
+          height: 1.35,
+          color: colorScheme.onSurfaceVariant,
+        );
+        padding = const EdgeInsets.fromLTRB(10, 12, 10, 4);
+    }
+    return Padding(
+      key: Key(
+        'chapter_heading_${heading.kind.name}_${heading.afterVerse}_${heading.order}',
+      ),
+      padding: padding,
+      child: Semantics(
+        header: heading.kind != HeadingKind.note,
+        child: Text(heading.text, style: style),
+      ),
+    );
   }
 
   Widget _buildVerseItem({
@@ -694,6 +1082,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
     final searchMatches =
         widget.searchQuery?.findMatches(verse.text) ?? const <HighlightRange>[];
+    final verseFootnotes = <Footnote>[
+      for (final footnote in widget.footnotes)
+        if (footnote.verse == verse.verse && footnote.offset != null) footnote,
+    ];
 
     final Color backgroundColor;
     if (isSelected) {
@@ -716,122 +1108,146 @@ class _ReaderScreenState extends State<ReaderScreen> {
           color: backgroundColor,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            key: Key('verse_tile_${verse.verse}'),
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) => _handleVersePointerDown(verse.verse, event),
+          onPointerMove: (event) => _handleVersePointerMove(verse.verse, event),
+          onPointerUp: (event) => _handleVersePointerUp(verse.verse, event),
+          onPointerCancel: (event) =>
+              _handleVersePointerCancel(verse.verse, event),
+          child: Material(
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            onTap: () => _selectionNotifier.toggle(verse.verse),
-            onLongPress: () => _handleVerseLongPress(verse),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text.rich(
-                            TextSpan(
-                              style: verseTextStyle,
-                              children: <InlineSpan>[
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.top,
-                                  child: Transform.translate(
-                                    offset: const Offset(0, -3),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 4),
-                                      child: MetallicStatic(
-                                        child: Text(
-                                          '${verse.verse}',
-                                          key: Key(
-                                            'verse_number_${verse.verse}',
-                                          ),
-                                          style: TextStyle(
-                                            fontSize: superscriptSize,
-                                            fontWeight: FontWeight.w700,
-                                            color: colorScheme.primary,
-                                            height: 1.0,
+            child: InkWell(
+              key: Key('verse_tile_${verse.verse}'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                if (_touchTrackerFor(verse.verse).consumeSuppressedTap()) {
+                  return;
+                }
+                _selectionNotifier.toggle(verse.verse);
+              },
+              onLongPress: () {
+                if (_touchTrackerFor(verse.verse).isMultiTouch) {
+                  return;
+                }
+                _handleVerseLongPress(verse);
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text.rich(
+                              TextSpan(
+                                style: verseTextStyle,
+                                children: <InlineSpan>[
+                                  WidgetSpan(
+                                    alignment: PlaceholderAlignment.top,
+                                    child: Transform.translate(
+                                      offset: const Offset(0, -3),
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 4,
+                                        ),
+                                        child: MetallicStatic(
+                                          child: Text(
+                                            '${verse.verse}',
+                                            key: Key(
+                                              'verse_number_${verse.verse}',
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: superscriptSize,
+                                              fontWeight: FontWeight.w700,
+                                              color: colorScheme.primary,
+                                              height: 1.0,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                for (final segment in textSegments)
-                                  ..._buildSegmentSpans(
-                                    segment,
-                                    searchMatches,
-                                    theme,
-                                    colorScheme,
-                                  ),
-                              ],
+                                  for (final segment in textSegments)
+                                    ..._buildSegmentSpans(
+                                      segment,
+                                      searchMatches,
+                                      verseFootnotes,
+                                      verse.text.length,
+                                      theme,
+                                      colorScheme,
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          if (verseNote != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: InkWell(
-                                key: Key('verse_note_preview_${verse.verse}'),
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: widget.onEditNote == null
-                                    ? null
-                                    : () => widget.onEditNote!(verse),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 2,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Icon(
-                                          Icons.sticky_note_2_outlined,
-                                          size: 14,
-                                          color: colorScheme.onSurfaceVariant,
+                            if (verseNote != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: InkWell(
+                                  key: Key('verse_note_preview_${verse.verse}'),
+                                  borderRadius: BorderRadius.circular(6),
+                                  onTap: widget.onEditNote == null
+                                      ? null
+                                      : () => widget.onEditNote!(verse),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 2,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 2,
+                                          ),
+                                          child: Icon(
+                                            Icons.sticky_note_2_outlined,
+                                            size: 14,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Expanded(
-                                        child: Text(
-                                          verseNote,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            verseNote,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (verseBookmarked)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8, top: 4),
-                        child: Icon(
-                          Icons.bookmark,
-                          key: Key('verse_bookmarked_icon_${verse.verse}'),
-                          size: 16,
-                          color: colorScheme.primary,
+                          ],
                         ),
                       ),
-                  ],
+                      if (verseBookmarked)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8, top: 4),
+                          child: Icon(
+                            Icons.bookmark,
+                            key: Key('verse_bookmarked_icon_${verse.verse}'),
+                            size: 16,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -842,16 +1258,76 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 }
 
+class _VerseTouchTracker {
+  static const double _tapSlop = 18;
+
+  final Map<int, Offset> _downPositions = <int, Offset>{};
+  bool _moved = false;
+  bool _multiTouch = false;
+  bool _suppressTap = false;
+
+  bool get isMultiTouch => _multiTouch;
+
+  void onPointerDown(PointerDownEvent event) {
+    _downPositions[event.pointer] = event.position;
+    if (_downPositions.length >= 2) {
+      _multiTouch = true;
+      _suppressTap = true;
+    }
+  }
+
+  void onPointerMove(PointerMoveEvent event) {
+    final down = _downPositions[event.pointer];
+    if (down == null) {
+      return;
+    }
+    if ((event.position - down).distance > _tapSlop) {
+      _moved = true;
+    }
+  }
+
+  void onPointerUp(PointerUpEvent event) {
+    _downPositions.remove(event.pointer);
+  }
+
+  void onPointerCancel(PointerCancelEvent event) {
+    _downPositions.remove(event.pointer);
+    _moved = true;
+  }
+
+  bool consumeSuppressedTap() {
+    if (!_suppressTap) {
+      return false;
+    }
+    _suppressTap = false;
+    return true;
+  }
+
+  bool takeTwoFingerTap() {
+    final completed = _downPositions.isEmpty && _multiTouch && !_moved;
+    if (_downPositions.isEmpty) {
+      _multiTouch = false;
+      _moved = false;
+      _suppressTap = false;
+    }
+    return completed;
+  }
+}
+
 class _ReaderChapterState {
   const _ReaderChapterState({
     required this.chapter,
     required this.verses,
     required this.isLoading,
+    this.footnotes = const <Footnote>[],
+    this.headings = const <Heading>[],
     this.highlightedVerse,
   });
 
   final int chapter;
   final List<Verse> verses;
+  final List<Footnote> footnotes;
+  final List<Heading> headings;
   final bool isLoading;
   final int? highlightedVerse;
 }
@@ -1016,8 +1492,20 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
       _highlightsNotifier
           .loadChapter(widget.book.id, chapter)
           .then((_) => true),
+      widget.repository.getChapterFootnotes(
+        widget.book.id,
+        chapter,
+        translation: activeTranslation,
+      ),
+      widget.repository.getChapterHeadings(
+        widget.book.id,
+        chapter,
+        translation: activeTranslation,
+      ),
     ]);
     final verses = results[0] as List<Verse>;
+    final footnotes = results[2] as List<Footnote>;
+    final headings = results[3] as List<Heading>;
     if (!mounted) {
       return;
     }
@@ -1033,6 +1521,8 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
     _chapterState.value = _ReaderChapterState(
       chapter: chapter,
       verses: verses,
+      footnotes: footnotes,
+      headings: headings,
       isLoading: false,
       highlightedVerse: highlightedVerse,
     );
@@ -1317,6 +1807,8 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
         _chapterState.value = _ReaderChapterState(
           chapter: _chapterState.value.chapter,
           verses: _chapterState.value.verses,
+          footnotes: _chapterState.value.footnotes,
+          headings: _chapterState.value.headings,
           isLoading: false,
           highlightedVerse: verse.verse,
         );
@@ -1453,6 +1945,8 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
                       book: displayBook,
                       chapter: chapterState.chapter,
                       verses: chapterState.verses,
+                      footnotes: chapterState.footnotes,
+                      headings: chapterState.headings,
                       highlightedVerse: chapterState.highlightedVerse,
                       searchQuery: widget.searchQuery,
                       settings: settings,

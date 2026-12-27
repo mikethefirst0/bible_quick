@@ -1,5 +1,7 @@
 import 'package:bib_go/domain/epub_import_models.dart';
 import 'package:bib_go/domain/epub_parser.dart';
+import 'package:bib_go/domain/models/footnote.dart';
+import 'package:bib_go/domain/models/heading.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -139,6 +141,169 @@ void main() {
         ),
         throwsA(isA<EpubValidationException>()),
       );
+    });
+  });
+
+  group('parseChapterXhtml footnotes', () {
+    test('extracts inline footnotes with UTF-16 offsets and marker order', () {
+      const xhtml = '''
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<body>
+<p id="p1" class="p1 sb"><span id="chapter5"></span><span id="chapter5_verse1"></span><span class="w_ch"><strong>5</strong> </span>First line<span id="footnotesource7"></span><a epub:type="noteref" href="#footnote7">*</a> end.<a epub:type="noteref" href="#footnote99">*</a>
+<span id="chapter5_verse2"></span><strong><sup>2</sup></strong>\u202FSecond line<span id="footnotesource2"></span><a epub:type="noteref" href="#footnote2">*</a> tail<span id="footnotesource3"></span><a epub:type="noteref" href="#footnote3">*</a>.</p>
+<p id="p2" class="p2 sl">Continuation with emoji \u{1D11E}<span id="footnotesource4"></span><a epub:type="noteref" href="#footnote4">*</a>.</p>
+<div class="groupFootnote"></div>
+<div class="groupFootnote"><aside epub:type="footnote">
+<div epub:type="footnote" id="footnote7"><p id="p90"><a href="x.xhtml#footnotesource7">^ <span class="footnoteref">Bk. 5:1</span></a> Note <em>seven</em> with <a href="dict.xhtml">link</a>.</p></div>
+<div epub:type="footnote" id="footnote2"><p id="p91"><a href="x.xhtml#footnotesource2">^ <span class="footnoteref">Bk. 5:2</span></a>  Note   two. </p></div>
+<div epub:type="footnote" id="footnote3"><p id="p92"><a href="x.xhtml#footnotesource3">^ <span class="footnoteref">Bk. 5:2</span></a> Note three.</p></div>
+<div epub:type="footnote" id="footnote4"><p id="p93"><a href="x.xhtml#footnotesource4">^ <span class="footnoteref">Bk. 5:2</span></a> Note four.</p></div>
+</aside></div>
+</body>
+</html>''';
+
+      final footnotes = <Footnote>[];
+      final verses = parseChapterXhtml(
+        xhtml,
+        bookId: 1,
+        expectedChapter: 5,
+        footnotesOut: footnotes,
+      );
+
+      expect(verses[0].text, 'First line end.');
+      expect(
+        verses[1].text,
+        'Second line tail.\nContinuation with emoji \u{1D11E}.',
+      );
+      expect(footnotes, hasLength(4));
+      expect(footnotes.map((f) => f.noteNumber).toList(), <int>[7, 2, 3, 4]);
+
+      final note7 = footnotes[0];
+      expect(note7.bookId, 1);
+      expect(note7.chapter, 5);
+      expect(note7.verse, 1);
+      expect(note7.offset, 10);
+      expect(note7.label, 'Bk. 5:1');
+      expect(note7.text, 'Note seven with link.');
+      expect(note7.hasInlineMarker, isTrue);
+
+      final note2 = footnotes[1];
+      expect(note2.verse, 2);
+      expect(note2.offset, 11);
+      expect(note2.label, 'Bk. 5:2');
+      expect(note2.text, 'Note two.');
+
+      final note3 = footnotes[2];
+      expect(note3.verse, 2);
+      expect(note3.offset, 16);
+      expect(note3.text, 'Note three.');
+
+      final note4 = footnotes[3];
+      expect(note4.verse, 2);
+      expect(note4.offset, 44);
+      expect(note4.text, 'Note four.');
+      expect(verses[1].text.length, 45);
+    });
+
+    test('attaches heading and unreferenced footnotes by label without offset', () {
+      const xhtml = '''
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<body>
+<p id="p1" class="p1 sw">Synthetic title<span id="footnotesource1"></span><a epub:type="noteref" href="#footnote1">*</a>.</p>
+<p id="p2" class="p2 sl"><span id="chapter3"></span><span id="chapter3_verse2"></span><span class="w_ch"><strong>3</strong> </span>Verse two.</p>
+<p id="p3" class="p3 ss">A [<em>aleph</em>]<span id="footnotesource5"></span><a epub:type="noteref" href="#footnote5">*</a></p>
+<div class="groupFootnote"><aside epub:type="footnote">
+<div epub:type="footnote" id="footnote1"><p id="p90"><a href="x.xhtml#footnotesource1">^ <span class="footnoteref">Bk. 3:2</span></a> Heading note for verse two.</p></div>
+<div epub:type="footnote" id="footnote5"><p id="p91"><a href="x.xhtml#footnotesource5">^ <span class="footnoteref">Bk. 3</span></a> Acrostic note.</p></div>
+<div epub:type="footnote" id="footnote9"><p id="p92"><a href="x.xhtml#footnotesource9">^ <span class="footnoteref">Bk. 9:1</span></a> Orphan note.</p></div>
+</aside></div>
+</body>
+</html>''';
+
+      final footnotes = <Footnote>[];
+      final verses = parseChapterXhtml(
+        xhtml,
+        bookId: 19,
+        expectedChapter: 3,
+        footnotesOut: footnotes,
+      );
+
+      expect(verses.map((v) => v.verse).toList(), <int>[2]);
+      expect(footnotes.map((f) => f.noteNumber).toList(), <int>[1, 5, 9]);
+      expect(footnotes.every((f) => f.verse == 2), isTrue);
+      expect(footnotes.every((f) => f.offset == null), isTrue);
+      expect(footnotes[0].label, 'Bk. 3:2');
+      expect(footnotes[0].text, 'Heading note for verse two.');
+      expect(footnotes[1].label, 'Bk. 3');
+      expect(footnotes[1].text, 'Acrostic note.');
+      expect(footnotes[2].label, 'Bk. 9:1');
+      expect(footnotes[2].text, 'Orphan note.');
+    });
+  });
+
+  group('parseChapterXhtml headings', () {
+    test('extracts sw/ss/sd headings with anchors, order, and kind', () {
+      const xhtml = '''
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<body>
+<p class="w_navigation w_biblebookname"><a href="biblebooknav.xhtml">Book</a></p>
+<header><h1 id="p1" data-pid="1"><strong>PSALMS</strong></h1></header>
+<p id="p3" data-pid="3" class="p3 sw"><span id="pos50"></span>Синтетическое надписание псалма<span id="footnotesource1"></span><a epub:type="noteref" href="#footnote1">*</a>.</p>
+<p id="p4" class="p4 ss">РАЗДЕЛ ПЕРВЫЙ</p>
+<p id="p5" class="p5 sl"><span id="chapter1"></span><span id="chapter1_verse1"></span><span class="w_ch"><strong>1</strong> </span>Первый стих.</p>
+<p id="p6" class="p6 ss">א [<em>а́леф</em>]</p>
+<p id="p7" class="p7 sl"><span id="chapter1_verse2"></span><strong><sup>2</sup></strong>\u202FВторой стих. <span id="page9" class="pageNum" aria-hidden="true"></span></p>
+<p id="p8" class="p8 ss">Подпись<span id="footnotesource5"></span><a epub:type="noteref" href="#footnote5">*</a></p>
+<p id="p9" class="p9 sd">(Редакционная пометка.)</p>
+</body>
+</html>''';
+
+      final headings = <Heading>[];
+      final verses = parseChapterXhtml(
+        xhtml,
+        bookId: 19,
+        expectedChapter: 1,
+        headingsOut: headings,
+      );
+
+      expect(verses.map((v) => v.text).toList(), <String>[
+        'Первый стих.',
+        'Второй стих.',
+      ]);
+      expect(headings, hasLength(5));
+      expect(
+        headings
+            .map((h) => (h.kind, h.afterVerse, h.order, h.text))
+            .toList(),
+        <(HeadingKind, int, int, String)>[
+          (
+            HeadingKind.superscription,
+            0,
+            0,
+            'Синтетическое надписание псалма.',
+          ),
+          (HeadingKind.section, 0, 1, 'РАЗДЕЛ ПЕРВЫЙ'),
+          (HeadingKind.section, 1, 0, 'א [а́леф]'),
+          (HeadingKind.section, 2, 0, 'Подпись'),
+          (HeadingKind.note, 2, 1, '(Редакционная пометка.)'),
+        ],
+      );
+      expect(headings.every((h) => h.bookId == 19 && h.chapter == 1), isTrue);
+    });
+
+    test('omits headings when headingsOut is not provided', () {
+      const xhtml = '''
+<html xmlns="http://www.w3.org/1999/xhtml">
+<body>
+<p class="p1 sw">Надписание.</p>
+<p class="p2 sb"><span id="chapter4"></span><span id="chapter4_verse1"></span><span class="w_ch"><strong>4</strong> </span>Стих.</p>
+<p class="p3 ss">Послесловие.</p>
+</body>
+</html>''';
+
+      final verses = parseChapterXhtml(xhtml, bookId: 39, expectedChapter: 4);
+      expect(verses, hasLength(1));
+      expect(verses.single.text, 'Стих.');
     });
   });
 }

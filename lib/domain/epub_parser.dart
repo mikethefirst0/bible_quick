@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 
 import 'epub_import_models.dart';
 import 'models/book.dart';
+import 'models/footnote.dart';
+import 'models/heading.dart';
 import 'models/verse.dart';
 import 'text_normalizer.dart';
 
@@ -18,11 +20,20 @@ final RegExp _chapterAnchorPattern = RegExp(r'^chapter(\d+)$');
 final RegExp _verseAnchorPattern = RegExp(r'^chapter(\d+)_verse(\d+)$');
 final RegExp _posAnchorPattern = RegExp(r'^pos\d+$');
 final RegExp _footnoteSourcePattern = RegExp(r'^footnotesource\d+$');
+final RegExp _footnoteHrefPattern = RegExp(r'^#footnote(\d+)$');
+final RegExp _footnoteIdPattern = RegExp(r'^footnote(\d+)$');
 final RegExp _lineTrimPattern = RegExp(
   r'^[\s\u00A0\u202F]+|[\s\u00A0\u202F]+$',
 );
+final RegExp _whitespaceRunPattern = RegExp(r'[\s\u00A0\u202F]+');
 
-/// Parsed books, verses, and validation metadata extracted from an EPUB.
+/// Placeholder written into a verse text buffer where a footnote `*` marker
+/// (a[epub:type="noteref"]) appears. Removed during flush while its offset is
+/// recorded in UTF-16 code units.
+const int _footnoteMarkerSentinel = 0xFFFC;
+
+/// Parsed books, verses, footnotes, and validation metadata extracted from an
+/// EPUB.
 class ParsedEpub {
   /// Creates a [ParsedEpub].
   const ParsedEpub({
@@ -30,6 +41,8 @@ class ParsedEpub {
     required this.verses,
     required this.chaptersCount,
     required this.missingVerses,
+    this.footnotes = const <Footnote>[],
+    this.headings = const <Heading>[],
   });
 
   /// Validated list of all 66 books.
@@ -43,6 +56,13 @@ class ParsedEpub {
 
   /// Verse numbers missing from chapters, logged without inventing text.
   final List<MissingVerseEntry> missingVerses;
+
+  /// Extracted footnotes (currently only produced by the NWT EPUB parser).
+  final List<Footnote> footnotes;
+
+  /// Extracted chapter headings (`p.sw`, `p.ss`, `p.sd`), currently only
+  /// produced by the NWT EPUB parser.
+  final List<Heading> headings;
 }
 
 class _ManifestItem {
@@ -352,6 +372,8 @@ ParsedEpub parseEpubBytes(
 
   // 6. Parse every chapter and cross-check bibleversenav if present
   final allVerses = <Verse>[];
+  final allFootnotes = <Footnote>[];
+  final allHeadings = <Heading>[];
   final missingVerses = <MissingVerseEntry>[];
   var parsedChapters = 0;
 
@@ -364,6 +386,8 @@ ParsedEpub parseEpubBytes(
         bookId: book.id,
         expectedChapter: ch.chapterNumber,
         missingVersesOut: missingVerses,
+        footnotesOut: allFootnotes,
+        headingsOut: allHeadings,
       );
 
       final verseNavPath = _resolveHref(
@@ -399,15 +423,29 @@ ParsedEpub parseEpubBytes(
     verses: List<Verse>.unmodifiable(allVerses),
     chaptersCount: totalChapters,
     missingVerses: List<MissingVerseEntry>.unmodifiable(missingVerses),
+    footnotes: List<Footnote>.unmodifiable(allFootnotes),
+    headings: List<Heading>.unmodifiable(allHeadings),
   );
 }
 
 /// Parses a single chapter XHTML file into [Verse] entries per `docs/EPUB_SPEC.md`.
+///
+/// When [footnotesOut] is provided, footnotes defined in `div.groupFootnote`
+/// are appended to it: inline notes (noteref inside verse paragraphs) carry the
+/// UTF-16 [Footnote.offset] of their `*` marker in the verse text, while notes
+/// from `p.sw`/`p.ss` headings and unreferenced definitions are attached to the
+/// nearest verse without an inline marker.
+///
+/// When [headingsOut] is provided, chapter headings (`p.sw` superscriptions,
+/// `p.ss` section dividers/acrostics/subscriptions, and `p.sd` editorial notes)
+/// are appended in document order, anchored to the last verse seen before them.
 List<Verse> parseChapterXhtml(
   String xhtml, {
   required int bookId,
   required int expectedChapter,
   List<MissingVerseEntry>? missingVersesOut,
+  List<Footnote>? footnotesOut,
+  List<Heading>? headingsOut,
 }) {
   final doc = html_parser.parse(xhtml);
   final body = doc.body;
@@ -440,21 +478,51 @@ List<Verse> parseChapterXhtml(
   final verses = <Verse>[];
   int? currentVerseNum;
   var currentLines = <StringBuffer>[];
+  var currentMarkerNumbers = <int>[];
   var lastVerseNum = 0;
+  final pendingMarkers = <_PendingFootnoteMarker>[];
+  final headingOrders = <int, int>{};
 
   void flushCurrentVerse() {
     final verseNum = currentVerseNum;
     if (verseNum == null) return;
 
-    final cleanedLines = <String>[];
+    final textBuffer = StringBuffer();
+    final markerOffsets = <int>[];
+    var hasLine = false;
     for (final lineBuffer in currentLines) {
       final cleaned = lineBuffer.toString().replaceAll(_lineTrimPattern, '');
-      if (cleaned.isNotEmpty) {
-        cleanedLines.add(cleaned);
+      final lineText = StringBuffer();
+      final lineMarkerOffsets = <int>[];
+      var codeUnitIndex = 0;
+      for (final rune in cleaned.runes) {
+        if (rune == _footnoteMarkerSentinel) {
+          lineMarkerOffsets.add(codeUnitIndex);
+        } else {
+          lineText.writeCharCode(rune);
+          codeUnitIndex += rune > 0xFFFF ? 2 : 1;
+        }
+      }
+
+      final cleanedLine = lineText.toString();
+      if (cleanedLine.isEmpty) {
+        markerOffsets.addAll(
+          List<int>.filled(lineMarkerOffsets.length, textBuffer.length),
+        );
+        continue;
+      }
+      if (hasLine) {
+        textBuffer.write('\n');
+      }
+      final lineStart = textBuffer.length;
+      textBuffer.write(cleanedLine);
+      hasLine = true;
+      for (final offsetInLine in lineMarkerOffsets) {
+        markerOffsets.add(lineStart + offsetInLine);
       }
     }
 
-    final text = cleanedLines.join('\n');
+    final text = textBuffer.toString();
     if (text.isEmpty) {
       throw EpubValidationException(
         'Empty verse text at book $bookId chapter $expectedChapter verse $verseNum.',
@@ -470,8 +538,21 @@ List<Verse> parseChapterXhtml(
         textNorm: normalizeSearchText(text),
       ),
     );
+    final markerCount = currentMarkerNumbers.length < markerOffsets.length
+        ? currentMarkerNumbers.length
+        : markerOffsets.length;
+    for (var i = 0; i < markerCount; i++) {
+      pendingMarkers.add(
+        _PendingFootnoteMarker(
+          verse: verseNum,
+          noteNumber: currentMarkerNumbers[i],
+          offset: markerOffsets[i],
+        ),
+      );
+    }
     currentVerseNum = null;
     currentLines = <StringBuffer>[];
+    currentMarkerNumbers = <int>[];
   }
 
   void walkNodes(List<dom.Node> nodes) {
@@ -508,6 +589,7 @@ List<Verse> parseChapterXhtml(
           lastVerseNum = anchorVerse;
           currentVerseNum = anchorVerse;
           currentLines = <StringBuffer>[StringBuffer()];
+          currentMarkerNumbers = <int>[];
           continue;
         }
 
@@ -532,6 +614,13 @@ List<Verse> parseChapterXhtml(
         final epubType = node.attributes['epub:type'];
         final href = node.attributes['href'] ?? '';
         if (epubType == 'noteref' || href.startsWith('#footnote')) {
+          final noteMatch = _footnoteHrefPattern.firstMatch(href.trim());
+          if (noteMatch != null &&
+              currentVerseNum != null &&
+              currentLines.isNotEmpty) {
+            currentLines.last.writeCharCode(_footnoteMarkerSentinel);
+            currentMarkerNumbers.add(int.parse(noteMatch.group(1)!));
+          }
           continue;
         }
         walkNodes(node.nodes);
@@ -548,10 +637,34 @@ List<Verse> parseChapterXhtml(
       continue;
     }
     final classes = child.classes;
-    if (classes.contains('w_navigation') ||
-        classes.contains('sw') ||
-        classes.contains('ss') ||
-        classes.contains('sd')) {
+    if (classes.contains('w_navigation')) {
+      continue;
+    }
+    final HeadingKind? headingKind = classes.contains('sw')
+        ? HeadingKind.superscription
+        : classes.contains('ss')
+        ? HeadingKind.section
+        : classes.contains('sd')
+        ? HeadingKind.note
+        : null;
+    if (headingKind != null) {
+      if (headingsOut != null) {
+        final text = _extractHeadingText(child);
+        if (text.isNotEmpty) {
+          final order = headingOrders[lastVerseNum] ?? 0;
+          headingOrders[lastVerseNum] = order + 1;
+          headingsOut.add(
+            Heading(
+              bookId: bookId,
+              chapter: expectedChapter,
+              afterVerse: lastVerseNum,
+              order: order,
+              kind: headingKind,
+              text: text,
+            ),
+          );
+        }
+      }
       continue;
     }
     if (!classes.contains('sb') &&
@@ -574,6 +687,66 @@ List<Verse> parseChapterXhtml(
     );
   }
 
+  if (footnotesOut != null) {
+    final definitions = _parseFootnoteDefinitions(body);
+    if (definitions.isNotEmpty) {
+      final chapterFootnotes = <Footnote>[];
+      final versesByNumber = <int, Verse>{
+        for (final verse in verses) verse.verse: verse,
+      };
+      final attachedNoteNumbers = <int>{};
+      for (final marker in pendingMarkers) {
+        if (!attachedNoteNumbers.add(marker.noteNumber)) {
+          continue;
+        }
+        final definition = definitions[marker.noteNumber];
+        final targetVerse = versesByNumber[marker.verse];
+        if (definition == null || targetVerse == null) {
+          continue;
+        }
+        chapterFootnotes.add(
+          Footnote(
+            bookId: bookId,
+            chapter: expectedChapter,
+            verse: marker.verse,
+            noteNumber: definition.noteNumber,
+            text: definition.text,
+            label: definition.label,
+            offset: marker.offset.clamp(0, targetVerse.text.length),
+          ),
+        );
+      }
+
+      // Notes without an inline verse marker (e.g. p.sw superscriptions and
+      // p.ss acrostic headings) attach to the nearest verse from the
+      // footnoteref label, falling back to the first verse of the chapter.
+      final firstVerseNumber = verses.first.verse;
+      for (final definition in definitions.values) {
+        if (attachedNoteNumbers.contains(definition.noteNumber)) {
+          continue;
+        }
+        final labelVerse = _verseNumberFromFootnoteLabel(definition.label);
+        final targetVerseNumber =
+            labelVerse != null && versesByNumber.containsKey(labelVerse)
+            ? labelVerse
+            : firstVerseNumber;
+        chapterFootnotes.add(
+          Footnote(
+            bookId: bookId,
+            chapter: expectedChapter,
+            verse: targetVerseNumber,
+            noteNumber: definition.noteNumber,
+            text: definition.text,
+            label: definition.label,
+          ),
+        );
+      }
+
+      chapterFootnotes.sort(_compareFootnotes);
+      footnotesOut.addAll(chapterFootnotes);
+    }
+  }
+
   if (missingVersesOut != null) {
     final present = <int>{for (final v in verses) v.verse};
     final maxVerse = verses.last.verse;
@@ -587,6 +760,194 @@ List<Verse> parseChapterXhtml(
   }
 
   return List<Verse>.unmodifiable(verses);
+}
+
+/// Extracts visible heading text, dropping page/position anchors and footnote
+/// reference markers while preserving inline formatting such as `<em>`.
+String _extractHeadingText(dom.Element element) {
+  final buffer = StringBuffer();
+
+  void walk(List<dom.Node> nodes) {
+    for (final node in nodes) {
+      if (node is dom.Text) {
+        buffer.write(node.data);
+        continue;
+      }
+      if (node is! dom.Element) {
+        continue;
+      }
+      final tag = node.localName;
+      if (tag == 'span') {
+        final id = node.attributes['id'] ?? '';
+        if (_chapterAnchorPattern.hasMatch(id) ||
+            _verseAnchorPattern.hasMatch(id) ||
+            _posAnchorPattern.hasMatch(id) ||
+            _footnoteSourcePattern.hasMatch(id) ||
+            node.classes.contains('pageNum')) {
+          continue;
+        }
+      }
+      if (tag == 'a') {
+        final href = (node.attributes['href'] ?? '').trim();
+        if (node.attributes['epub:type'] == 'noteref' ||
+            href.startsWith('#footnote')) {
+          continue;
+        }
+      }
+      walk(node.nodes);
+    }
+  }
+
+  walk(element.nodes);
+  return buffer.toString().replaceAll(_whitespaceRunPattern, ' ').trim();
+}
+
+class _PendingFootnoteMarker {
+  const _PendingFootnoteMarker({
+    required this.verse,
+    required this.noteNumber,
+    required this.offset,
+  });
+
+  final int verse;
+  final int noteNumber;
+  final int offset;
+}
+
+class _FootnoteDefinition {
+  const _FootnoteDefinition({
+    required this.noteNumber,
+    required this.label,
+    required this.text,
+  });
+
+  final int noteNumber;
+  final String label;
+  final String text;
+}
+
+Map<int, _FootnoteDefinition> _parseFootnoteDefinitions(dom.Element body) {
+  final definitions = <int, _FootnoteDefinition>{};
+  for (final group in body.children) {
+    if (group.localName != 'div' || !group.classes.contains('groupFootnote')) {
+      continue;
+    }
+    for (final aside in group.children) {
+      if (aside.localName != 'aside' ||
+          aside.attributes['epub:type'] != 'footnote') {
+        continue;
+      }
+      for (final entry in aside.children) {
+        if (entry.localName != 'div' ||
+            entry.attributes['epub:type'] != 'footnote') {
+          continue;
+        }
+        final id = entry.attributes['id'] ?? '';
+        final match = _footnoteIdPattern.firstMatch(id);
+        if (match == null) {
+          continue;
+        }
+        final noteNumber = int.parse(match.group(1)!);
+        if (definitions.containsKey(noteNumber)) {
+          continue;
+        }
+        final parsed = _parseFootnoteEntry(entry);
+        if (parsed == null) {
+          continue;
+        }
+        definitions[noteNumber] = _FootnoteDefinition(
+          noteNumber: noteNumber,
+          label: parsed.label,
+          text: parsed.text,
+        );
+      }
+    }
+  }
+  return definitions;
+}
+
+({String label, String text})? _parseFootnoteEntry(dom.Element entry) {
+  dom.Element? paragraph;
+  for (final child in entry.children) {
+    if (child.localName == 'p') {
+      paragraph = child;
+      break;
+    }
+  }
+  if (paragraph == null) {
+    return null;
+  }
+
+  var label = '';
+  for (final span in paragraph.querySelectorAll('span.footnoteref')) {
+    label = _collapseFootnoteWhitespace(span.text);
+    break;
+  }
+
+  final hasBacklink = paragraph.nodes.any(
+    (node) => node is dom.Element && node.localName == 'a',
+  );
+  var backlinkSkipped = !hasBacklink;
+  final bodyBuffer = StringBuffer();
+  for (final node in paragraph.nodes) {
+    if (!backlinkSkipped) {
+      if (node is dom.Element && node.localName == 'a') {
+        backlinkSkipped = true;
+      }
+      continue;
+    }
+    _appendFootnoteText(node, bodyBuffer);
+  }
+
+  final text = _collapseFootnoteWhitespace(bodyBuffer.toString());
+  if (text.isEmpty) {
+    return null;
+  }
+  return (label: label, text: text);
+}
+
+void _appendFootnoteText(dom.Node node, StringBuffer out) {
+  if (node is dom.Text) {
+    out.write(node.data);
+    return;
+  }
+  if (node is! dom.Element) {
+    return;
+  }
+  if (node.localName == 'span' && node.classes.contains('footnoteref')) {
+    return;
+  }
+  for (final child in node.nodes) {
+    _appendFootnoteText(child, out);
+  }
+}
+
+String _collapseFootnoteWhitespace(String value) {
+  return value.replaceAll(_whitespaceRunPattern, ' ').trim();
+}
+
+int? _verseNumberFromFootnoteLabel(String label) {
+  final colonMatch = RegExp(r':\s*(\d+)').firstMatch(label);
+  if (colonMatch != null) {
+    return int.tryParse(colonMatch.group(1)!);
+  }
+  final trailingMatch = RegExp(r'(\d+)\s*$').firstMatch(label);
+  if (trailingMatch != null) {
+    return int.tryParse(trailingMatch.group(1)!);
+  }
+  return null;
+}
+
+int _compareFootnotes(Footnote a, Footnote b) {
+  final verseCompare = a.verse.compareTo(b.verse);
+  if (verseCompare != 0) {
+    return verseCompare;
+  }
+  final offsetCompare = (a.offset ?? -1).compareTo(b.offset ?? -1);
+  if (offsetCompare != 0) {
+    return offsetCompare;
+  }
+  return a.noteNumber.compareTo(b.noteNumber);
 }
 
 void _validateVerseNav({

@@ -337,3 +337,15 @@
 - Однoглавые Авдий и Филимон не имеют заголовка главы: текст после названия книги — глава 1.
 - Итог после этих правил: 1189 глав, совпадает с `books.csv`; иначе импорт отклоняется.
 - Версификация синодальная, как в 7.3 (отличия: Нав 24, Притч 4, Рим 16:25–27 и единичные объединённые стихи: 1 Пар 8, Пс 114, Притч 18, Соф 3, 2 Кор 11, Откр 12).
+
+
+## Chuvash Bible EPUB (observed structure, file: tool/Чув.Библия.epub)
+Source: inspected from the user-provided file on 2026-12-27. Never commit the file (tool/ is gitignored).
+- Container: META-INF/container.xml -> OEBPS/content.opf. Book files: OEBPS/Text/<USFM_CODE>.xhtml (e.g. MAT.xhtml, JUD.xhtml).
+- Non-book files to skip: index, titlepage, cover, copyright-imprimatur, _page_map_.xml.
+- Book title: `<h1 class="book_title">` (inner <a> text), e.g. "Иуда ҫырӑвӗ". Also in <head><title>.
+- Chapter: `<div class="chapter">` containing `<h1 class="label"><a id="chapter_N_0">Abbr N</a></h1>`; chapter number = N from id.
+- Verse: `<span class="verse"><span class="label"><a>V</a></span></span>` marks the start of verse V; verse text runs until the next verse span or chapter end. Verses span across/inside `<p class="p">` paragraphs (paragraph break = new <p>).
+- Ignore: `<div class="book_chapters">` (chapter nav), empty anchors `<a id="GBS.*">` (page markers), `&nbsp;` -> normal space.
+- Canon: Synodal order, EXCLUDING deuterocanonical/apocrypha. Skip codes: 1ES 2ES TOB JDT WIS SIR BAR LJE 1MA 2MA 3MA. Import the remaining 66 books.
+- Open question: whether EST/DAN contain Greek additions inline — verify during implementation; if found, record as blocker, do not guess.

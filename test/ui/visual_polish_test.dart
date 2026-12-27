@@ -56,7 +56,6 @@ void main() {
     await tester.pumpAndSettle();
     final keys = <String>[
       'verse_menu_copy',
-      'verse_menu_select_multiple',
       'verse_menu_parallel',
       'verse_menu_cross_refs',
       'verse_menu_note',
@@ -70,6 +69,7 @@ void main() {
     }
     expect(find.text('Другие переводы'), findsOneWidget);
     expect(find.text('Перекрёстные ссылки (3)'), findsOneWidget);
+    expect(find.text('Выбрать несколько'), findsNothing);
     expect(find.byType(Divider), findsNWidgets(4));
   });
 }

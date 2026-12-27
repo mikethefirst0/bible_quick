@@ -5,6 +5,7 @@ import 'package:bib_go/data/bible_database.dart';
 import 'package:bib_go/data/bible_repository.dart';
 import 'package:bib_go/data/epub_importer.dart';
 import 'package:bib_go/domain/memorization/memory_progress.dart';
+import 'package:bib_go/domain/models/heading.dart';
 import 'package:bib_go/domain/models/verse_highlight.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -145,6 +146,92 @@ void main() {
           rev22?.text,
           'Synthetic final verse line one.\nSynthetic final verse line two.',
         );
+
+        // Footnotes: 1 inline + 2 heading + 5 single-chapter + 1 omitted dash
+        expect(report.footnotesCount, 9);
+        // Headings: 1 book divider + 1 superscription + 2 acrostics + 2 closing
+        expect(report.headingsCount, 6);
+
+        final genFootnotes = await repository.getChapterFootnotes(1, 1);
+        expect(genFootnotes, hasLength(1));
+        final genNote = genFootnotes.single;
+        expect(genNote.bookId, 1);
+        expect(genNote.chapter, 1);
+        expect(genNote.verse, 1);
+        expect(genNote.noteNumber, 1);
+        expect(genNote.label, 'Synth 1:1');
+        expect(genNote.text, 'Synthetic note one.');
+        expect(genNote.offset, 17);
+        expect(genNote.hasInlineMarker, isTrue);
+
+        final titleNotes = await repository.getChapterFootnotes(19, 3);
+        expect(titleNotes, hasLength(1));
+        expect(titleNotes.single.noteNumber, 11);
+        expect(titleNotes.single.verse, 1);
+        expect(titleNotes.single.label, 'Synth 3:1');
+        expect(titleNotes.single.text, 'Synthetic title note.');
+        expect(titleNotes.single.offset, isNull);
+
+        final acrosticNotes = await repository.getChapterFootnotes(19, 111);
+        expect(acrosticNotes, hasLength(1));
+        expect(acrosticNotes.single.noteNumber, 50);
+        expect(acrosticNotes.single.verse, 1);
+        expect(acrosticNotes.single.label, 'Synth 111:1');
+        expect(acrosticNotes.single.text, 'Synthetic acrostic note.');
+        expect(acrosticNotes.single.offset, isNull);
+
+        final obadiah = await repository.getBookById(31);
+        final singleChapterNotes = await repository.getChapterFootnotes(31, 1);
+        expect(singleChapterNotes, hasLength(1));
+        expect(singleChapterNotes.single.noteNumber, 1);
+        expect(singleChapterNotes.single.verse, 1);
+        expect(singleChapterNotes.single.label, '${obadiah!.code} 1');
+        expect(singleChapterNotes.single.text, 'Synthetic single note.');
+        expect(singleChapterNotes.single.offset, isNull);
+
+        final omittedNotes = await repository.getChapterFootnotes(40, 17);
+        expect(omittedNotes, hasLength(1));
+        expect(omittedNotes.single.verse, 2);
+        expect(omittedNotes.single.label, 'Synth 17:2');
+        expect(omittedNotes.single.text, 'Synthetic omitted note.');
+        expect(omittedNotes.single.offset, 2);
+
+        expect(await repository.getChapterFootnotes(1, 2), isEmpty);
+        expect(await repository.getChapterFootnotes(47, 13), isEmpty);
+        expect(await repository.getChapterFootnotes(66, 22), isEmpty);
+
+        final ps1Headings = await repository.getChapterHeadings(19, 1);
+        expect(ps1Headings, hasLength(1));
+        expect(ps1Headings.single.kind, HeadingKind.section);
+        expect(ps1Headings.single.afterVerse, 0);
+        expect(ps1Headings.single.text, 'BOOK ONE');
+
+        final ps3Headings = await repository.getChapterHeadings(19, 3);
+        expect(ps3Headings, hasLength(1));
+        expect(ps3Headings.single.kind, HeadingKind.superscription);
+        expect(ps3Headings.single.afterVerse, 0);
+        expect(ps3Headings.single.text, 'Synthetic psalm title.');
+
+        final ps111Headings = await repository.getChapterHeadings(19, 111);
+        expect(ps111Headings.map((h) => h.text).toList(), <String>[
+          'A [aleph]',
+          'B [bet]',
+        ]);
+        expect(ps111Headings.map((h) => h.afterVerse).toList(), <int>[1, 2]);
+
+        final hab3Headings = await repository.getChapterHeadings(35, 3);
+        expect(hab3Headings, hasLength(1));
+        expect(hab3Headings.single.afterVerse, 1);
+        expect(hab3Headings.single.text, 'Synthetic musical postscript.');
+
+        final mal4Headings = await repository.getChapterHeadings(39, 4);
+        expect(mal4Headings, hasLength(1));
+        expect(mal4Headings.single.kind, HeadingKind.note);
+        expect(mal4Headings.single.afterVerse, 1);
+        expect(mal4Headings.single.text, '(Synthetic editorial divider.)');
+
+        expect(await repository.getChapterHeadings(1, 1), isEmpty);
+        expect(await repository.getChapterHeadings(40, 17), isEmpty);
       },
     );
 
@@ -191,7 +278,23 @@ void main() {
         expect(second.booksCount, first.booksCount);
         expect(second.chaptersCount, first.chaptersCount);
         expect(second.versesCount, first.versesCount);
+        expect(second.footnotesCount, first.footnotesCount);
+        expect(second.headingsCount, first.headingsCount);
         expect(await repository.getAllBooks(), hasLength(66));
+
+        final footnotesAfterReimport = await repository.getChapterFootnotes(
+          40,
+          17,
+        );
+        expect(footnotesAfterReimport, hasLength(1));
+        expect(footnotesAfterReimport.single.offset, 2);
+        expect(footnotesAfterReimport.single.text, 'Synthetic omitted note.');
+
+        final headingsAfterReimport = await repository.getChapterHeadings(
+          19,
+          111,
+        );
+        expect(headingsAfterReimport, hasLength(2));
 
         final bookmarksAfterReimport = await repository.listBookmarks();
         expect(bookmarksAfterReimport, <Object>[bm2, bm1]);

@@ -427,11 +427,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       return;
     }
     final reference = _notifier.submit();
-    if (reference != null) {
-      widget.onOpenReference?.call(reference);
-      // Collecting for the list: nothing opens, so start the next entry.
-      if (widget.collectingVerseList && !keepInput) _handleClearAll();
+    if (reference == null) {
+      return;
     }
+    widget.onOpenReference?.call(reference);
+    // Going back from the reader lands on a clean input screen; the opened
+    // verse stays reachable through the recent history. Collecting for the
+    // verse list also starts the next entry here. Tile grids opt out with
+    // [keepInput] so the next verse stays one tap away.
+    if (!keepInput) _handleClearAll();
   }
 
   /// Reads the clipboard on demand and opens the first reference found in
@@ -611,40 +615,43 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                       ),
                       const SizedBox(width: 6),
                       Flexible(
-                        child: InkWell(
-                          key: const Key('app_title_translation'),
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: _hasTranslationAction
-                              ? _handleTranslationAction
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 6,
-                            ),
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 280),
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: const Offset(0, 0.35),
-                                        end: Offset.zero,
-                                      ).animate(animation),
-                                      child: child,
+                        child: Tooltip(
+                          message: widget.activeTranslation.displayName,
+                          child: InkWell(
+                            key: const Key('app_title_translation'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: _hasTranslationAction
+                                ? _handleTranslationAction
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 6,
+                              ),
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 280),
+                                transitionBuilder: (child, animation) =>
+                                    FadeTransition(
+                                      opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(0, 0.35),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
+                                      ),
                                     ),
+                                child: Text(
+                                  widget.activeTranslation.shortLabel,
+                                  key: ValueKey<String>(
+                                    widget.activeTranslation.id,
                                   ),
-                              child: Text(
-                                widget.activeTranslation.displayName,
-                                key: ValueKey<String>(
-                                  widget.activeTranslation.id,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.onSurface,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1153,7 +1160,10 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             ),
             TextButton(
               key: const Key('verse_grid_whole_chapter'),
-              onPressed: _handleSubmit,
+              // While collecting, adding a chapter finishes the entry and
+              // returns to the book grid; otherwise the grid stays open.
+              onPressed: () =>
+                  _handleSubmit(keepInput: !widget.collectingVerseList),
               child: const Text('Вся глава'),
             ),
           ],

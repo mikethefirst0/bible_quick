@@ -111,7 +111,75 @@ void main() {
       expect(opened?.book.code, 'ПС');
       expect(opened?.chapter, 53);
       expect(opened?.verse, 17);
+
+      // Opening a verse leaves a clean input screen for the next reference.
+      expect(find.byKey(const Key('num_open_key')), findsNothing);
+      expect(find.byKey(const Key('code_key_П')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('input_display_text'))).data,
+        'Код книги',
+      );
     });
+
+    testWidgets(
+      'shows compact translation label in the header with full name in tooltip',
+      (WidgetTester tester) async {
+        setPhoneViewport(tester);
+
+        await tester.pumpWidget(
+          MaterialApp(home: QuickInputScreen(books: allBooks)),
+        );
+
+        final title = find.byKey(const Key('app_title_translation'));
+        expect(title, findsOneWidget);
+        expect(
+          find.descendant(
+            of: title,
+            matching: find.text(BibleTranslation.nwt.shortLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: title,
+            matching: find.text(BibleTranslation.nwt.displayName),
+          ),
+          findsNothing,
+        );
+        expect(
+          tester
+              .widget<Tooltip>(
+                find.ancestor(of: title, matching: find.byType(Tooltip)).first,
+              )
+              .message,
+          BibleTranslation.nwt.displayName,
+        );
+
+        // Switching the translation updates the compact header label.
+        final synBooks = localizeBooksForTranslation(
+          allBooks,
+          BibleTranslation.synodal,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey<String>('synodal_header'),
+            home: QuickInputScreen(
+              books: synBooks,
+              activeTranslation: BibleTranslation.synodal,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('app_title_translation')),
+            matching: find.text(BibleTranslation.synodal.shortLabel),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'disables invalid chapter digits and supports backspace return',

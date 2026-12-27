@@ -11,7 +11,7 @@ abstract final class BibleDatabase {
   static const String dbFileName = 'bible_quick.db';
 
   /// Current SQLite schema version.
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 11;
 
   /// Table storing Bible book metadata.
   static const String booksTable = 'books';
@@ -40,6 +40,12 @@ abstract final class BibleDatabase {
   /// Index ordering/filtering highlights by `(book_id, chapter, verse)`.
   static const String verseHighlightsChapterIndex =
       'idx_verse_highlights_chapter';
+
+  /// Table storing translation footnotes attached to verses (schema v10).
+  static const String footnotesTable = 'footnotes';
+
+  /// Table storing chapter headings/superscriptions (schema v11).
+  static const String headingsTable = 'headings';
 
   /// Composite index covering `(book_id, chapter, verse)` lookups.
   static const String versesLookupIndex = 'idx_verses_book_chapter_verse';
@@ -87,6 +93,8 @@ abstract final class BibleDatabase {
     await _createV4Schema(db);
     await _createV5Schema(db);
     await _createV6Schema(db);
+    await _createV10Schema(db);
+    await _createV11Schema(db);
     await ensureFts4Schema(db);
   }
 
@@ -260,6 +268,55 @@ abstract final class BibleDatabase {
     if (oldVersion < 9) {
       await dropRedundantVerseIndexes(db);
     }
+
+    if (oldVersion < 10) {
+      await _createV10Schema(db);
+    }
+
+    if (oldVersion < 11) {
+      await _createV11Schema(db);
+    }
+  }
+
+  /// Creates the v10 `footnotes` table keyed by
+  /// `(translation, book_id, chapter, note_number)`.
+  ///
+  /// Existing databases upgraded to v10 start with an empty table; footnotes
+  /// appear after the user re-imports the NWT EPUB (the EPUB is not stored).
+  static Future<void> _createV10Schema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $footnotesTable (
+        translation TEXT NOT NULL DEFAULT 'nwt',
+        book_id INTEGER NOT NULL,
+        chapter INTEGER NOT NULL,
+        verse INTEGER NOT NULL,
+        note_number INTEGER NOT NULL,
+        label TEXT NOT NULL DEFAULT '',
+        text TEXT NOT NULL,
+        offset INTEGER,
+        PRIMARY KEY (translation, book_id, chapter, note_number)
+      )
+    ''');
+  }
+
+  /// Creates the v11 `headings` table keyed by
+  /// `(translation, book_id, chapter, after_verse, ord)`.
+  ///
+  /// Existing databases upgraded to v11 start with an empty table; headings
+  /// appear after the user re-imports the NWT EPUB (the EPUB is not stored).
+  static Future<void> _createV11Schema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $headingsTable (
+        translation TEXT NOT NULL DEFAULT 'nwt',
+        book_id INTEGER NOT NULL,
+        chapter INTEGER NOT NULL,
+        after_verse INTEGER NOT NULL DEFAULT 0,
+        ord INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        PRIMARY KEY (translation, book_id, chapter, after_verse, ord)
+      )
+    ''');
   }
 
   /// Drops verse indexes that duplicate the PRIMARY KEY or cannot serve

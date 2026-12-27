@@ -118,6 +118,17 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      // Back from the reader lands on a clean input screen; the previous
+      // verse stays reachable only through the recent history («Последнее»).
+      expect(find.byKey(const Key('num_open_key')), findsNothing);
+      expect(find.byKey(const Key('code_key_П')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('input_display_text'))).data,
+        'Код книги',
+      );
+      expect(find.byKey(const Key('last_opened_button')), findsOneWidget);
+      expect(find.text('Последнее: Пс 1:2'), findsOneWidget);
+
       await tester.tap(find.byKey(const Key('open_search_button')));
       await tester.pumpAndSettle();
       expect(find.byType(SearchScreen), findsOneWidget);

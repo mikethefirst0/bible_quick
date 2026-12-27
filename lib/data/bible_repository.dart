@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -10,6 +11,8 @@ import '../domain/models/app_settings.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
 import '../domain/models/bookmark.dart';
+import '../domain/models/footnote.dart';
+import '../domain/models/heading.dart';
 import '../domain/models/recent_passage.dart';
 import '../domain/models/search_hit.dart';
 import '../domain/models/verse.dart';
@@ -207,6 +210,41 @@ class BibleRepository {
     return rows.map(Verse.fromMap).toList(growable: false);
   }
 
+  /// Returns all footnotes of [chapter] in [bookId] for [translation],
+  /// ordered by verse, inline marker position (`offset IS NULL` last), then
+  /// note number.
+  Future<List<Footnote>> getChapterFootnotes(
+    int bookId,
+    int chapter, {
+    BibleTranslation translation = BibleTranslation.nwt,
+  }) async {
+    final rows = await _db.query(
+      BibleDatabase.footnotesTable,
+      where: 'translation = ? AND book_id = ? AND chapter = ?',
+      whereArgs: <Object>[translation.id, bookId, chapter],
+      orderBy:
+          'verse ASC, CASE WHEN offset IS NULL THEN 1 ELSE 0 END ASC, '
+          'offset ASC, note_number ASC',
+    );
+    return rows.map(Footnote.fromMap).toList(growable: false);
+  }
+
+  /// Returns all headings of [chapter] in [bookId] for [translation], ordered
+  /// by their document-order anchor ([Heading.afterVerse]) then [Heading.order].
+  Future<List<Heading>> getChapterHeadings(
+    int bookId,
+    int chapter, {
+    BibleTranslation translation = BibleTranslation.nwt,
+  }) async {
+    final rows = await _db.query(
+      BibleDatabase.headingsTable,
+      where: 'translation = ? AND book_id = ? AND chapter = ?',
+      whereArgs: <Object>[translation.id, bookId, chapter],
+      orderBy: 'after_verse ASC, ord ASC',
+    );
+    return rows.map(Heading.fromMap).toList(growable: false);
+  }
+
   /// Returns a single verse identified by ([bookId], [chapter], [verse]).
   Future<Verse?> getVerse(
     int bookId,
@@ -344,6 +382,17 @@ class BibleRepository {
     };
   }
 
+  /// Join of the FTS index with `verses`, index first.
+  ///
+  /// `CROSS JOIN` pins the join order in SQLite. With `INNER JOIN` the planner
+  /// iterates `verses` and re-runs the whole MATCH for each of ~31k verses:
+  /// 31 s instead of 24 ms for one word on a desktop.
+  @visibleForTesting
+  static const String ftsVersesJoin =
+      '${BibleDatabase.versesFtsTable} '
+      'CROSS JOIN ${BibleDatabase.versesTable} v '
+      'ON v.rowid = ${BibleDatabase.versesFtsTable}.docid';
+
   /// Whether the FTS4 index exists in this database.
   Future<bool> isFts4Available() async {
     final rows = await _db.query(
@@ -379,9 +428,8 @@ class BibleRepository {
           SELECT v.book_id, v.chapter, v.verse, v.text, v.text_norm,
                  b.id AS b_id, b.code AS b_code, b.name AS b_name,
                  b.chapters AS b_chapters, b.abbr AS b_abbr
-          FROM ${BibleDatabase.versesFtsTable}
-          INNER JOIN ${BibleDatabase.versesTable} v
-            ON v.rowid = ${BibleDatabase.versesFtsTable}.docid
+          FROM $ftsVersesJoin
+          INNER JOIN ${BibleDatabase.booksTable} b ON b.id = v.book_id
           WHERE ${BibleDatabase.versesFtsTable}.text_norm MATCH ?
             AND v.translation = ?
           ORDER BY v.book_id ASC, v.chapter ASC, v.verse ASC
@@ -430,9 +478,7 @@ class BibleRepository {
         rows = await _db.rawQuery(
           '''
           SELECT $selectColumns
-          FROM ${BibleDatabase.versesFtsTable}
-          INNER JOIN ${BibleDatabase.versesTable} v
-            ON v.rowid = ${BibleDatabase.versesFtsTable}.docid
+          FROM $ftsVersesJoin
           WHERE ${BibleDatabase.versesFtsTable}.text_norm MATCH ?
             AND v.translation = ?
             AND v.book_id BETWEEN ? AND ?

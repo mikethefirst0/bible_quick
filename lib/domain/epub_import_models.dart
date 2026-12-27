@@ -93,6 +93,8 @@ class EpubImportReport {
     required this.chaptersCount,
     required this.versesCount,
     required this.missingVerses,
+    this.footnotesCount = 0,
+    this.headingsCount = 0,
   });
 
   /// Number of imported books (expected 66).
@@ -106,6 +108,14 @@ class EpubImportReport {
 
   /// Verses absent from the EPUB (e.g. skipped verse numbers).
   final List<MissingVerseEntry> missingVerses;
+
+  /// Number of footnotes imported alongside verses (0 when the EPUB layout
+  /// carries no footnotes).
+  final int footnotesCount;
+
+  /// Number of chapter headings/superscriptions imported alongside verses
+  /// (0 when the EPUB layout carries no headings).
+  final int headingsCount;
 }
 
 /// Exception thrown when an EPUB fails structural or content validation.
