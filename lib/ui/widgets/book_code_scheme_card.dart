@@ -71,7 +71,7 @@ class BookCodeSchemeCard extends StatelessWidget {
       BibleTranslation.vostochniy ||
       BibleTranslation.srp => ('М', _ruBranches),
       BibleTranslation.nwtEn => ('M', _enBranches),
-      BibleTranslation.nwtCv => ('М', _cvBranches),
+      BibleTranslation.nwtCv || BibleTranslation.chuvash => ('М', _cvBranches),
     };
   }
 

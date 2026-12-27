@@ -36,6 +36,14 @@ class VerseSelectionController {
     return selectedVerseNumbers;
   }
 
+  /// Replaces the selection with [verseNumbers] and returns it.
+  Set<int> replaceWith(Iterable<int> verseNumbers) {
+    _selected
+      ..clear()
+      ..addAll(verseNumbers);
+    return selectedVerseNumbers;
+  }
+
   /// Selects all verses in [chapterVerses] between [startVerse] and [endVerse]
   /// inclusive, regardless of order, and returns the updated set.
   Set<int> selectRange(

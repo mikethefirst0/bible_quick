@@ -173,8 +173,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
   final GlobalKey _highlightedVerseKey = GlobalKey();
   Timer? _highlightTimer;
   double _horizontalDragDx = 0;
-  final Map<int, _VerseTouchTracker> _verseTouchTrackers =
-      <int, _VerseTouchTracker>{};
+  final Map<int, Offset> _activePointers = <int, Offset>{};
+  final Map<int, int?> _pointerStartVerses = <int, int?>{};
+  final Set<int> _twoFingerPointers = <int>{};
+  final Map<int, GlobalKey> _verseKeys = <int, GlobalKey>{};
+  bool _twoFingerSelectionActive = false;
+  bool _twoFingerCancelled = false;
+  bool _suppressTileGestures = false;
+  int? _twoFingerAnchorVerse;
+  int? _twoFingerHoveredVerse;
+  Set<int> _twoFingerBaseSelection = const <int>{};
 
   @override
   void initState() {
@@ -195,7 +203,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         oldWidget.chapter != widget.chapter;
     if (chapterChanged) {
       _selectionNotifier.clear();
-      _verseTouchTrackers.clear();
+      _resetGestureTracking();
     }
 
     if (chapterChanged ||
@@ -523,55 +531,201 @@ class _ReaderScreenState extends State<ReaderScreen> {
     _selectionNotifier.clear();
   }
 
-  _VerseTouchTracker _touchTrackerFor(int verseNumber) {
-    return _verseTouchTrackers.putIfAbsent(
-      verseNumber,
-      () => _VerseTouchTracker(),
+  void _resetGestureTracking() {
+    _activePointers.clear();
+    _pointerStartVerses.clear();
+    _twoFingerPointers.clear();
+    _twoFingerSelectionActive = false;
+    _twoFingerCancelled = false;
+    _suppressTileGestures = false;
+    _twoFingerAnchorVerse = null;
+    _twoFingerHoveredVerse = null;
+    _twoFingerBaseSelection = const <int>{};
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    _activePointers[event.pointer] = event.position;
+    _pointerStartVerses[event.pointer] = _verseAtPosition(
+      event.position,
+      requireDirectHit: true,
     );
-  }
-
-  void _handleVersePointerDown(int verseNumber, PointerDownEvent event) {
-    _touchTrackerFor(verseNumber).onPointerDown(event);
-  }
-
-  void _handleVersePointerMove(int verseNumber, PointerMoveEvent event) {
-    _touchTrackerFor(verseNumber).onPointerMove(event);
-  }
-
-  void _handleVersePointerUp(int verseNumber, PointerUpEvent event) {
-    final tracker = _touchTrackerFor(verseNumber);
-    tracker.onPointerUp(event);
-    if (tracker.takeTwoFingerTap()) {
-      final verse = _verseByNumber(verseNumber);
-      if (verse != null) {
-        unawaited(_handleTwoFingerTap(verse));
+    if (_activePointers.length == 2 && !_twoFingerSelectionActive) {
+      int? anchor;
+      for (final startVerse in _pointerStartVerses.values) {
+        if (startVerse != null) {
+          anchor = startVerse;
+          break;
+        }
+      }
+      if (anchor != null) {
+        _beginTwoFingerSelection(anchor);
       }
     }
   }
 
-  void _handleVersePointerCancel(int verseNumber, PointerCancelEvent event) {
-    _touchTrackerFor(verseNumber).onPointerCancel(event);
-  }
-
-  Verse? _verseByNumber(int verseNumber) {
-    for (final verse in widget.verses) {
-      if (verse.verse == verseNumber) {
-        return verse;
-      }
-    }
-    return null;
-  }
-
-  Future<void> _handleTwoFingerTap(Verse verse) async {
-    HapticFeedback.selectionClick();
-    if (!_selectionNotifier.isSelected(verse.verse)) {
-      _selectionNotifier.toggle(verse.verse);
-    }
-    final targetVerses = _selectionNotifier.selectedVersesFrom(widget.verses);
-    if (targetVerses.isEmpty) {
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (!_activePointers.containsKey(event.pointer)) {
       return;
     }
-    await _copyVerses(targetVerses);
+    _activePointers[event.pointer] = event.position;
+    if (!_twoFingerSelectionActive) {
+      // Keep the start verse current before a second finger lands.
+      _pointerStartVerses[event.pointer] = _verseAtPosition(
+        event.position,
+        requireDirectHit: true,
+      );
+      return;
+    }
+    if (!_twoFingerPointers.contains(event.pointer)) {
+      return;
+    }
+    _updateTwoFingerTarget();
+  }
+
+  void _handlePointerUp(PointerUpEvent event) {
+    final tracked = _activePointers.remove(event.pointer) != null;
+    _pointerStartVerses.remove(event.pointer);
+    if (!tracked) {
+      return;
+    }
+    if (!_twoFingerSelectionActive) {
+      if (_activePointers.isEmpty) {
+        _pointerStartVerses.clear();
+      }
+      return;
+    }
+    if (!_twoFingerPointers.remove(event.pointer)) {
+      return;
+    }
+    if (_twoFingerPointers.isNotEmpty) {
+      return;
+    }
+    _finishTwoFingerSelection(copy: !_twoFingerCancelled);
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    _activePointers.remove(event.pointer);
+    _pointerStartVerses.remove(event.pointer);
+    if (!_twoFingerSelectionActive) {
+      return;
+    }
+    if (_twoFingerPointers.remove(event.pointer)) {
+      _twoFingerCancelled = true;
+      if (_twoFingerPointers.isEmpty) {
+        _finishTwoFingerSelection(copy: false);
+      }
+    }
+  }
+
+  void _beginTwoFingerSelection(int anchorVerse) {
+    final baseSelection = Set<int>.of(_selectionNotifier.value);
+    _twoFingerSelectionActive = true;
+    _twoFingerCancelled = false;
+    _suppressTileGestures = true;
+    _twoFingerPointers
+      ..clear()
+      ..addAll(_activePointers.keys.take(2));
+    _twoFingerAnchorVerse = anchorVerse;
+    _twoFingerHoveredVerse = anchorVerse;
+    _twoFingerBaseSelection = baseSelection;
+    HapticFeedback.selectionClick();
+    _selectionNotifier.replaceWith(<int>{...baseSelection, anchorVerse});
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _updateTwoFingerTarget() {
+    final positions = <Offset>[
+      for (final pointer in _twoFingerPointers)
+        if (_activePointers[pointer] != null) _activePointers[pointer]!,
+    ];
+    if (positions.isEmpty) {
+      return;
+    }
+    var sumX = 0.0;
+    var sumY = 0.0;
+    for (final position in positions) {
+      sumX += position.dx;
+      sumY += position.dy;
+    }
+    final centroid = Offset(sumX / positions.length, sumY / positions.length);
+    final targetVerse = _verseAtPosition(centroid);
+    final anchorVerse = _twoFingerAnchorVerse;
+    if (targetVerse == null ||
+        anchorVerse == null ||
+        targetVerse == _twoFingerHoveredVerse) {
+      return;
+    }
+    _twoFingerHoveredVerse = targetVerse;
+    final lower = anchorVerse <= targetVerse ? anchorVerse : targetVerse;
+    final upper = anchorVerse <= targetVerse ? targetVerse : anchorVerse;
+    final nextSelection = <int>{..._twoFingerBaseSelection};
+    for (final verse in widget.verses) {
+      if (verse.verse >= lower && verse.verse <= upper) {
+        nextSelection.add(verse.verse);
+      }
+    }
+    HapticFeedback.selectionClick();
+    _selectionNotifier.replaceWith(nextSelection);
+  }
+
+  void _finishTwoFingerSelection({required bool copy}) {
+    final wasActive = _twoFingerSelectionActive;
+    _twoFingerSelectionActive = false;
+    _twoFingerCancelled = false;
+    _twoFingerPointers.clear();
+    _twoFingerAnchorVerse = null;
+    _twoFingerHoveredVerse = null;
+    _twoFingerBaseSelection = const <int>{};
+    _pointerStartVerses.clear();
+    if (!mounted) {
+      _suppressTileGestures = false;
+      return;
+    }
+    // Re-enable scrolling as soon as the fingers have left the screen.
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _suppressTileGestures = false;
+    });
+    if (!wasActive || !copy) {
+      return;
+    }
+    final selectedVerses = _selectionNotifier.selectedVersesFrom(widget.verses);
+    if (selectedVerses.isNotEmpty) {
+      unawaited(_copyVerses(selectedVerses));
+    }
+  }
+
+  int? _verseAtPosition(Offset position, {bool requireDirectHit = false}) {
+    int? nearestVerse;
+    double nearestDistance = double.infinity;
+    for (final verse in widget.verses) {
+      final renderObject = _verseKeys[verse.verse]?.currentContext
+          ?.findRenderObject();
+      if (renderObject is! RenderBox || !renderObject.hasSize) {
+        continue;
+      }
+      final rect = renderObject.localToGlobal(Offset.zero) & renderObject.size;
+      if (rect.contains(position)) {
+        return verse.verse;
+      }
+      if (requireDirectHit) {
+        continue;
+      }
+      final dx = position.dx < rect.left
+          ? rect.left - position.dx
+          : (position.dx > rect.right ? position.dx - rect.right : 0.0);
+      final dy = position.dy < rect.top
+          ? rect.top - position.dy
+          : (position.dy > rect.bottom ? position.dy - rect.bottom : 0.0);
+      final distance = dx * dx + dy * dy;
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestVerse = verse.verse;
+      }
+    }
+    return requireDirectHit ? null : nearestVerse;
   }
 
   void _handleHorizontalDragEnd(DragEndDetails details) {
@@ -645,186 +799,201 @@ class _ReaderScreenState extends State<ReaderScreen> {
         return Focus(
           autofocus: true,
           onKeyEvent: _handleHardwareKeyEvent,
-          child: Scaffold(
-            appBar: AppBar(
-              leading: inSelectionMode
-                  ? IconButton(
-                      key: const Key('clear_selection_button'),
-                      tooltip: 'Снять выделение',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: const Icon(Icons.close),
-                      onPressed: _selectionNotifier.clear,
-                    )
-                  : null,
-              title: inSelectionMode || widget.verses.isEmpty
-                  ? Text(
-                      inSelectionMode
-                          ? 'Выбрано: ${selectedVerses.length}'
-                          : '${widget.book.name} ${widget.chapter}',
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  : ReaderCollapsingTitle(
-                      controller: _scrollController,
-                      text: '${widget.book.name} ${widget.chapter}',
-                    ),
-              bottom: widget.verses.isEmpty
-                  ? null
-                  : ReaderProgressBar(controller: _scrollController),
-              actions: inSelectionMode
-                  ? <Widget>[
-                      IconButton(
-                        key: const Key('selection_copy_button'),
-                        tooltip: 'Копировать',
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: _handlePointerDown,
+            onPointerMove: _handlePointerMove,
+            onPointerUp: _handlePointerUp,
+            onPointerCancel: _handlePointerCancel,
+            child: Scaffold(
+              appBar: AppBar(
+                leading: inSelectionMode
+                    ? IconButton(
+                        key: const Key('clear_selection_button'),
+                        tooltip: 'Снять выделение',
                         constraints: const BoxConstraints(
                           minWidth: 48,
                           minHeight: 48,
                         ),
-                        icon: const Icon(Icons.copy),
-                        onPressed: () {
-                          final selected = _selectionNotifier
-                              .selectedVersesFrom(widget.verses);
-                          _copyVerses(selected);
-                        },
+                        icon: const Icon(Icons.close),
+                        onPressed: _selectionNotifier.clear,
+                      )
+                    : null,
+                title: inSelectionMode || widget.verses.isEmpty
+                    ? Text(
+                        inSelectionMode
+                            ? 'Выбрано: ${selectedVerses.length}'
+                            : '${widget.book.name} ${widget.chapter}',
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    : ReaderCollapsingTitle(
+                        controller: _scrollController,
+                        text: '${widget.book.name} ${widget.chapter}',
                       ),
-                    ]
-                  : <Widget>[
-                      if (widget.footnotes.isNotEmpty)
+                bottom: widget.verses.isEmpty
+                    ? null
+                    : ReaderProgressBar(controller: _scrollController),
+                actions: inSelectionMode
+                    ? <Widget>[
                         IconButton(
-                          key: const Key('reader_footnotes_button'),
-                          tooltip: 'Сноски главы',
+                          key: const Key('selection_copy_button'),
+                          tooltip: 'Копировать',
                           constraints: const BoxConstraints(
                             minWidth: 48,
                             minHeight: 48,
                           ),
-                          icon: const Icon(Icons.notes),
-                          onPressed: _openChapterFootnotes,
+                          icon: const Icon(Icons.copy),
+                          onPressed: () {
+                            final selected = _selectionNotifier
+                                .selectedVersesFrom(widget.verses);
+                            _copyVerses(selected);
+                          },
                         ),
-                      if (widget.activeTranslation != null &&
-                          widget.onToggleTranslation != null)
-                        Tooltip(
-                          message: 'Переключить перевод',
-                          child: TextButton(
-                            key: const Key('reader_translation_toggle'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
+                      ]
+                    : <Widget>[
+                        if (widget.footnotes.isNotEmpty)
+                          IconButton(
+                            key: const Key('reader_footnotes_button'),
+                            tooltip: 'Сноски главы',
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
                             ),
-                            onPressed: widget.onToggleTranslation,
-                            child: Text(
-                              widget.activeTranslation!.shortLabel,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: colorScheme.primary,
+                            icon: const Icon(Icons.notes),
+                            onPressed: _openChapterFootnotes,
+                          ),
+                        if (widget.activeTranslation != null &&
+                            widget.onToggleTranslation != null)
+                          Tooltip(
+                            message: 'Переключить перевод',
+                            child: TextButton(
+                              key: const Key('reader_translation_toggle'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                              ),
+                              onPressed: widget.onToggleTranslation,
+                              child: Text(
+                                widget.activeTranslation!.shortLabel,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.primary,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      if (widget.onOpenSettings != null)
-                        IconButton(
-                          key: const Key('reader_settings_button'),
-                          tooltip: 'Настройки чтения',
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
+                        if (widget.onOpenSettings != null)
+                          IconButton(
+                            key: const Key('reader_settings_button'),
+                            tooltip: 'Настройки чтения',
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: const Icon(Icons.tune),
+                            onPressed: widget.onOpenSettings,
                           ),
-                          icon: const Icon(Icons.tune),
-                          onPressed: widget.onOpenSettings,
-                        ),
-                    ],
-            ),
-            body: WarmFilterOverlay(
-              enabled: widget.settings.warmFilter,
-              child: SafeArea(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onHorizontalDragStart: (_) => _horizontalDragDx = 0,
-                  onHorizontalDragUpdate: (details) {
-                    _horizontalDragDx += details.delta.dx;
-                  },
-                  onHorizontalDragEnd: _handleHorizontalDragEnd,
-                  child: SizedBox.expand(
-                    child: widget.verses.isEmpty
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Icon(
-                                    Icons.menu_book_outlined,
-                                    size: 48,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    'Стихи не найдены',
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'В выбранном переводе эта глава пока отсутствует.',
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
+                      ],
+              ),
+              body: WarmFilterOverlay(
+                enabled: widget.settings.warmFilter,
+                child: SafeArea(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragStart: (_) => _horizontalDragDx = 0,
+                    onHorizontalDragUpdate: (details) {
+                      _horizontalDragDx += details.delta.dx;
+                    },
+                    onHorizontalDragEnd: _handleHorizontalDragEnd,
+                    child: SizedBox.expand(
+                      child: widget.verses.isEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.menu_book_outlined,
+                                      size: 48,
                                       color: colorScheme.onSurfaceVariant,
                                     ),
-                                  ),
-                                  if (widget.onToggleTranslation !=
-                                      null) ...<Widget>[
-                                    const SizedBox(height: 16),
-                                    FilledButton.tonalIcon(
-                                      key: const Key(
-                                        'empty_chapter_switch_translation_button',
-                                      ),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(48, 48),
-                                      ),
-                                      onPressed: widget.onToggleTranslation,
-                                      icon: const Icon(Icons.translate),
-                                      label: const Text('Переключить перевод'),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Стихи не найдены',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          )
-                        : ValueListenableBuilder<bool>(
-                            valueListenable: _highlightActive,
-                            builder: (context, highlightActive, _) {
-                              return SingleChildScrollView(
-                                controller: _scrollController,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                child: ResponsiveContainer(
-                                  maxWidth: widget.settings.readingWidth,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: <Widget>[
-                                      ReaderLargeHeader(
-                                        bookName: widget.book.name,
-                                        chapter: widget.chapter,
-                                      ),
-                                      ..._buildChapterContent(
-                                        selectedVerses: selectedVerses,
-                                        highlightActive: highlightActive,
-                                        verseTextStyle: verseTextStyle,
-                                        theme: theme,
-                                        colorScheme: colorScheme,
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'В выбранном переводе эта глава пока отсутствует.',
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    if (widget.onToggleTranslation !=
+                                        null) ...<Widget>[
+                                      const SizedBox(height: 16),
+                                      FilledButton.tonalIcon(
+                                        key: const Key(
+                                          'empty_chapter_switch_translation_button',
+                                        ),
+                                        style: FilledButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                        ),
+                                        onPressed: widget.onToggleTranslation,
+                                        icon: const Icon(Icons.translate),
+                                        label: const Text(
+                                          'Переключить перевод',
+                                        ),
                                       ),
                                     ],
-                                  ),
+                                  ],
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            )
+                          : ValueListenableBuilder<bool>(
+                              valueListenable: _highlightActive,
+                              builder: (context, highlightActive, _) {
+                                return SingleChildScrollView(
+                                  controller: _scrollController,
+                                  physics: _twoFingerSelectionActive
+                                      ? const NeverScrollableScrollPhysics()
+                                      : null,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  child: ResponsiveContainer(
+                                    maxWidth: widget.settings.readingWidth,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: <Widget>[
+                                        ReaderLargeHeader(
+                                          bookName: widget.book.name,
+                                          chapter: widget.chapter,
+                                        ),
+                                        ..._buildChapterContent(
+                                          selectedVerses: selectedVerses,
+                                          highlightActive: highlightActive,
+                                          verseTextStyle: verseTextStyle,
+                                          theme: theme,
+                                          colorScheme: colorScheme,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -1097,157 +1266,147 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
 
     final superscriptSize = (widget.settings.fontSize * 0.65).clamp(10.0, 16.0);
+    final verseKey = _verseKeys.putIfAbsent(verse.verse, () => GlobalKey());
 
     return Padding(
       key: isTarget ? _highlightedVerseKey : null,
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: AnimatedContainer(
+        key: verseKey,
         duration: const Duration(milliseconds: 600),
         curve: Curves.easeOut,
         decoration: BoxDecoration(
           color: backgroundColor,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) => _handleVersePointerDown(verse.verse, event),
-          onPointerMove: (event) => _handleVersePointerMove(verse.verse, event),
-          onPointerUp: (event) => _handleVersePointerUp(verse.verse, event),
-          onPointerCancel: (event) =>
-              _handleVersePointerCancel(verse.verse, event),
-          child: Material(
-            color: Colors.transparent,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            key: Key('verse_tile_${verse.verse}'),
             borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              key: Key('verse_tile_${verse.verse}'),
-              borderRadius: BorderRadius.circular(8),
-              onTap: () {
-                if (_touchTrackerFor(verse.verse).consumeSuppressedTap()) {
-                  return;
-                }
-                _selectionNotifier.toggle(verse.verse);
-              },
-              onLongPress: () {
-                if (_touchTrackerFor(verse.verse).isMultiTouch) {
-                  return;
-                }
-                _handleVerseLongPress(verse);
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text.rich(
-                              TextSpan(
-                                style: verseTextStyle,
-                                children: <InlineSpan>[
-                                  WidgetSpan(
-                                    alignment: PlaceholderAlignment.top,
-                                    child: Transform.translate(
-                                      offset: const Offset(0, -3),
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 4,
-                                        ),
-                                        child: MetallicStatic(
-                                          child: Text(
-                                            '${verse.verse}',
-                                            key: Key(
-                                              'verse_number_${verse.verse}',
-                                            ),
-                                            style: TextStyle(
-                                              fontSize: superscriptSize,
-                                              fontWeight: FontWeight.w700,
-                                              color: colorScheme.primary,
-                                              height: 1.0,
-                                            ),
+            onTap: () {
+              if (_suppressTileGestures) {
+                return;
+              }
+              _selectionNotifier.toggle(verse.verse);
+            },
+            onLongPress: () {
+              if (_suppressTileGestures) {
+                return;
+              }
+              _handleVerseLongPress(verse);
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text.rich(
+                            TextSpan(
+                              style: verseTextStyle,
+                              children: <InlineSpan>[
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.top,
+                                  child: Transform.translate(
+                                    offset: const Offset(0, -3),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: MetallicStatic(
+                                        child: Text(
+                                          '${verse.verse}',
+                                          key: Key(
+                                            'verse_number_${verse.verse}',
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: superscriptSize,
+                                            fontWeight: FontWeight.w700,
+                                            color: colorScheme.primary,
+                                            height: 1.0,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                  for (final segment in textSegments)
-                                    ..._buildSegmentSpans(
-                                      segment,
-                                      searchMatches,
-                                      verseFootnotes,
-                                      verse.text.length,
-                                      theme,
-                                      colorScheme,
-                                    ),
-                                ],
-                              ),
+                                ),
+                                for (final segment in textSegments)
+                                  ..._buildSegmentSpans(
+                                    segment,
+                                    searchMatches,
+                                    verseFootnotes,
+                                    verse.text.length,
+                                    theme,
+                                    colorScheme,
+                                  ),
+                              ],
                             ),
-                            if (verseNote != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: InkWell(
-                                  key: Key('verse_note_preview_${verse.verse}'),
-                                  borderRadius: BorderRadius.circular(6),
-                                  onTap: widget.onEditNote == null
-                                      ? null
-                                      : () => widget.onEditNote!(verse),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 2,
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: <Widget>[
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 2,
-                                          ),
-                                          child: Icon(
-                                            Icons.sticky_note_2_outlined,
-                                            size: 14,
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
+                          ),
+                          if (verseNote != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: InkWell(
+                                key: Key('verse_note_preview_${verse.verse}'),
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: widget.onEditNote == null
+                                    ? null
+                                    : () => widget.onEditNote!(verse),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Icon(
+                                          Icons.sticky_note_2_outlined,
+                                          size: 14,
+                                          color: colorScheme.onSurfaceVariant,
                                         ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            verseNote,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                          ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          verseNote,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
                                         ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
-                          ],
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (verseBookmarked)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 4),
+                        child: Icon(
+                          Icons.bookmark,
+                          key: Key('verse_bookmarked_icon_${verse.verse}'),
+                          size: 16,
+                          color: colorScheme.primary,
                         ),
                       ),
-                      if (verseBookmarked)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 8, top: 4),
-                          child: Icon(
-                            Icons.bookmark,
-                            key: Key('verse_bookmarked_icon_${verse.verse}'),
-                            size: 16,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -1255,62 +1414,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
         ),
       ),
     );
-  }
-}
-
-class _VerseTouchTracker {
-  static const double _tapSlop = 18;
-
-  final Map<int, Offset> _downPositions = <int, Offset>{};
-  bool _moved = false;
-  bool _multiTouch = false;
-  bool _suppressTap = false;
-
-  bool get isMultiTouch => _multiTouch;
-
-  void onPointerDown(PointerDownEvent event) {
-    _downPositions[event.pointer] = event.position;
-    if (_downPositions.length >= 2) {
-      _multiTouch = true;
-      _suppressTap = true;
-    }
-  }
-
-  void onPointerMove(PointerMoveEvent event) {
-    final down = _downPositions[event.pointer];
-    if (down == null) {
-      return;
-    }
-    if ((event.position - down).distance > _tapSlop) {
-      _moved = true;
-    }
-  }
-
-  void onPointerUp(PointerUpEvent event) {
-    _downPositions.remove(event.pointer);
-  }
-
-  void onPointerCancel(PointerCancelEvent event) {
-    _downPositions.remove(event.pointer);
-    _moved = true;
-  }
-
-  bool consumeSuppressedTap() {
-    if (!_suppressTap) {
-      return false;
-    }
-    _suppressTap = false;
-    return true;
-  }
-
-  bool takeTwoFingerTap() {
-    final completed = _downPositions.isEmpty && _multiTouch && !_moved;
-    if (_downPositions.isEmpty) {
-      _multiTouch = false;
-      _moved = false;
-      _suppressTap = false;
-    }
-    return completed;
   }
 }
 

@@ -6,10 +6,14 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
+import 'chuvash_bible_epub_parser.dart';
 import 'epub_import_models.dart';
 import 'epub_parser.dart' show ParsedEpub;
 import 'models/book.dart';
 import 'models/verse.dart';
+import 'verse_label.dart';
+
+export 'verse_label.dart';
 
 /// EPUB layouts of non-JW editions described in `docs/EPUB_SPEC.md`.
 enum CustomEpubFormat {
@@ -18,6 +22,10 @@ enum CustomEpubFormat {
 
   /// «Современный русский перевод» (РБО, 2011), see EPUB_SPEC section 8.
   srp,
+
+  /// Chuvash Bible (Synodal canon, 66 books), see EPUB_SPEC section
+  /// "Chuvash Bible EPUB".
+  chuvash,
 }
 
 /// Book headings of «Восточный перевод» mapped to `books.csv` ids.
@@ -170,35 +178,8 @@ final RegExp _whitespace = RegExp(r'\s+');
 final RegExp _vostChapterHeading = RegExp(r'^(?:Глава|Песнь|Иохан) (\d+)\b');
 final RegExp _srpChapterHeading = RegExp(r'^Глава (\d+)$');
 final RegExp _digitsOnly = RegExp(r'^\d+$');
-final RegExp _verseLabel = RegExp(r'^(\d+)[а-яa-z]?(?:[-–~](\d+)?[а-яa-z]?)?$');
 final RegExp _leadingNumber = RegExp(r'^\s*(\d+)\s*');
 const Set<String> _voidTags = {'br', 'hr', 'img', 'meta', 'link', 'input'};
-
-/// Parsed verse label: «4», «4-5», «6б-11», «З» (Cyrillic Ze typo for 3).
-class VerseLabel {
-  /// Creates a [VerseLabel].
-  const VerseLabel(this.start, this.end);
-
-  /// First verse number.
-  final int start;
-
-  /// Last verse number of a merged range, equal to [start] otherwise.
-  final int end;
-
-  /// Parses [raw] or returns `null` for footnote letters and other markers.
-  static VerseLabel? tryParse(String raw) {
-    final cleaned = raw
-        .replaceAll('З', '3')
-        .replaceAll(_whitespace, '')
-        .toLowerCase();
-    final m = _verseLabel.firstMatch(cleaned);
-    if (m == null) return null;
-    final start = int.parse(m.group(1)!);
-    final end = m.group(2) == null ? start : int.parse(m.group(2)!);
-    if (start <= 0) return null;
-    return VerseLabel(start, end < start ? start : end);
-  }
-}
 
 sealed class _Token {
   const _Token();
@@ -298,6 +279,27 @@ ParsedEpub parseCustomBibleEpubBytes(
     throw const EpubValidationException('OPF spine is empty.');
   }
 
+  if (format == CustomEpubFormat.chuvash) {
+    final documentsByCode = <String, String>{};
+    for (final path in spine) {
+      final code = p.posix.basenameWithoutExtension(path);
+      if (!chuvashBookCodeToId.containsKey(code)) continue;
+      onProgress?.call(
+        EpubImportProgress(
+          stage: EpubImportStage.parsingChapters,
+          current: documentsByCode.length,
+          total: chuvashBookCodeToId.length,
+          message: 'Parsing ${p.posix.basename(path)}...',
+        ),
+      );
+      documentsByCode[code] = readUtf8(path);
+    }
+    return parseChuvashBibleXhtmlDocuments(
+      documentsByCode,
+      expectedBooks: expectedBooks,
+    );
+  }
+
   final tokens = <_Token>[];
   for (var i = 0; i < spine.length; i++) {
     onProgress?.call(
@@ -322,6 +324,13 @@ ParsedEpub parseCustomXhtmlDocuments(
   required CustomEpubFormat format,
   required List<Book> expectedBooks,
 }) {
+  if (format == CustomEpubFormat.chuvash) {
+    throw ArgumentError.value(
+      format,
+      'format',
+      'Use parseChuvashBibleXhtmlDocuments for the Chuvash EPUB format.',
+    );
+  }
   final tokens = <_Token>[];
   for (final doc in xhtmlDocuments) {
     _tokenize(doc, format, tokens);
@@ -371,6 +380,8 @@ void _tokenize(String xhtml, CustomEpubFormat format, List<_Token> sink) {
     final tag = node.localName ?? '';
     final classes = node.classes;
     switch (format) {
+      case CustomEpubFormat.chuvash:
+        return;
       case CustomEpubFormat.vostochniy:
         if (tag == 'h1') return;
         if (tag == 'h2') {

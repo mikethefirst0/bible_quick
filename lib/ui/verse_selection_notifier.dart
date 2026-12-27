@@ -25,6 +25,11 @@ class VerseSelectionNotifier extends ValueNotifier<Set<int>> {
     value = _controller.selectOnly(verseNumber);
   }
 
+  /// Replaces current selection with [verseNumbers] and notifies listeners.
+  void replaceWith(Iterable<int> verseNumbers) {
+    value = _controller.replaceWith(verseNumbers);
+  }
+
   /// Selects all verses in [chapterVerses] between [startVerse] and [endVerse].
   void selectRange(int startVerse, int endVerse, List<Verse> chapterVerses) {
     value = _controller.selectRange(startVerse, endVerse, chapterVerses);

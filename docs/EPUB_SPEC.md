@@ -349,3 +349,8 @@ Source: inspected from the user-provided file on 2026-12-27. Never commit the fi
 - Ignore: `<div class="book_chapters">` (chapter nav), empty anchors `<a id="GBS.*">` (page markers), `&nbsp;` -> normal space.
 - Canon: Synodal order, EXCLUDING deuterocanonical/apocrypha. Skip codes: 1ES 2ES TOB JDT WIS SIR BAR LJE 1MA 2MA 3MA. Import the remaining 66 books.
 - Open question: whether EST/DAN contain Greek additions inline — verify during implementation; if found, record as blocker, do not guess.
+### Chuvash EPUB decisions (user, 2026-12-27)
+1. Drop non-canonical additions: DAN chapters 13-14 and DAN 3:24-90 (Greek additions; the canonical DAN 3 ends at its original last verse, renumbering not applied, i.e. keep verses 1-23 and 91-end as present in the file), EST unnumbered blocks (any text not under a verse label), PSA 151.
+2. Import footnotes: `a.note_link.f` (text "#", href="#notetarget_N", id="notelink_N") inside verses marks a footnote anchor; strip the "#" from verse text and attach the note to the current verse. Note body: `p.note_body.f[id="notetarget_N"]` at end of the book file, outside `div.chapter`; content = `span.fr` (reference) + `span.ft` (text). Store like NWT footnotes (F5).
+3. Verse ranges "N-M" in a verse label: store as one merged verse; text goes to verse N, verses N+1..M are recorded in `missingVerses`.
+4. Paragraphs: `p.q` (poetry lines) and `p.pmr` (e.g. "Мухтав:") belong to the current verse, joined with "\n". Empty `p.b` paragraphs are skipped.

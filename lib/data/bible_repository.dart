@@ -8,6 +8,7 @@ import '../domain/input_controller.dart';
 import '../domain/memorization/memory_models.dart';
 import '../domain/memorization/memory_progress.dart';
 import '../domain/models/app_settings.dart';
+import '../domain/models/bible_record.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
 import '../domain/models/bookmark.dart';
@@ -683,6 +684,75 @@ class BibleRepository {
       orderBy: 'created_at DESC, id DESC',
     );
     return rows.map(Bookmark.fromMap).toList(growable: false);
+  }
+
+  /// Inserts a personal Bible record and returns the persisted row.
+  Future<BibleRecord> addBibleRecord({
+    required String text,
+    int? createdAt,
+    int? updatedAt,
+  }) async {
+    final timestamp = createdAt ?? DateTime.now().millisecondsSinceEpoch;
+    final editedAt = updatedAt ?? timestamp;
+    final id = await _db.insert(
+      BibleDatabase.bibleRecordsTable,
+      <String, Object?>{
+        'text': text,
+        'created_at': timestamp,
+        'updated_at': editedAt,
+      },
+    );
+    return BibleRecord(
+      id: id,
+      text: text,
+      createdAt: timestamp,
+      updatedAt: editedAt,
+    );
+  }
+
+  /// Updates the text and edit timestamp of record [id], or returns `null`
+  /// when no row with that ID exists.
+  Future<BibleRecord?> updateBibleRecord({
+    required int id,
+    required String text,
+    int? updatedAt,
+  }) async {
+    final editedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+    final changed = await _db.update(
+      BibleDatabase.bibleRecordsTable,
+      <String, Object?>{'text': text, 'updated_at': editedAt},
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+    );
+    if (changed == 0) {
+      return null;
+    }
+    final rows = await _db.query(
+      BibleDatabase.bibleRecordsTable,
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : BibleRecord.fromMap(rows.first);
+  }
+
+  /// Deletes the personal Bible record with [id]; returns `true` if removed.
+  Future<bool> deleteBibleRecord(int id) async {
+    final deletedCount = await _db.delete(
+      BibleDatabase.bibleRecordsTable,
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+    );
+    return deletedCount > 0;
+  }
+
+  /// Returns all personal Bible records ordered by last edit descending.
+  Future<List<BibleRecord>> listBibleRecords() async {
+    final rows = await _db.query(
+      BibleDatabase.bibleRecordsTable,
+      orderBy: 'updated_at DESC, id DESC',
+    );
+    return rows.map(BibleRecord.fromMap).toList(growable: false);
   }
 
   /// Records a recently opened passage and caps stored history at [maxItems].

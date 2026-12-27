@@ -67,7 +67,7 @@ void main() {
     expect(opened?.verse, 5);
   });
 
-  testWidgets('verse grid: one tap opens the verse, grid stays for the next', (
+  testWidgets('verse grid: opening a verse resets the input for the next', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 915);
@@ -99,18 +99,84 @@ void main() {
     expect(opened.single.book.id, 1);
     expect(opened.single.chapter, 3);
     expect(opened.single.verse, 5);
-    // Still on the verse grid of the same chapter.
-    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+    // Returning from the reader lands on an empty book list.
+    expect(find.byKey(const Key('verse_grid_keypad')), findsNothing);
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('input_display_text'))).data,
+      'Книга',
+    );
 
+    Future<void> reachVerseGrid() async {
+      await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+      await tester.pump();
+    }
+
+    await reachVerseGrid();
     await tester.tap(find.byKey(const Key('verse_grid_whole_chapter')));
     await tester.pump();
     expect(opened.last.chapter, 3);
     expect(opened.last.verse, isNull);
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('input_display_text'))).data,
+      'Книга',
+    );
 
-    // Digits are still available for ranges; back returns to chapters.
+    // Digits are still available for ranges.
+    await reachVerseGrid();
     await tester.tap(find.byKey(const Key('verse_grid_digits')));
     await tester.pump();
     expect(find.byKey(const Key('num_open_key')), findsOneWidget);
+  });
+
+  testWidgets('system back from the reader shows an empty verse input', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => QuickInputScreen(
+            books: allBooks,
+            bookGridInput: true,
+            maxVersesByChapter: const <({int bookId, int chapter}), int>{
+              (bookId: 1, chapter: 3): 24,
+            },
+            onOpenReference: (ref) {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    body: Center(child: Text('verse ${ref.verse}')),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('verse_grid_tile_5')));
+    await tester.pumpAndSettle();
+    expect(find.text('verse 5'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('verse 5'), findsNothing);
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+    expect(find.byKey(const Key('verse_grid_keypad')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('input_display_text'))).data,
+      'Книга',
+    );
   });
 
   testWidgets('verse grid back arrow returns to the chapter grid', (
@@ -419,11 +485,14 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
-    await tester.pump();
+    Future<void> reachVerseGrid() async {
+      await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chapter_grid_tile_3')));
+      await tester.pump();
+    }
 
+    await reachVerseGrid();
     await tester.longPress(find.byKey(const Key('verse_grid_tile_8')));
     await tester.pump();
     expect(find.text('От стиха 8 — нажмите последний стих'), findsOneWidget);
@@ -435,13 +504,16 @@ void main() {
     expect(opened.single.chapter, 3);
     expect(opened.single.verse, 5);
     expect(opened.single.endVerse, 8);
-    expect(find.byKey(const Key('verse_grid_keypad')), findsOneWidget);
+    // Opening the range resets the input for the next reference.
+    expect(find.byKey(const Key('verse_grid_keypad')), findsNothing);
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+
+    // System back first drops a half-picked range, then leaves the step.
+    await reachVerseGrid();
     expect(
       find.text('Удерживайте стих, чтобы выбрать диапазон'),
       findsOneWidget,
     );
-
-    // System back first drops a half-picked range, then leaves the step.
     await tester.longPress(find.byKey(const Key('verse_grid_tile_2')));
     await tester.pump();
     await tester.binding.handlePopRoute();
@@ -451,6 +523,7 @@ void main() {
     await tester.pump();
     expect(opened.last.verse, 2);
     expect(opened.last.endVerse, isNull);
+    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
   testWidgets('frequent books get one row above the canon', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
