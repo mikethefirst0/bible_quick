@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // CI passes the shared debug keystore explicitly so every APK of a release
+    // (per-ABI and universal) is signed with the same certificate as local
+    // builds; without the variable, release builds fall back to the debug key.
+    val ciKeystore = System.getenv("BQ_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (ciKeystore != null) {
+            create("ci") {
+                storeFile = file(ciKeystore)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (ciKeystore != null) "ci" else "debug")
         }
     }
 }
