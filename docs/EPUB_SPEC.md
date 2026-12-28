@@ -354,3 +354,17 @@ Source: inspected from the user-provided file on 2026-12-27. Never commit the fi
 2. Import footnotes: `a.note_link.f` (text "#", href="#notetarget_N", id="notelink_N") inside verses marks a footnote anchor; strip the "#" from verse text and attach the note to the current verse. Note body: `p.note_body.f[id="notetarget_N"]` at end of the book file, outside `div.chapter`; content = `span.fr` (reference) + `span.ft` (text). Store like NWT footnotes (F5).
 3. Verse ranges "N-M" in a verse label: store as one merged verse; text goes to verse N, verses N+1..M are recorded in `missingVerses`.
 4. Paragraphs: `p.q` (poetry lines) and `p.pmr` (e.g. "Мухтав:") belong to the current verse, joined with "\n". Empty `p.b` paragraphs are skipped.
+## 9. Translation detection for batch import (observed 2026-12-28)
+
+Read only `META-INF/container.xml` -> `content.opf` metadata. Values below were read from the real files (jw.org files downloaded via `GETPUBMEDIALINKS`, `tool/jw/`, gitignored).
+
+| File | `dc:title` | `dc:language` | `dc:creator` / `dc:publisher` | Translation |
+|---|---|---|---|---|
+| nwt (U) | `Перевод «Новый мир» (2021) (nwt-U)` | `ru` | `WATCHTOWER` | `nwt` |
+| nwt (E) | `New World Translation (nwt-E)` | `en` | `WATCHTOWER` | `nwtEn` |
+| nwt (CV) | `Bag-ong Kalibotang Hubad (nwt-CV)` | `ceb` (Cebuano, not Chuvash) | `WATCHTOWER` | not recognized |
+| vostochniy.epub | `Священное писание. Современный перевод (CARS)` | `ru` | `Восточный перевод. Biblica` | `vostochniy` |
+| sovremennyy.epub | `Библия. Современный русский перевод (РБО)` | `ru` | `Российское Библейское Общество` | `srp` |
+| Чув.Библия.epub | `БИБЛИ` | `cv` | `РАҪҪЕЙ БИБЛИ ПӖРЛӖХӖ`; entry `OEBPS/Text/MAT.xhtml` | `chuvash` |
+
+Anything else is skipped as unrecognized. A translation that is already imported is skipped, never overwritten (user decision, 2026-12-28).
