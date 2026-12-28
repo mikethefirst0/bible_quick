@@ -137,3 +137,4 @@
 
 - [x] Batch EPUB import with translation auto-detection (branch feat/batch-epub-import, not pushed): lib/domain/epub_translation_detector.dart (OPF metadata signatures, docs/EPUB_SPEC.md section 9), EpubImportNotifier.pickAndImportBatch, button 'pick_epub_batch_button' on ImportEpubScreen. Existing translations are skipped, unrecognized files are skipped. FOUND BUG: jw.org code 'CV' is Cebuano (dc:language ceb), so the nwtCv download button fetches Cebuano; correct Chuvash code is unknown - ask the user.
 - [x] Chuvash NWT jw.org code fixed CV -> CU (CV is Cebuano); detector recognizes '(nwt-CU)' as nwtCv. Real nwt_CU.epub imports: 66 books, 345 chapters, 10336 verses (partial translation).
+- [x] Released v1.8.0 (2026-12-28, PR #18 + version PR #19, tag v1.8.0): batch EPUB import + Chuvash NWT code CU. Universal APK installed on both phones.
