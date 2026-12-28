@@ -46,6 +46,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
     final otCount = widget.books.where((b) => b.id <= 39).length;
     final ntCount = widget.books.where((b) => b.id >= 40).length;
     final showFilters = otCount > 0 && ntCount > 0;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     final visibleBooks = switch (_filter) {
       _CodesFilter.all => widget.books,
@@ -57,9 +58,11 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
 
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.82,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+      child: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
             child: Row(
@@ -144,7 +147,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
           Expanded(
             child: ListView.separated(
               key: const Key('book_codes_list'),
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: EdgeInsets.fromLTRB(0, 4, 0, 4 + bottomInset),
               itemCount: visibleBooks.length,
               separatorBuilder: (_, _) => const Divider(height: 1, indent: 80),
               itemBuilder: (context, index) {
@@ -233,6 +236,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

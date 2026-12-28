@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/models/app_settings.dart';
 import 'app_page_transition.dart';
+import 'system_ui.dart';
 
 /// Gradient stops describing a polished metal surface used by
 /// selected states, the primary action, and the current verse.
@@ -120,6 +121,7 @@ abstract final class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: scaffold ?? scheme.surface,
         surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: AppSystemUi.overlayStyleFor(scheme.brightness),
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(

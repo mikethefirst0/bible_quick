@@ -42,12 +42,14 @@ import 'ui/reader_screen.dart';
 import 'ui/recent_passages_notifier.dart';
 import 'ui/search_screen.dart';
 import 'ui/settings_sheet.dart';
+import 'ui/system_ui.dart';
 import 'ui/verse_list_notifier.dart';
 import 'ui/verse_list_screen.dart';
 import 'ui/widgets/metallic_shimmer.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppSystemUi.enableEdgeToEdge();
   runApp(const BibleQuickApp());
 }
 
@@ -109,6 +111,7 @@ class _BibleQuickAppState extends State<BibleQuickApp> {
             return MaterialApp(
               title: 'Bib_Go',
               debugShowCheckedModeBanner: false,
+              builder: AppSystemUi.wrap,
               themeMode: AppTheme.resolveThemeMode(settings.themeMode),
               theme: wallpaper && lightDynamic != null
                   ? AppTheme.fromDynamicScheme(lightDynamic)
@@ -1167,19 +1170,21 @@ class _AppRootState extends State<_AppRoot> {
 
         if (state.errorMessage != null) {
           return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(state.errorMessage!, textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _initialize,
-                      child: const Text('Повторить'),
-                    ),
-                  ],
+            body: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(state.errorMessage!, textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: _initialize,
+                        child: const Text('Повторить'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
