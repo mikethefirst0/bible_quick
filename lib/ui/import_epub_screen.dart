@@ -18,6 +18,8 @@ class ImportEpubScreen extends StatefulWidget {
     this.onTranslationSelected,
     this.canCancel = false,
     this.filePicker,
+    this.batchFilePicker,
+    this.loadImportedTranslations,
     this.onUseSynodal,
     this.downloader = const JwEpubDownloader(),
     super.key,
@@ -41,6 +43,12 @@ class ImportEpubScreen extends StatefulWidget {
 
   /// Optional custom file picker (primarily for tests).
   final EpubFilePicker? filePicker;
+
+  /// Optional multi-file picker for batch import (primarily for tests).
+  final EpubBatchFilePicker? batchFilePicker;
+
+  /// Returns translations already in the database; batch import skips them.
+  final Future<Set<BibleTranslation>> Function()? loadImportedTranslations;
 
   /// Direct jw.org EPUB downloader (replaceable in tests).
   final JwEpubDownloader downloader;
@@ -87,6 +95,67 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
       widget.onTranslationSelected?.call(_selectedTranslation);
       widget.onImportCompleted(report);
     }
+  }
+
+  /// Imports several EPUB files, detecting each file's translation.
+  Future<void> _handleBatchImport() async {
+    final loader = widget.loadImportedTranslations;
+    final existing = loader == null ? <BibleTranslation>{} : await loader();
+    final results = await _notifier.pickAndImportBatch(
+      alreadyImported: existing,
+      picker: widget.batchFilePicker,
+    );
+    if (results.isEmpty || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('batch_import_summary_dialog'),
+        title: const Text('Итоги импорта'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (final r in results)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    _batchResultText(r),
+                    key: Key('batch_result_${r.fileName}'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          FilledButton(
+            key: const Key('batch_import_done_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Готово'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    for (final r in results) {
+      if (r.status == EpubBatchItemStatus.imported) {
+        widget.onTranslationSelected?.call(r.translation!);
+        widget.onImportCompleted(r.report!);
+        return;
+      }
+    }
+  }
+
+  static String _batchResultText(EpubBatchItemResult r) {
+    final name = r.translation?.displayName;
+    return switch (r.status) {
+      EpubBatchItemStatus.imported => '${r.fileName} — $name: импортирован',
+      EpubBatchItemStatus.alreadyImported =>
+        '${r.fileName} — $name: уже есть, пропущен',
+      EpubBatchItemStatus.unrecognized =>
+        '${r.fileName} — перевод не распознан, пропущен',
+      EpubBatchItemStatus.failed => '${r.fileName} — ошибка: ${r.error}',
+    };
   }
 
   /// Receives an EPUB shown as an animated QR code on another device, then
@@ -348,6 +417,20 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                           state.isImporting
                               ? 'Идёт импорт...'
                               : 'Выбрать файл EPUB',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        key: const Key('pick_epub_batch_button'),
+                        onPressed: state.isImporting || _isLoadingSynodal
+                            ? null
+                            : _handleBatchImport,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        icon: const Icon(Icons.library_add_outlined),
+                        label: const Text(
+                          'Несколько файлов (перевод определится сам)',
                         ),
                       ),
                       const SizedBox(height: 12),

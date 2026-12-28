@@ -600,4 +600,41 @@ void main() {
       'Читай Матфея 6:33 «Синтетический стих Матфея 6:33.»',
     );
   });
+
+  testWidgets('a verse range MF 1 2-4 inserts all three verses', (
+    WidgetTester tester,
+  ) async {
+    setPhoneViewport(tester);
+    await tester.runAsync(() async {
+      for (var v = 1; v <= 5; v++) {
+        await db.insert(
+          BibleDatabase.versesTable,
+          Verse(bookId: 40, chapter: 1, verse: v, text: 'Стих $v.').toMap(),
+        );
+      }
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BookmarksScreen(repository: repository, books: allBooks),
+      ),
+    );
+    await flushFfiAndSettle(tester);
+    await tester.tap(find.byKey(const Key('tab_records')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_bible_record_button')));
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const Key('bible_record_input'));
+    await tester.enterText(input, 'MF 1 2-4');
+    await tester.pump();
+    await tester.enterText(input, 'MF 1 2-4 ');
+    await flushFfiAndSettle(tester);
+
+    final field = tester.widget<TextField>(input);
+    expect(field.controller!.text, 'Матфея 1:2–4 «Стих 2. Стих 3. Стих 4.» ');
+
+    await autosaveAndClose(tester);
+    final saved = await tester.runAsync(() => repository.listBibleRecords());
+    expect(saved!.single.text, 'Матфея 1:2–4 «Стих 2. Стих 3. Стих 4.»');
+  });
 }

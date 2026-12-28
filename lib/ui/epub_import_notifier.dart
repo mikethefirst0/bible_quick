@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/epub_importer.dart';
+import '../data/epub_parse_runner.dart';
 import '../data/local_file_exists.dart';
 import '../domain/models/bible_translation.dart';
 
@@ -40,6 +41,72 @@ Future<PickedEpubFile?> defaultPickEpubFile() async {
 
   final bytes = await picked.readAsBytes();
   return PickedEpubFile(name: picked.name, bytes: bytes);
+}
+
+/// Callback opening a file chooser for several EPUB files at once.
+typedef EpubBatchFilePicker = Future<List<PickedEpubFile>> Function();
+
+/// Default multi-file picker backed by `file_picker`.
+Future<List<PickedEpubFile>> defaultPickEpubFiles() async {
+  final picked = await FilePicker.pickFiles(
+    dialogTitle: 'Выберите файлы Библии (EPUB)',
+    type: FileType.any,
+  );
+  final result = <PickedEpubFile>[];
+  for (final file in picked) {
+    final path = kIsWeb ? null : file.path;
+    if (path != null && localFileExistsSync(path)) {
+      result.add(PickedEpubFile(name: file.name, path: path));
+    } else {
+      result.add(
+        PickedEpubFile(name: file.name, bytes: await file.readAsBytes()),
+      );
+    }
+  }
+  return result;
+}
+
+/// Outcome of one file in a batch import.
+enum EpubBatchItemStatus {
+  /// Imported into [EpubBatchItemResult.translation].
+  imported,
+
+  /// Skipped: the translation is already in the database or earlier in the
+  /// same batch.
+  alreadyImported,
+
+  /// Skipped: the translation could not be recognized.
+  unrecognized,
+
+  /// Import failed.
+  failed,
+}
+
+/// Result of importing one file of a batch.
+class EpubBatchItemResult {
+  /// Creates an [EpubBatchItemResult].
+  const EpubBatchItemResult({
+    required this.fileName,
+    required this.status,
+    this.translation,
+    this.report,
+    this.error,
+  });
+
+  /// Display name of the file.
+  final String fileName;
+
+  /// What happened to the file.
+  final EpubBatchItemStatus status;
+
+  /// Detected translation, when recognized.
+  final BibleTranslation? translation;
+
+  /// Import report for [EpubBatchItemStatus.imported].
+  final EpubImportReport? report;
+
+  /// Error text for [EpubBatchItemStatus.failed].
+  final String? error;
 }
 
 /// Immutable UI state snapshot for [EpubImportNotifier].
@@ -189,6 +256,128 @@ class EpubImportNotifier extends ValueNotifier<EpubImportUiState> {
       }
       return null;
     }
+  }
+
+  /// Picks several EPUB files, detects each file's translation and imports
+  /// the recognized ones one by one. Files whose translation is already in
+  /// [alreadyImported] (or earlier in this batch) are skipped, never
+  /// overwritten. Returns one result per picked file; empty when canceled.
+  Future<List<EpubBatchItemResult>> pickAndImportBatch({
+    required Set<BibleTranslation> alreadyImported,
+    EpubBatchFilePicker? picker,
+  }) async {
+    if (value.isImporting) return const <EpubBatchItemResult>[];
+    List<PickedEpubFile> files;
+    try {
+      files = await (picker ?? defaultPickEpubFiles)();
+    } catch (error) {
+      if (!_disposed) {
+        value = EpubImportUiState(
+          isImporting: false,
+          errorMessage: 'Не удалось открыть файлы: $error',
+        );
+      }
+      return const <EpubBatchItemResult>[];
+    }
+    if (files.isEmpty || _disposed) return const <EpubBatchItemResult>[];
+
+    final present = <BibleTranslation>{...alreadyImported};
+    final results = <EpubBatchItemResult>[];
+    for (var i = 0; i < files.length; i++) {
+      final file = files[i];
+      final label = '${i + 1}/${files.length}: ${file.name}';
+      if (_disposed) break;
+      value = EpubImportUiState(isImporting: true, selectedFileName: label);
+      BibleTranslation? translation;
+      try {
+        final path = file.path;
+        final bytes = file.bytes;
+        translation = path != null
+            ? await detectEpubTranslationFileInBackground(path)
+            : bytes != null
+            ? await detectEpubTranslationBytesInBackground(bytes)
+            : null;
+      } catch (_) {
+        translation = null;
+      }
+      if (translation == null) {
+        results.add(
+          EpubBatchItemResult(
+            fileName: file.name,
+            status: EpubBatchItemStatus.unrecognized,
+          ),
+        );
+        continue;
+      }
+      if (present.contains(translation)) {
+        results.add(
+          EpubBatchItemResult(
+            fileName: file.name,
+            status: EpubBatchItemStatus.alreadyImported,
+            translation: translation,
+          ),
+        );
+        continue;
+      }
+      void handleProgress(EpubImportProgress progress) {
+        if (_disposed) return;
+        value = EpubImportUiState(
+          isImporting: true,
+          selectedFileName: label,
+          progress: progress,
+        );
+      }
+
+      try {
+        final path = file.path;
+        final bytes = file.bytes;
+        final EpubImportReport report;
+        if (path != null) {
+          report = await importer.importFile(
+            path,
+            translation: translation,
+            onProgress: handleProgress,
+          );
+        } else if (bytes != null) {
+          report = await importer.importBytes(
+            bytes,
+            translation: translation,
+            onProgress: handleProgress,
+          );
+        } else {
+          throw const FormatException('Файл не содержит данных.');
+        }
+        present.add(translation);
+        results.add(
+          EpubBatchItemResult(
+            fileName: file.name,
+            status: EpubBatchItemStatus.imported,
+            translation: translation,
+            report: report,
+          ),
+        );
+      } on EpubValidationException catch (error) {
+        results.add(
+          EpubBatchItemResult(
+            fileName: file.name,
+            status: EpubBatchItemStatus.failed,
+            translation: translation,
+            error: error.message,
+          ),
+        );
+      } catch (error) {
+        results.add(
+          EpubBatchItemResult(
+            fileName: file.name,
+            status: EpubBatchItemStatus.failed,
+            translation: translation,
+            error: '$error',
+          ),
+        );
+      }
+    }
+    if (!_disposed) value = const EpubImportUiState(isImporting: false);
+    return results;
   }
 
   @override

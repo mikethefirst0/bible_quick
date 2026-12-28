@@ -3,7 +3,7 @@
 library;
 
 /// Query URL returning download links of the New World Translation EPUB in
-/// jw.org language [languageCode] (`U` Russian, `E` English, `CV` Chuvash).
+/// jw.org language [languageCode] (`U` Russian, `E` English, `CU` Chuvash).
 Uri jwNwtEpubLinksUri(String languageCode) => Uri.https(
   'b.jw-cdn.org',
   '/apis/pub-media/GETPUBMEDIALINKS',

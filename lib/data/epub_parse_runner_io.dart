@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import '../domain/custom_bible_epub_parser.dart';
 import '../domain/epub_import_models.dart';
 import '../domain/epub_parser.dart';
+import '../domain/epub_translation_detector.dart';
+import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
 
 /// Parses an EPUB file at [epubFilePath] inside a background [Isolate.run].
@@ -129,3 +131,15 @@ ParsedEpub _parseBytesInIsolate(
     sendPort,
   );
 }
+
+/// Detects the translation of the EPUB at [epubFilePath] in [Isolate.run].
+Future<BibleTranslation?> detectEpubTranslationFileInBackground(
+  String epubFilePath,
+) => Isolate.run(
+  () => detectEpubTranslation(File(epubFilePath).readAsBytesSync()),
+);
+
+/// Detects the translation of raw [epubBytes] in [Isolate.run].
+Future<BibleTranslation?> detectEpubTranslationBytesInBackground(
+  Uint8List epubBytes,
+) => Isolate.run(() => detectEpubTranslation(epubBytes));

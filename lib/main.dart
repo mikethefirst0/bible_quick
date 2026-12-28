@@ -1073,6 +1073,7 @@ class _AppRootState extends State<_AppRoot> {
           onTranslationSelected: (t) => selectedImportTranslation = t,
           canCancel: true,
           filePicker: widget.filePicker,
+          loadImportedTranslations: repository.getImportedTranslations,
           onImportCompleted: (report) async {
             repository.clearChapterCache();
             if (_settingsNotifier != null &&
