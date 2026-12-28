@@ -154,6 +154,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   Future<void>? _inFlight;
   bool _dirty = false;
   bool _disposed = false;
+  bool _manualSavePending = false;
   String _lastBody = '';
 
   @override
@@ -311,8 +312,16 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   }
 
   Future<void> _saveManually() async {
+    if (_manualSavePending) return;
+    setState(() => _manualSavePending = true);
     _dirty = true;
-    await _saveNow();
+    try {
+      await _saveNow();
+    } finally {
+      if (mounted && !_disposed) {
+        setState(() => _manualSavePending = false);
+      }
+    }
     if (!mounted || _disposed) return;
     if (_status == _SaveStatus.saved) {
       AppHaptics.confirm();
@@ -528,8 +537,17 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    onPressed: _saveManually,
-                    icon: const Icon(Icons.save_outlined, size: 18),
+                    onPressed: _manualSavePending ? null : _saveManually,
+                    icon: _manualSavePending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              key: Key('bible_record_save_progress'),
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Icon(Icons.save_outlined, size: 18),
                     label: const Text('Сохранить'),
                   ),
                 ),

@@ -103,6 +103,10 @@ abstract final class AppMotion {
   /// Glint sweep across one keypad tile.
   static const Duration glintSweepDuration = Duration(milliseconds: 700);
 
+  /// Wait before a loading indicator or skeleton appears (F20): shorter
+  /// operations finish without showing anything.
+  static const Duration loadingDelay = Duration(milliseconds: 400);
+
   /// Default cycle of [MetallicShimmer] (glint moves in the first 40%).
   static const Duration shimmerLoop = Duration(milliseconds: 3600);
 

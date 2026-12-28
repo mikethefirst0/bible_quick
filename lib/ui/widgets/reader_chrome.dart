@@ -1,9 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../motion.dart';
 import '../tabular_figures.dart';
-import 'metallic_shimmer.dart';
+import 'loading_state.dart';
+import 'responsive_container.dart';
 
 /// Scroll offset after which the large chapter header has left the screen and
 /// the compact app-bar title fades in.
@@ -198,82 +199,156 @@ class WarmFilterOverlay extends StatelessWidget {
   }
 }
 
-/// Shimmering placeholder lines shown while a chapter loads (skeleton
-/// pattern of YouTube / Google Drive).
-class ReaderSkeleton extends StatefulWidget {
+/// Skeleton shown while a chapter loads. Mirrors the reader column's
+/// geometry (safe-area padding, reading width, large header and verse tiles)
+/// and waits for [AppMotion.loadingDelay] so short loads do not flash.
+class ReaderSkeleton extends StatelessWidget {
   /// Creates a [ReaderSkeleton].
-  const ReaderSkeleton({super.key});
+  const ReaderSkeleton({
+    super.key,
+    this.maxWidth = 780,
+    this.fontSize = 20,
+    this.lineHeight = 1.6,
+  });
 
-  @override
-  State<ReaderSkeleton> createState() => _ReaderSkeletonState();
-}
+  /// Maximum width of the reading column.
+  final double maxWidth;
 
-class _ReaderSkeletonState extends State<ReaderSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: AppMotion.skeletonLoop,
-  );
+  /// Font size used by the verse text.
+  final double fontSize;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = AppMotion.reduceMotionOf(context);
-    if (reduce || !MetallicShimmer.enabled) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  /// Line height multiplier used by the verse text.
+  final double lineHeight;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final base = scheme.surfaceContainerHighest;
-    final glint = scheme.surfaceContainerLow;
-    const widths = <double>[0.4, 0.95, 0.9, 0.97, 0.6, 0.92, 0.88, 0.75];
-    return Padding(
-      key: const Key('reader_skeleton'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final x = _controller.value * 3 - 1;
-          return ShaderMask(
-            blendMode: BlendMode.srcATop,
-            shaderCallback: (rect) => LinearGradient(
-              begin: Alignment(x - 1, 0),
-              end: Alignment(x + 1, 0),
-              colors: <Color>[base, glint, base],
-            ).createShader(rect),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                for (var i = 0; i < widths.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: i == 0 ? 24 : 16),
-                    child: FractionallySizedBox(
-                      widthFactor: widths[i],
-                      child: Container(
-                        height: i == 0 ? 24 : 16,
-                        decoration: BoxDecoration(
-                          color: base,
-                          borderRadius: AppRadii.smallAll,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
+    return DelayedLoading(
+      builder: (context) => _ReaderSkeletonBody(
+        maxWidth: maxWidth,
+        fontSize: fontSize,
+        lineHeight: lineHeight,
       ),
     );
   }
+}
+
+class _ReaderSkeletonBody extends StatelessWidget {
+  const _ReaderSkeletonBody({
+    required this.maxWidth,
+    required this.fontSize,
+    required this.lineHeight,
+  });
+
+  final double maxWidth;
+  final double fontSize;
+  final double lineHeight;
+
+  static const List<List<double>> _versePatterns = <List<double>>[
+    <double>[0.98, 0.9],
+    <double>[0.98, 0.94, 0.72],
+    <double>[0.98, 0.88],
+    <double>[0.98, 0.95, 0.92, 0.6],
+    <double>[0.98, 0.9, 0.65],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final labelLine = skeletonLineHeight(
+      context,
+      theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final headlineLine = skeletonLineHeight(
+      context,
+      theme.textTheme.headlineMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
+      ),
+    );
+    final verseLine = skeletonLineHeight(
+      context,
+      TextStyle(fontSize: fontSize, height: lineHeight),
+    );
+    return SingleChildScrollView(
+      key: const Key('reader_skeleton'),
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(14, 8, 14, 8 + bottomInset),
+      child: ResponsiveContainer(
+        maxWidth: maxWidth,
+        child: SkeletonShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SizedBox(
+                      height: labelLine,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 0.32,
+                          child: SkeletonBox(height: labelLine * 0.55),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: headlineLine,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 0.55,
+                          child: SkeletonBox(height: headlineLine * 0.65),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const SkeletonBox(width: 48, height: 4),
+                  ],
+                ),
+              ),
+              for (final pattern in _versePatterns)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          for (final factor in pattern)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                bottom: (verseLine - _barHeight(verseLine))
+                                    .clamp(4.0, verseLine),
+                              ),
+                              child: FractionallySizedBox(
+                                widthFactor: factor,
+                                alignment: Alignment.centerLeft,
+                                child: SkeletonBox(
+                                  height: _barHeight(verseLine),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static double _barHeight(double line) => (line * 0.5).clamp(12.0, 18.0);
 }

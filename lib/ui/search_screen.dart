@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'widgets/empty_state_view.dart';
 import 'widgets/expressive_press.dart';
+import 'widgets/loading_state.dart';
 
 import '../data/android_launcher_bridge.dart';
 import '../data/bible_repository.dart';
@@ -248,127 +249,127 @@ class _SearchScreenState extends State<SearchScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                      child: TextField(
-                        key: const Key('search_input_field'),
-                        controller: _textController,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          hintText: 'Мф 6:33 или слова из текста...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: state.rawQuery.isNotEmpty
-                              ? IconButton(
-                                  key: const Key('search_clear_button'),
-                                  tooltip: 'Очистить',
-                                  constraints: const BoxConstraints(
-                                    minWidth: 48,
-                                    minHeight: 48,
-                                  ),
-                                  icon: const Icon(Icons.close),
-                                  onPressed: () {
-                                    _textController.clear();
-                                    _notifier.clear();
-                                  },
-                                )
-                              : null,
-                        ),
-                        onChanged: _notifier.setQuery,
-                        onSubmitted: (_) {
-                          final parsed = _notifier.value.parsedQuery;
-                          if (parsed is ReferenceQuery) {
-                            _openPassage(
-                              parsed.book,
-                              parsed.chapter,
-                              parsed.verse,
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    SizedBox(
-                      height: 48,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        children: <Widget>[
-                          Center(
-                            child: HapticPress(
-                              child: ChoiceChip(
-                                key: const Key('search_mode_auto'),
-                                label: const Text('Авто'),
-                                selected: state.mode == SearchMode.auto,
-                                onSelected: (_) =>
-                                    _notifier.setMode(SearchMode.auto),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Center(
-                            child: HapticPress(
-                              child: ChoiceChip(
-                                key: const Key('search_mode_text'),
-                                label: const Text('Текст'),
-                                selected: state.mode == SearchMode.text,
-                                onSelected: (_) =>
-                                    _notifier.setMode(SearchMode.text),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Center(
-                            child: HapticPress(
-                              child: ChoiceChip(
-                                key: const Key('search_mode_reference'),
-                                label: const Text('Ссылка'),
-                                selected: state.mode == SearchMode.reference,
-                                onSelected: (_) =>
-                                    _notifier.setMode(SearchMode.reference),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Center(
-                            child: HapticPress(
-                              child: FilterChip(
-                                key: const Key('search_word_forms_chip'),
-                                label: const Text('Все формы слова'),
-                                selected: state.allWordForms,
-                                onSelected: _notifier.setAllWordForms,
-                              ),
-                            ),
-                          ),
-                          for (final scope in SearchScope.values) ...<Widget>[
-                            const SizedBox(width: 8),
-                            Center(
-                              child: HapticPress(
-                                child: ChoiceChip(
-                                  key: Key('search_scope_${scope.name}'),
-                                  label: Text(switch (scope) {
-                                    SearchScope.all => 'Вся Библия',
-                                    SearchScope.oldTestament => 'Евр. Писания',
-                                    SearchScope.newTestament => 'Греч. Писания',
-                                  }),
-                                  selected: state.scope == scope,
-                                  onSelected: (_) => _notifier.setScope(scope),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    child: TextField(
+                      key: const Key('search_input_field'),
+                      controller: _textController,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Мф 6:33 или слова из текста...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: state.rawQuery.isNotEmpty
+                            ? IconButton(
+                                key: const Key('search_clear_button'),
+                                tooltip: 'Очистить',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
                                 ),
+                                icon: const Icon(Icons.close),
+                                onPressed: () {
+                                  _textController.clear();
+                                  _notifier.clear();
+                                },
+                              )
+                            : null,
+                      ),
+                      onChanged: _notifier.setQuery,
+                      onSubmitted: (_) {
+                        final parsed = _notifier.value.parsedQuery;
+                        if (parsed is ReferenceQuery) {
+                          _openPassage(
+                            parsed.book,
+                            parsed.chapter,
+                            parsed.verse,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    height: 48,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: <Widget>[
+                        Center(
+                          child: HapticPress(
+                            child: ChoiceChip(
+                              key: const Key('search_mode_auto'),
+                              label: const Text('Авто'),
+                              selected: state.mode == SearchMode.auto,
+                              onSelected: (_) =>
+                                  _notifier.setMode(SearchMode.auto),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Center(
+                          child: HapticPress(
+                            child: ChoiceChip(
+                              key: const Key('search_mode_text'),
+                              label: const Text('Текст'),
+                              selected: state.mode == SearchMode.text,
+                              onSelected: (_) =>
+                                  _notifier.setMode(SearchMode.text),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Center(
+                          child: HapticPress(
+                            child: ChoiceChip(
+                              key: const Key('search_mode_reference'),
+                              label: const Text('Ссылка'),
+                              selected: state.mode == SearchMode.reference,
+                              onSelected: (_) =>
+                                  _notifier.setMode(SearchMode.reference),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Center(
+                          child: HapticPress(
+                            child: FilterChip(
+                              key: const Key('search_word_forms_chip'),
+                              label: const Text('Все формы слова'),
+                              selected: state.allWordForms,
+                              onSelected: _notifier.setAllWordForms,
+                            ),
+                          ),
+                        ),
+                        for (final scope in SearchScope.values) ...<Widget>[
+                          const SizedBox(width: 8),
+                          Center(
+                            child: HapticPress(
+                              child: ChoiceChip(
+                                key: Key('search_scope_${scope.name}'),
+                                label: Text(switch (scope) {
+                                  SearchScope.all => 'Вся Библия',
+                                  SearchScope.oldTestament => 'Евр. Писания',
+                                  SearchScope.newTestament => 'Греч. Писания',
+                                }),
+                                selected: state.scope == scope,
+                                onSelected: (_) => _notifier.setScope(scope),
                               ),
                             ),
-                          ],
+                          ),
                         ],
-                      ),
+                      ],
                     ),
-                    const Divider(height: 1),
-                    Expanded(
-                      child: _buildBody(context, state, theme, colorScheme),
-                    ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: _buildBody(context, state, theme, colorScheme),
+                  ),
+                ],
+              );
+            },
           ),
         ),
-      );
+      ),
+    );
   }
 
   Widget _buildBody(
@@ -430,7 +431,11 @@ class _SearchScreenState extends State<SearchScreen> {
 
       case TextQuery():
         if (state.isLoading && state.results.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return DelayedLoading(
+            semanticLabel: 'Поиск...',
+            builder: (context) =>
+                _SearchResultsSkeleton(theme: theme, colorScheme: colorScheme),
+          );
         }
         if (state.errorMessage != null) {
           return Center(
@@ -469,9 +474,16 @@ class _SearchScreenState extends State<SearchScreen> {
             }
             index -= 1;
             if (index >= state.results.length) {
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
+              return DelayedLoading(
+                semanticLabel: 'Загрузка следующих результатов',
+                builder: (context) => const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      key: Key('search_more_loading'),
+                    ),
+                  ),
+                ),
               );
             }
             final rawHit = state.results[index];
@@ -501,6 +513,79 @@ class _SearchScreenState extends State<SearchScreen> {
           },
         );
     }
+  }
+}
+
+/// Quiet skeleton with the same geometry as the search results list.
+class _SearchResultsSkeleton extends StatelessWidget {
+  const _SearchResultsSkeleton({
+    required this.theme,
+    required this.colorScheme,
+  });
+
+  final ThemeData theme;
+  final ColorScheme colorScheme;
+
+  static const int _rowCount = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelLine = skeletonLineHeight(
+      context,
+      theme.textTheme.labelLarge?.copyWith(color: colorScheme.onSurfaceVariant),
+    );
+    final titleLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final bodyLine = skeletonLineHeight(context, theme.textTheme.bodyMedium);
+
+    Widget lineSlot(double slotHeight, double factor) {
+      final barHeight = (slotHeight * 0.55).clamp(10.0, 16.0);
+      return SizedBox(
+        height: slotHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: factor,
+            child: SkeletonBox(height: barHeight),
+          ),
+        ),
+      );
+    }
+
+    return SkeletonShimmer(
+      child: ListView.separated(
+        key: const Key('search_results_skeleton'),
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _rowCount + 1,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: lineSlot(labelLine, 0.42),
+            );
+          }
+          final secondLineFactor = index.isEven ? 0.82 : 0.64;
+          return ListTile(
+            minTileHeight: 48,
+            title: lineSlot(titleLine, 0.3),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  lineSlot(bodyLine, 0.96),
+                  lineSlot(bodyLine, secondLineFactor),
+                ],
+              ),
+            ),
+            trailing: const SkeletonBox(width: 24, height: 24),
+          );
+        },
+      ),
+    );
   }
 }
 

@@ -12,6 +12,7 @@ import '../../domain/versification_mapper.dart';
 import '../haptics.dart';
 import 'expressive_press.dart';
 import 'app_surface_motion.dart';
+import 'loading_state.dart';
 
 /// User selection returned by [showParallelPassagesSheet].
 sealed class ParallelPassagesAction {
@@ -301,12 +302,12 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                           colorScheme: colorScheme,
                         ),
                         if (isWaiting && translationEntries.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
+                          DelayedLoading(
+                            semanticLabel: 'Загрузка переводов',
+                            builder: (context) => _ParallelTranslationsSkeleton(
+                              key: const Key('parallel_translations_skeleton'),
+                              theme: theme,
                             ),
-                            child: Text('Загрузка переводов...'),
                           )
                         else if (translationEntries.isEmpty)
                           Padding(
@@ -496,6 +497,56 @@ class _SectionHeader extends StatelessWidget {
           color: colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+}
+
+/// Quiet skeleton with the same ListTile geometry as translation rows.
+class _ParallelTranslationsSkeleton extends StatelessWidget {
+  const _ParallelTranslationsSkeleton({super.key, required this.theme});
+
+  final ThemeData theme;
+
+  static const int _rowCount = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final subtitleLine = skeletonLineHeight(
+      context,
+      theme.textTheme.bodyMedium,
+    );
+
+    Widget lineSlot(double slotHeight, double factor) {
+      final barHeight = (slotHeight * 0.55).clamp(10.0, 16.0);
+      return SizedBox(
+        height: slotHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: factor,
+            child: SkeletonBox(height: barHeight),
+          ),
+        ),
+      );
+    }
+
+    return SkeletonShimmer(
+      child: Column(
+        children: <Widget>[
+          for (var index = 0; index < _rowCount; index++)
+            ListTile(
+              minTileHeight: 48,
+              leading: const SkeletonBox(width: 48, height: 28),
+              title: lineSlot(titleLine, 0.62),
+              subtitle: lineSlot(subtitleLine, 0.94),
+              trailing: const SkeletonBox(width: 24, height: 24),
+            ),
+        ],
       ),
     );
   }

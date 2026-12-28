@@ -291,15 +291,32 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
     if (progress == null) {
       return 'Подготовка...';
     }
-    return switch (progress.stage) {
-      EpubImportStage.readingArchive => 'Чтение архива EPUB...',
-      EpubImportStage.parsingSpine => 'Разбор оглавления...',
+    if (progress.stage == EpubImportStage.completed) {
+      return 'Импорт завершён';
+    }
+    final percent = (progress.fraction.clamp(0.0, 1.0) * 100).round();
+    final stage = switch (progress.stage) {
+      EpubImportStage.readingArchive => 'Чтение архива EPUB',
+      EpubImportStage.parsingSpine => 'Разбор оглавления',
       EpubImportStage.parsingChapters =>
-        'Разбор глав (${progress.current}/${progress.total})...',
+        'Разбор глав (${progress.current}/${progress.total})',
       EpubImportStage.savingToDatabase =>
-        'Сохранение в базу (${progress.current}/${progress.total})...',
+        'Сохранение в базу (${progress.current}/${progress.total})',
       EpubImportStage.completed => 'Импорт завершён',
     };
+    return '$stage · $percent%';
+  }
+
+  String _importButtonLabel(EpubImportUiState state) {
+    if (!state.isImporting) {
+      return 'Выбрать файл EPUB';
+    }
+    final progress = state.progress;
+    if (progress == null) {
+      return 'Идёт импорт...';
+    }
+    final percent = (progress.fraction.clamp(0.0, 1.0) * 100).round();
+    return 'Импорт: $percent%';
   }
 
   @override
@@ -380,6 +397,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                       const SizedBox(height: 24),
                       if (state.isImporting) ...<Widget>[
                         LinearProgressIndicator(
+                          key: const Key('import_progress_bar'),
                           value: state.progress?.fraction,
                         ),
                         const SizedBox(height: 12),
@@ -431,12 +449,17 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                           style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(52),
                           ),
-                          icon: const Icon(Icons.file_upload_outlined),
-                          label: Text(
-                            state.isImporting
-                                ? 'Идёт импорт...'
-                                : 'Выбрать файл EPUB',
-                          ),
+                          icon: state.isImporting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    key: Key('import_button_progress'),
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.file_upload_outlined),
+                          label: Text(_importButtonLabel(state)),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -539,7 +562,16 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size.fromHeight(52),
                             ),
-                            icon: const Icon(Icons.auto_stories_outlined),
+                            icon: _isLoadingSynodal
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      key: Key('synodal_button_progress'),
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.auto_stories_outlined),
                             label: Text(
                               _isLoadingSynodal
                                   ? 'Загрузка Синодального перевода...'

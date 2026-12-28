@@ -45,6 +45,7 @@ import 'ui/settings_sheet.dart';
 import 'ui/system_ui.dart';
 import 'ui/verse_list_notifier.dart';
 import 'ui/verse_list_screen.dart';
+import 'ui/widgets/loading_state.dart';
 import 'ui/widgets/metallic_shimmer.dart';
 
 Future<void> main() async {
@@ -1163,8 +1164,14 @@ class _AppRootState extends State<_AppRoot> {
       valueListenable: _stateNotifier,
       builder: (context, state, _) {
         if (state.isLoading) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          return Scaffold(
+            body: DelayedLoading(
+              builder: (context) => const Center(
+                child: CircularProgressIndicator(
+                  key: Key('app_loading_indicator'),
+                ),
+              ),
+            ),
           );
         }
 
