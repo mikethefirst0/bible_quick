@@ -1,0 +1,123 @@
+﻿param(
+    [string]$Model = "pplx_asi_deepseek_v4_1_flash_1214",
+    [string]$Effort = "high",
+    [string]$Project = "VibeProj",
+    [string]$TitlePrefix = "bible_quick",
+    [int]$MaxFeatures = 10,
+    [double]$Hours = 8,
+    [int]$StartFeature = 1,
+    # PID of a previous autopilot to replace once it starts its next feature.
+    [int]$ReplacePid = 0
+)
+
+$ErrorActionPreference = "Continue"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$OutputEncoding = [Text.Encoding]::UTF8
+Set-Location $PSScriptRoot
+
+$Dir = ".autopilot"
+New-Item -ItemType Directory -Force $Dir | Out-Null
+$Log = Join-Path $Dir "run.log"
+$Lock = Join-Path $Dir "lock"
+$StopFile = Join-Path $Dir "STOP"
+$EndTime = (Get-Date).AddHours($Hours)
+
+function Log([string]$msg) {
+    $line = "[{0:yyyy-MM-dd HH:mm:ss}] {1}" -f (Get-Date), $msg
+    Add-Content -Path $Log -Value $line -Encoding UTF8
+    Write-Host $line
+}
+
+function Stop-Tree([int]$ProcId) {
+    Get-CimInstance Win32_Process -Filter "ParentProcessId=$ProcId" -EA SilentlyContinue |
+        ForEach-Object { Stop-Tree $_.ProcessId }
+    Stop-Process -Id $ProcId -Force -EA SilentlyContinue
+}
+
+# Hand-over: wait until the old autopilot finishes its current feature, then kill it.
+if ($ReplacePid -gt 0) {
+    Log "Waiting for PID $ReplacePid to finish current feature"
+    while (Get-Process -Id $ReplacePid -EA SilentlyContinue) {
+        if (Select-String -Path "autopilot.log" -Pattern "$StartFeature / \d+ ===" -Quiet -EA SilentlyContinue) {
+            Log "Old autopilot reached feature $StartFeature, stopping it"
+            Stop-Tree $ReplacePid
+            Get-CimInstance Win32_Process -EA SilentlyContinue |
+                Where-Object { $_.Name -eq "perplexity.exe" -and $_.CommandLine -like "*computer exec*" } |
+                ForEach-Object { Stop-Tree $_.ProcessId }
+            break
+        }
+        Start-Sleep -Seconds 15
+    }
+}
+
+# Single instance lock.
+if (Test-Path $Lock) {
+    $old = [int](Get-Content $Lock -EA SilentlyContinue)
+    if ($old -and (Get-Process -Id $old -EA SilentlyContinue)) { Log "Already running (PID $old)"; exit 1 }
+}
+Set-Content $Lock $PID
+Remove-Item $StopFile -EA SilentlyContinue
+
+& perplexity computer status | Out-Null
+if ($LASTEXITCODE -ne 0) { Log "Not logged in: run perplexity login"; exit 1 }
+
+$Rules = "Строго соблюдай AGENTS.md, docs/SPEC.md, docs/EPUB_SPEC.md и skills/ui-ux-excellence/SKILL.md. " +
+         "Не придумывай структуру EPUB; при неясности запиши блокер в memory.md и переходи к следующей задаче. " +
+         "Бери задачи только из очереди memory.md. Никогда не выполняй git commit, git push, git tag и gh release: изменения остаются только в рабочей копии."
+
+function Get-OpenTasks {
+    (Select-String -Path memory.md -Pattern '^- \[ \] ' -EA SilentlyContinue |
+        Where-Object { $_.Line -notmatch 'БЛОКЕР' }).Count
+}
+
+function Invoke-AgentStep([string]$Name, [string]$Timeout, [string]$Prompt) {
+    if (Test-Path $StopFile) { Log "STOP file found, exiting"; Cleanup; exit 0 }
+    if ((Get-Date) -ge $EndTime) { Log "Time limit reached"; Cleanup; exit 0 }
+
+    $events = Join-Path $Dir "$Name.ndjson"
+    $answer = Join-Path $Dir "$Name.md"
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        Log "Step $Name (attempt $attempt, $Model/$Effort)"
+        & perplexity computer exec --model $Model --effort $Effort --project $Project --on-interaction deny `
+            --timeout $Timeout --no-mark-viewed --json -o $answer --events-file $events `
+            "$Rules $Prompt" > $null 2>&1
+        $code = $LASTEXITCODE
+        $task = (Select-String -Path memory.md -Pattern '^- \[ \] (F\d+)' -EA SilentlyContinue | Select-Object -First 1).Matches.Groups[1].Value
+        $title = "${TitlePrefix}: $Name" + $(if ($task) { " ($task)" } else { "" })
+        & perplexity computer session rename last --title $title > $null 2>&1
+        switch ($code) {
+            0   { Log "Step $Name OK"; return $true }
+            2   { Log "Invalid arguments (code 2), see $events"; Cleanup; exit 2 }
+            5   { Log "Step $Name needs user input, skipping"; return $false }
+            9   { Log "Out of credits/limit"; Cleanup; exit 9 }
+            124 { Log "Step $Name timed out" }
+            default { Log "Step $Name failed (code $code)" }
+        }
+        Start-Sleep -Seconds 30
+    }
+    return $false
+}
+
+function Cleanup { Remove-Item $Lock -EA SilentlyContinue }
+
+Log "Autopilot start: model=$Model effort=$Effort features=$StartFeature..$MaxFeatures until $EndTime"
+
+for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
+    $open = Get-OpenTasks
+    if ($open -eq 0) { Log "Queue empty, done"; break }
+    Log "=== Feature $i / $MaxFeatures (open tasks: $open) ==="
+    $head = git rev-parse HEAD 2>$null
+
+    $ok = Invoke-AgentStep "f$i-implement" "45m" `
+        "Прочитай memory.md и git log -n 5. Если сборка сломана или есть незавершённая работа — сначала почини. Иначе возьми первую незаблокированную задачу из очереди, коротко запиши план в memory.md и реализуй её. После изменений запусти dart analyze и flutter test и исправь ошибки."
+
+    Invoke-AgentStep "f$i-verify" "30m" `
+        "Прочитай memory.md и git diff. Проверь текущую задачу: допиши тесты, исправь баги, запусти dart analyze, flutter test и flutter build apk --debug --target-platform android-arm64. Только при зелёных проверках отметь задачу [x] в memory.md и обнови журнал. Не коммить. Иначе запиши в memory.md, что сломано." | Out-Null
+
+    $newHead = git rev-parse HEAD 2>$null
+    if ($newHead -ne $head) { Log "WARNING: unexpected commit during feature $i" }
+    else { Log "Feature ${i}: changes left uncommitted" }
+}
+
+Log "Autopilot finished"
+Cleanup
