@@ -38,7 +38,7 @@ void main() {
   }
 
   testWidgets(
-    'letter keypad is four full rows with backspace and digits last',
+    'letter keypad is four full rows with digits then backspace last',
     (tester) async {
       await pumpOnPhone(tester);
       final keyA = tester.getRect(find.byKey(const Key('code_key_А')));
@@ -48,11 +48,12 @@ void main() {
       final one = tester.getRect(find.byKey(const Key('code_key_1')));
       final three = tester.getRect(find.byKey(const Key('code_key_3')));
 
-      // Backspace and digits share the last (fourth) row, digits after it.
+      // Digits and backspace share the last (fourth) row; backspace is the
+      // rightmost key.
       expect(one.top, backspace.top);
       expect(three.top, backspace.top);
-      expect(one.left, greaterThan(backspace.left));
       expect(three.right, greaterThan(one.right));
+      expect(backspace.left, greaterThan(three.left));
       // Exactly four rows of larger keys (56 dp tall).
       expect(keyA.height, 56);
       expect(backspace.top - keyA.top, closeTo(3 * keyA.height + 3 * 6, 0.01));

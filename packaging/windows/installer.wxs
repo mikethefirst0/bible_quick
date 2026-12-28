@@ -4,27 +4,25 @@
   <?define Version = 1.0.0.0 ?>
   <?endif?>
   <Package
-    Name="bib_go"
+    Name="Bib_Go"
     Language="1049"
     Version="$(var.Version)"
-    Manufacturer="bib_go"
+    Manufacturer="Bib_Go"
     UpgradeCode="4F3A9C2E-7B1D-4D62-A985-1E6C8F4B2D90"
     Scope="perUserOrMachine">
 
     <SummaryInformation
       Description="Fast offline Bible reader with abbreviation navigation."
-      Manufacturer="bib_go" />
+      Manufacturer="Bib_Go" />
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of bib_go is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Bib_Go is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="AppIcon.ico" SourceFile="windows\runner\resources\app_icon.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
-      <Directory Id="INSTALLFOLDER" Name="BibleQuick">
-        <Files Include="$(var.ReleaseDir)\**" />
-      </Directory>
+      <Directory Id="INSTALLFOLDER" Name="BibleQuick" />
     </StandardDirectory>
 
     <StandardDirectory Id="ProgramMenuFolder">
@@ -32,7 +30,7 @@
         <Component Id="StartMenuShortcut" Guid="A72E8B54-19D2-4A9E-8F14-7D2C6E5A3B18">
           <Shortcut
             Id="ApplicationStartMenuShortcut"
-            Name="bib_go"
+            Name="Bib_Go"
             Description="Fast offline Bible reader with abbreviation navigation."
             Target="[INSTALLFOLDER]bib_go.exe"
             WorkingDirectory="INSTALLFOLDER"
@@ -49,8 +47,8 @@
       </Directory>
     </StandardDirectory>
 
-    <Feature Id="ProductFeature" Title="bib_go" Level="1">
-      <Files Include="$(var.ReleaseDir)\**" />
+    <Feature Id="ProductFeature" Title="Bib_Go" Level="1">
+      <Files Directory="INSTALLFOLDER" Include="$(var.ReleaseDir)\**" />
       <ComponentRef Id="StartMenuShortcut" />
     </Feature>
   </Package>

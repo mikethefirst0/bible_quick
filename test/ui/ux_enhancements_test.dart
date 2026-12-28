@@ -357,6 +357,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('about_version_text')), findsOneWidget);
         expect(find.text('Версия 1.1.0+2'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('about_reimport_button')),
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('about_reimport_button')));
         expect(reimported, isTrue);
 

@@ -61,8 +61,8 @@ class LetterKeypad extends StatelessWidget {
           fontWeight: FontWeight.w600,
         );
 
-        // Fixed grid of [_letterSlots] letter cells, then backspace right after
-        // the letters, then three tail cells. The tail shows the book digits
+        // Fixed grid of [_letterSlots] letter cells, then three tail cells,
+        // then backspace in the bottom-right corner. The tail shows the book digits
         // 1-3 while nothing is typed (digits only start a code); once a prefix
         // exists it shows continuation-only letters (У, Х, Ц…) instead. With
         // 20 letters and six columns this is exactly four full rows, and no
@@ -82,8 +82,8 @@ class LetterKeypad extends StatelessWidget {
           cells = <String>[
             for (var i = 0; i < _letterSlots; i++)
               i < letters.length ? letters[i] : '',
-            _backspaceCell,
             ...tail,
+            _backspaceCell,
           ];
         } else {
           // Larger alphabets: letters flow, fixed keys pinned at the end.
@@ -95,8 +95,8 @@ class LetterKeypad extends StatelessWidget {
           cells = <String>[
             ...letters,
             for (var i = letters.length; i < letterCells; i++) '',
-            _backspaceCell,
             ..._bookDigits,
+            _backspaceCell,
           ];
         }
         final rows = <List<String>>[];

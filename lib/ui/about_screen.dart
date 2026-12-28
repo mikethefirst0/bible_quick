@@ -51,7 +51,7 @@ class AboutScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   Text(
-                                    'bib_go',
+                                    'Bib_Go',
                                     style: theme.textTheme.headlineSmall
                                         ?.copyWith(fontWeight: FontWeight.w700),
                                   ),
@@ -70,8 +70,18 @@ class AboutScreen extends StatelessWidget {
                         const SizedBox(height: 16),
                         Text(
                           'Офлайн-приложение для быстрого перехода к месту '
-                          'Писания по буквенному коду, чтения с настройками '
-                          'оформления, закладок и поиска по тексту.',
+                          'Писания по буквенному коду и чтения с настройками '
+                          'оформления.\n\n'
+                          'Вкладки:\n'
+                          '• Переход — ввод кода книги, главы и стиха;\n'
+                          '• Сокращения — коды всех книг;\n'
+                          '• Поиск — быстрый поиск по тексту;\n'
+                          '• Закладки — сохранённые места;\n'
+                          '• Блокнот — записи со ссылками, папками и тегами;\n'
+                          '• Тренажёр — заучивание стихов;\n'
+                          '• Настройки — оформление, переводы, обновления.\n\n'
+                          'Данные можно перенести на другое устройство '
+                          'по анимированному QR-коду.',
                           style: theme.textTheme.bodyMedium,
                         ),
                         const SizedBox(height: 12),
