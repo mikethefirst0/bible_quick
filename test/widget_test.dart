@@ -1,5 +1,4 @@
-import 'dart:io';
-import 'dart:typed_data';
+﻿import 'dart:io';
 
 import 'package:bib_go/data/bible_database.dart';
 import 'package:bib_go/data/bible_repository.dart';
@@ -11,6 +10,7 @@ import 'package:bib_go/ui/epub_import_notifier.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
 import 'package:bib_go/ui/reader_screen.dart';
 import 'package:bib_go/ui/search_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -50,6 +50,23 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
+  }
+
+  List<String> installClipboardSpy() {
+    final copiedTexts = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<dynamic, dynamic>;
+        copiedTexts.add(args['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    return copiedTexts;
   }
 
   String createTempDbPath(String prefix) {
@@ -150,6 +167,7 @@ void main() {
     'existing imported DB skips ImportEpubScreen and opens verse directly',
     (WidgetTester tester) async {
       setPhoneViewport(tester);
+      final copiedTexts = installClipboardSpy();
 
       final allBooks = parseBooksCsv(
         File('assets/books.csv').readAsStringSync(),
@@ -201,6 +219,9 @@ void main() {
         find.textContaining('Синтетический текст Матфея 6:33.'),
         findsOneWidget,
       );
+      expect(copiedTexts, <String>[
+        'Мф 6:33 «Синтетический текст Матфея 6:33.»',
+      ]);
 
       await unmountApp(tester);
       await tester.runAsync(() => db.close());

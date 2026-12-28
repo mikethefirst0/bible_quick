@@ -7,6 +7,8 @@ import '../data/bible_repository.dart';
 import '../domain/book_abbreviations.dart';
 import '../domain/book_catalog_translation.dart';
 import '../domain/bookmarks_controller.dart';
+import '../domain/input_controller.dart';
+import '../domain/models/bible_record.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
 import '../domain/models/bookmark.dart';
@@ -15,18 +17,21 @@ import '../domain/study_notes_exporter.dart';
 import '../domain/study_notes_importer.dart';
 import '../domain/versification_mapper.dart';
 import 'app_settings_notifier.dart';
+import 'bible_records_notifier.dart';
 import 'bookmarks_notifier.dart';
 import 'fast_page_route.dart';
 import 'reader_screen.dart';
 import 'recent_passages_notifier.dart';
 import 'verse_highlights_notifier.dart';
+import 'widgets/bible_record_dialog.dart';
 import 'widgets/export_study_sheet.dart';
 import 'widgets/responsive_container.dart';
+import 'widgets/scripture_text.dart';
 import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
 
-/// Three-tab screen displaying saved bookmarks, personal notes, and in-verse
-/// text highlights, with export to Markdown/JSON.
+/// Four-tab screen displaying saved bookmarks, personal notes, free-form
+/// Bible records, and in-verse text highlights, with export to Markdown/JSON.
 class BookmarksScreen extends StatefulWidget {
   /// Creates a [BookmarksScreen].
   const BookmarksScreen({
@@ -89,11 +94,14 @@ class BookmarksScreen extends StatefulWidget {
 
 class _BookmarksScreenState extends State<BookmarksScreen> {
   late final BookmarksNotifier _notifier;
+  late final BibleRecordsNotifier _recordsNotifier;
   late final VerseHighlightsNotifier _highlightsNotifier;
   late final ValueNotifier<Map<VerseKey, String>> _verseTextsNotifier;
   late final bool _ownsNotifier;
   late final Map<int, Book> _booksById;
   late BibleTranslation _loadedTranslation;
+  bool _recordsLoading = true;
+  bool _recordsError = false;
 
   BibleTranslation get _activeTranslation =>
       widget.settingsNotifier?.value.translation ?? BibleTranslation.nwt;
@@ -136,6 +144,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       _notifier = BookmarksNotifier(widget.repository);
       _ownsNotifier = true;
     }
+    _recordsNotifier = BibleRecordsNotifier(widget.repository);
     _highlightsNotifier = VerseHighlightsNotifier(
       widget.repository,
       translation: _activeTranslation,
@@ -146,6 +155,34 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     _loadedTranslation = _activeTranslation;
     widget.settingsNotifier?.addListener(_handleSettingsChanged);
     _reloadAll();
+    _loadRecords();
+  }
+
+  Future<void> _loadRecords({bool showLoading = false}) async {
+    if (showLoading && mounted) {
+      setState(() {
+        _recordsLoading = true;
+        _recordsError = false;
+      });
+    }
+    try {
+      await _recordsNotifier.load();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _recordsLoading = false;
+        _recordsError = false;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _recordsLoading = false;
+        _recordsError = true;
+      });
+    }
   }
 
   void _handleSettingsChanged() {
@@ -181,6 +218,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   @override
   void dispose() {
     widget.settingsNotifier?.removeListener(_handleSettingsChanged);
+    _recordsNotifier.dispose();
     _highlightsNotifier.dispose();
     _verseTextsNotifier.dispose();
     if (_ownsNotifier) {
@@ -252,6 +290,90 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
     await _openPassage(
       bookId: book.id,
+      chapter: mapped.chapter,
+      verse: mapped.verse,
+    );
+  }
+
+  Future<void> _createRecord() async {
+    final result = await showBibleRecordDialog(context, books: widget.books);
+    if (!mounted || result == null || result.deleted || result.text == null) {
+      return;
+    }
+
+    try {
+      await _recordsNotifier.save(text: result.text!);
+      if (!mounted) {
+        return;
+      }
+      _showRecordMessage('Запись сохранена');
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      _showRecordMessage('Не удалось сохранить запись');
+    }
+  }
+
+  Future<void> _editRecord(BibleRecord record) async {
+    final result = await showBibleRecordDialog(
+      context,
+      books: widget.books,
+      initialText: record.text,
+    );
+    if (!mounted || result == null) {
+      return;
+    }
+
+    final id = record.id;
+    if (id == null) {
+      return;
+    }
+
+    try {
+      if (result.deleted) {
+        await _recordsNotifier.remove(id);
+        if (!mounted) {
+          return;
+        }
+        _showRecordMessage('Запись удалена');
+        return;
+      }
+      final text = result.text;
+      if (text == null) {
+        return;
+      }
+      await _recordsNotifier.save(id: id, text: text);
+      if (!mounted) {
+        return;
+      }
+      _showRecordMessage('Запись сохранена');
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      _showRecordMessage('Не удалось сохранить запись');
+    }
+  }
+
+  void _showRecordMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openRecordReference(ScriptureReference reference) async {
+    final mapped = convertVerseReference(
+      VerseRef(
+        bookId: reference.book.id,
+        chapter: reference.chapter,
+        verse: reference.verse ?? 1,
+      ),
+      from: BibleTranslation.nwt,
+      to: _activeTranslation,
+    );
+    await _openPassage(
+      bookId: mapped.bookId,
       chapter: mapped.chapter,
       verse: mapped.verse,
     );
@@ -403,7 +525,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     final colorScheme = theme.colorScheme;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Закладки и заметки'),
@@ -417,9 +539,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             ),
           ],
           bottom: const TabBar(
+            labelPadding: EdgeInsets.symmetric(horizontal: 8),
             tabs: <Tab>[
               Tab(key: Key('tab_bookmarks'), text: 'Закладки'),
               Tab(key: Key('tab_notes'), text: 'Заметки'),
+              Tab(key: Key('tab_records'), text: 'Записи'),
               Tab(key: Key('tab_highlights'), text: 'Выделения'),
             ],
           ),
@@ -431,6 +555,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               children: <Widget>[
                 _buildBookmarksTab(colorScheme),
                 _buildNotesTab(theme),
+                _buildRecordsTab(theme),
                 _buildHighlightsTab(theme),
               ],
             ),
@@ -583,6 +708,160 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         );
       },
     );
+  }
+
+  Widget _buildRecordsTab(ThemeData theme) {
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              key: const Key('add_bible_record_button'),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _createRecord,
+              icon: const Icon(Icons.add),
+              label: const Text('Новая запись'),
+            ),
+          ),
+        ),
+        Expanded(child: _buildRecordsBody(theme)),
+      ],
+    );
+  }
+
+  Widget _buildRecordsBody(ThemeData theme) {
+    final colorScheme = theme.colorScheme;
+    if (_recordsLoading) {
+      return const Center(
+        child: CircularProgressIndicator(key: Key('bible_records_loading')),
+      );
+    }
+    if (_recordsError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.cloud_off_outlined,
+                size: 48,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Не удалось загрузить записи',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Попробуйте ещё раз.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('bible_records_retry_button'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: () => _loadRecords(showLoading: true),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Повторить'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ValueListenableBuilder<List<BibleRecord>>(
+      valueListenable: _recordsNotifier,
+      builder: (context, records, _) {
+        if (records.isEmpty) {
+          return const EmptyStateView(
+            icon: Icons.menu_book_outlined,
+            title: 'Записей пока нет',
+            titleKey: Key('bible_records_empty_text'),
+            message:
+                'Нажмите «Новая запись». Ссылка вида «MF 6 33» '
+                'станет «Матфея 6:33».',
+          );
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.only(top: 4, bottom: 24),
+          itemCount: records.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final record = records[index];
+            final recordId = record.id ?? 0;
+            return Card(
+              key: Key('record_card_$recordId'),
+              elevation: 0,
+              color: colorScheme.surfaceContainerLow,
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          ScriptureText(
+                            key: Key('record_text_$recordId'),
+                            text: record.text,
+                            books: widget.books,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              height: 1.35,
+                            ),
+                            referenceKeyPrefix: 'record_ref_$recordId',
+                            onOpenReference: _openRecordReference,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      key: Key('record_edit_button_$recordId'),
+                      tooltip: 'Редактировать запись',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _editRecord(record),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _formatRecordTimestamp(int milliseconds) {
+    final value = DateTime.fromMillisecondsSinceEpoch(milliseconds).toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${two(value.day)}.${two(value.month)}.${value.year}, '
+        '${two(value.hour)}:${two(value.minute)}';
   }
 
   Widget _buildHighlightsTab(ThemeData theme) {

@@ -187,6 +187,7 @@ Book localizeBookForTranslation(Book book, BibleTranslation translation) {
         abbr: override.abbr,
       );
     case BibleTranslation.nwtCv:
+    case BibleTranslation.chuvash:
       final override = _chuvashNwtBookOverrides[book.id];
       if (override == null) {
         return book;

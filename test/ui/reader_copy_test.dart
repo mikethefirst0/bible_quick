@@ -129,6 +129,149 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('two-finger drag down selects a range and copies it on release', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
+
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+    );
+
+    await tester.tap(find.byKey(const Key('verse_tile_33')));
+    await tester.pumpAndSettle();
+    expect(find.text('Выбрано: 1'), findsOneWidget);
+
+    final start = tester.getCenter(find.byKey(const Key('verse_tile_33')));
+    final target = tester.getCenter(find.byKey(const Key('verse_tile_35')));
+    final first = await tester.startGesture(
+      start + const Offset(-16, 0),
+      pointer: 11,
+    );
+    final second = await tester.startGesture(
+      start + const Offset(16, 0),
+      pointer: 12,
+    );
+    await tester.pump();
+    await first.moveTo(target + const Offset(-16, 0));
+    await second.moveTo(target + const Offset(16, 0));
+    await tester.pump();
+
+    expect(find.text('Выбрано: 3'), findsOneWidget);
+    expect(copiedTexts, isEmpty);
+
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+
+    expect(copiedTexts, <String>[
+      'Мф 6:33-35 «Синтетический стих 33. Синтетический стих 34. Синтетический стих 35.»',
+    ]);
+    expect(find.text('Скопировано'), findsOneWidget);
+    expect(find.text('Выбрано: 3'), findsNothing);
+  });
+
+  testWidgets('two-finger drag up selects a range and copies it on release', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
+
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+    );
+
+    final start = tester.getCenter(find.byKey(const Key('verse_tile_35')));
+    final target = tester.getCenter(find.byKey(const Key('verse_tile_33')));
+    final first = await tester.startGesture(
+      start + const Offset(-16, 0),
+      pointer: 21,
+    );
+    final second = await tester.startGesture(
+      start + const Offset(16, 0),
+      pointer: 22,
+    );
+    await tester.pump();
+    await first.moveTo(target + const Offset(-16, 0));
+    await second.moveTo(target + const Offset(16, 0));
+    await tester.pump();
+
+    expect(find.text('Выбрано: 3'), findsOneWidget);
+
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+
+    expect(copiedTexts, <String>[
+      'Мф 6:33-35 «Синтетический стих 33. Синтетический стих 34. Синтетический стих 35.»',
+    ]);
+    expect(find.text('Выбрано: 3'), findsNothing);
+  });
+
+  testWidgets(
+    'two-finger press on an already selected verse copies it on release',
+    (WidgetTester tester) async {
+      final copiedTexts = installClipboardSpy();
+
+      await tester.pumpWidget(
+        buildSubject(book: matthew, chapter: 6, verses: matthewVerses),
+      );
+
+      await tester.tap(find.byKey(const Key('verse_tile_33')));
+      await tester.pumpAndSettle();
+      expect(find.text('Выбрано: 1'), findsOneWidget);
+
+      await twoFingerTap(tester, find.byKey(const Key('verse_tile_33')));
+
+      expect(copiedTexts, <String>['Мф 6:33 «Синтетический стих 33.»']);
+      expect(find.text('Скопировано'), findsOneWidget);
+      expect(find.text('Выбрано: 1'), findsNothing);
+    },
+  );
+
+  testWidgets('two-finger drag keeps the chapter from scrolling', (
+    WidgetTester tester,
+  ) async {
+    final copiedTexts = installClipboardSpy();
+    final longChapter = <Verse>[
+      for (var number = 1; number <= 60; number++)
+        Verse(
+          bookId: 40,
+          chapter: 6,
+          verse: number,
+          text: 'Синтетический стих $number.',
+        ),
+    ];
+
+    await tester.pumpWidget(
+      buildSubject(book: matthew, chapter: 6, verses: longChapter),
+    );
+
+    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+    expect(scrollable.position.pixels, 0);
+
+    final start = tester.getCenter(find.byKey(const Key('verse_tile_2')));
+    final target = tester.getCenter(find.byKey(const Key('verse_tile_5')));
+    final first = await tester.startGesture(
+      start + const Offset(-16, 0),
+      pointer: 31,
+    );
+    final second = await tester.startGesture(
+      start + const Offset(16, 0),
+      pointer: 32,
+    );
+    await tester.pump();
+    await first.moveTo(target + const Offset(-16, 0));
+    await second.moveTo(target + const Offset(16, 0));
+    await tester.pump();
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+
+    expect(scrollable.position.pixels, 0);
+    expect(find.text('Выбрано: 4'), findsNothing);
+    expect(copiedTexts.single, startsWith('Мф 6:2-5 «'));
+  });
+
   testWidgets('long-press selects verse and menu has no select-multiple item', (
     WidgetTester tester,
   ) async {

@@ -433,8 +433,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     widget.onOpenReference?.call(reference);
     // Going back from the reader lands on a clean input screen; the opened
     // verse stays reachable through the recent history. Collecting for the
-    // verse list also starts the next entry here. Tile grids opt out with
-    // [keepInput] so the next verse stays one tap away.
+    // verse list also starts the next entry here. Only the collecting verse
+    // grid opts out with [keepInput] so several verses are quick to add.
     if (!keepInput) _handleClearAll();
   }
 
@@ -1080,8 +1080,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     }
   }
 
-  /// Opens the tapped verse, then shows the verse grid of the same chapter
-  /// again so the next verse is one tap away after returning.
+  /// Opens the tapped verse and resets the input so returning from the reader
+  /// starts the next reference from an empty panel. While collecting for the
+  /// verse list the grid stays on the same chapter for quick multiple picks.
   void _openVerseFromGrid(int verse) {
     final chapter = _notifier.value.chapterNumber;
     final start = _rangeStart;
@@ -1093,8 +1094,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     } else {
       _notifier.selectVerse(verse);
     }
-    _handleSubmit(keepInput: true);
-    if (chapter != null) _notifier.selectChapter(chapter);
+    final keepGrid = widget.collectingVerseList;
+    _handleSubmit(keepInput: keepGrid);
+    if (keepGrid && chapter != null) _notifier.selectChapter(chapter);
   }
 
   Widget _buildKeypadRaw(InputState state) {
@@ -1160,10 +1162,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             ),
             TextButton(
               key: const Key('verse_grid_whole_chapter'),
-              // While collecting, adding a chapter finishes the entry and
-              // returns to the book grid; otherwise the grid stays open.
-              onPressed: () =>
-                  _handleSubmit(keepInput: !widget.collectingVerseList),
+              // Opening resets the input so returning from the reader starts a
+              // clean entry (collecting finishes and returns to the book list).
+              onPressed: _handleSubmit,
               child: const Text('Вся глава'),
             ),
           ],

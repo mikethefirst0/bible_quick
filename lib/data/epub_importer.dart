@@ -22,6 +22,7 @@ CustomEpubFormat? customEpubFormatFor(BibleTranslation translation) =>
     switch (translation) {
       BibleTranslation.vostochniy => CustomEpubFormat.vostochniy,
       BibleTranslation.srp => CustomEpubFormat.srp,
+      BibleTranslation.chuvash => CustomEpubFormat.chuvash,
       _ => null,
     };
 
@@ -212,14 +213,10 @@ class EpubImporter {
         if (bookHeadings.isNotEmpty) {
           final headingsBatch = txn.batch();
           for (final heading in bookHeadings) {
-            headingsBatch.insert(
-              BibleDatabase.headingsTable,
-              <String, Object?>{
-                ...heading.toMap(),
-                'translation': translation.id,
-              },
-              conflictAlgorithm: ConflictAlgorithm.replace,
-            );
+            headingsBatch.insert(BibleDatabase.headingsTable, <String, Object?>{
+              ...heading.toMap(),
+              'translation': translation.id,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await headingsBatch.commit(noResult: true);
         }

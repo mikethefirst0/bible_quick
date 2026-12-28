@@ -1,4 +1,5 @@
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -8,6 +9,7 @@ import 'data/bible_repository.dart';
 import 'data/cross_reference_loader.dart';
 import 'data/epub_importer.dart';
 import 'data/synodal_asset_importer.dart';
+import 'domain/book_abbreviations.dart';
 import 'domain/book_catalog_translation.dart';
 import 'domain/book_usage.dart';
 import 'domain/input_controller.dart';
@@ -16,6 +18,7 @@ import 'domain/models/bible_translation.dart';
 import 'domain/models/book.dart';
 import 'domain/models/launch_passage.dart';
 import 'domain/models/recent_passage.dart';
+import 'domain/verse_copy_formatter.dart';
 import 'domain/verse_list.dart';
 import 'domain/versification_mapper.dart';
 import 'ui/about_screen.dart';
@@ -866,12 +869,48 @@ class _AppRootState extends State<_AppRoot> {
     ScriptureReference reference,
   ) async {
     widget.onOpenReference?.call(reference);
+    await _copyReferenceToClipboard(reference);
+    if (!context.mounted) {
+      return;
+    }
     await _openReaderForPassage(
       context,
       book: reference.book,
       chapter: reference.chapter,
       verse: reference.verse ?? 1,
     );
+  }
+
+  Future<void> _copyReferenceToClipboard(ScriptureReference reference) async {
+    final repository = _repository;
+    final verseNumber = reference.verse;
+    if (repository == null || verseNumber == null) {
+      return;
+    }
+    final endVerse = reference.endVerse ?? verseNumber;
+    final lower = verseNumber <= endVerse ? verseNumber : endVerse;
+    final upper = verseNumber <= endVerse ? endVerse : verseNumber;
+    try {
+      final verses = await repository.getChapter(
+        reference.book.id,
+        reference.chapter,
+        translation: _activeTranslation,
+      );
+      final selected = verses
+          .where((verse) => verse.verse >= lower && verse.verse <= upper)
+          .toList(growable: false);
+      if (selected.isEmpty) {
+        return;
+      }
+      final formatted = formatVerseForCopy(
+        bookAbbr: bookAbbreviationFor(reference.book),
+        chapter: reference.chapter,
+        verses: selected,
+      );
+      await Clipboard.setData(ClipboardData(text: formatted));
+    } catch (_) {
+      // Copying is a convenience; opening the verse must still succeed.
+    }
   }
 
   Future<void> _openRecent(

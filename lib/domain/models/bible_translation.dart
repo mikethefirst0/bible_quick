@@ -32,7 +32,11 @@ enum BibleTranslation {
   ),
 
   /// «Современный русский перевод» (РБО, 2011) imported by the user from EPUB.
-  srp(id: 'srp', displayName: 'Современный русский перевод', shortLabel: 'СРП');
+  srp(id: 'srp', displayName: 'Современный русский перевод', shortLabel: 'СРП'),
+
+  /// Chuvash Bible (Synodal canon, 66 books without apocrypha) imported by
+  /// the user from their own EPUB.
+  chuvash(id: 'chuvash', displayName: 'Чувашская Библия', shortLabel: 'Чув.');
 
   const BibleTranslation({
     required this.id,
@@ -63,7 +67,8 @@ enum BibleTranslation {
   bool get isOfficial => switch (this) {
     BibleTranslation.synodal ||
     BibleTranslation.vostochniy ||
-    BibleTranslation.srp => true,
+    BibleTranslation.srp ||
+    BibleTranslation.chuvash => true,
     _ => false,
   };
 
@@ -74,7 +79,9 @@ enum BibleTranslation {
 
   /// Whether the user imports this official translation from their own EPUB.
   bool get isUserEpubOfficial =>
-      this == BibleTranslation.vostochniy || this == BibleTranslation.srp;
+      this == BibleTranslation.vostochniy ||
+      this == BibleTranslation.srp ||
+      this == BibleTranslation.chuvash;
 
   /// jw.org `langwritten` code used to download this edition's EPUB, or
   /// `null` for translations not published on jw.org.
@@ -84,7 +91,8 @@ enum BibleTranslation {
     BibleTranslation.nwtCv => 'CV',
     BibleTranslation.synodal ||
     BibleTranslation.vostochniy ||
-    BibleTranslation.srp => null,
+    BibleTranslation.srp ||
+    BibleTranslation.chuvash => null,
   };
 
   /// Whether this translation uses NWT versification and requires user EPUB import.

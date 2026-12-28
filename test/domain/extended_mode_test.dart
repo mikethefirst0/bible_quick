@@ -38,6 +38,7 @@ void main() {
       BibleTranslation.synodal,
       BibleTranslation.vostochniy,
       BibleTranslation.srp,
+      BibleTranslation.chuvash,
     ]);
     expect(
       visibleTranslationsFor(extendedMode: true),
@@ -46,8 +47,14 @@ void main() {
         BibleTranslation.nwtEn,
         BibleTranslation.nwtCv,
         BibleTranslation.synodal,
+        BibleTranslation.chuvash,
       ]),
     );
+    expect(BibleTranslation.chuvash.isOfficial, isTrue);
+    expect(BibleTranslation.chuvash.isUserEpubOfficial, isTrue);
+    expect(BibleTranslation.chuvash.usesSynodalVersification, isTrue);
+    expect(BibleTranslation.chuvash.jwLanguageCode, isNull);
+    expect(BibleTranslation.chuvash.requiresEpubImport, isTrue);
   });
 
   group('jw.org media links', () {

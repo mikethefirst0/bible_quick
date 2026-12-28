@@ -36,6 +36,19 @@ void main() {
     expect(controller.selectedVerseNumbers, <int>{34});
   });
 
+  test('replaceWith swaps the whole selection', () {
+    final controller = VerseSelectionController(<int>[31, 32]);
+
+    final replaced = controller.replaceWith(<int>[33, 34, 35]);
+
+    expect(replaced, <int>{33, 34, 35});
+    expect(controller.selectedVerseNumbers, <int>{33, 34, 35});
+    expect(controller.isSelected(31), isFalse);
+
+    controller.replaceWith(const <int>[]);
+    expect(controller.hasSelection, isFalse);
+  });
+
   test('selectRange handles forward and reverse bounds', () {
     final forward = VerseSelectionController()
       ..selectRange(32, 34, sampleChapter);

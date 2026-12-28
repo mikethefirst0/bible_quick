@@ -11,7 +11,7 @@ abstract final class BibleDatabase {
   static const String dbFileName = 'bible_quick.db';
 
   /// Current SQLite schema version.
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
 
   /// Table storing Bible book metadata.
   static const String booksTable = 'books';
@@ -47,6 +47,9 @@ abstract final class BibleDatabase {
   /// Table storing chapter headings/superscriptions (schema v11).
   static const String headingsTable = 'headings';
 
+  /// Table storing free-form personal Bible records (schema v12).
+  static const String bibleRecordsTable = 'bible_records';
+
   /// Composite index covering `(book_id, chapter, verse)` lookups.
   static const String versesLookupIndex = 'idx_verses_book_chapter_verse';
 
@@ -59,6 +62,10 @@ abstract final class BibleDatabase {
   /// Index ordering recent history entries by timestamp descending.
   static const String recentHistoryOpenedAtIndex =
       'idx_recent_history_opened_at';
+
+  /// Index ordering personal Bible records by last edit descending.
+  static const String bibleRecordsUpdatedAtIndex =
+      'idx_bible_records_updated_at';
 
   /// Creates the full v3 schema (tables, indexes, and optional FTS4 index) on [db].
   static Future<void> createSchema(Database db) async {
@@ -95,6 +102,7 @@ abstract final class BibleDatabase {
     await _createV6Schema(db);
     await _createV10Schema(db);
     await _createV11Schema(db);
+    await _createV12Schema(db);
     await ensureFts4Schema(db);
   }
 
@@ -276,6 +284,10 @@ abstract final class BibleDatabase {
     if (oldVersion < 11) {
       await _createV11Schema(db);
     }
+
+    if (oldVersion < 12) {
+      await _createV12Schema(db);
+    }
   }
 
   /// Creates the v10 `footnotes` table keyed by
@@ -316,6 +328,23 @@ abstract final class BibleDatabase {
         text TEXT NOT NULL,
         PRIMARY KEY (translation, book_id, chapter, after_verse, ord)
       )
+    ''');
+  }
+
+  /// Creates the v12 `bible_records` table for free-form personal records.
+  static Future<void> _createV12Schema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $bibleRecordsTable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $bibleRecordsUpdatedAtIndex
+      ON $bibleRecordsTable (updated_at DESC)
     ''');
   }
 
