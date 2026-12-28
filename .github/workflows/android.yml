@@ -72,12 +72,15 @@ jobs:
           EXPECTED_CERT_SHA256: 7ead3bd5343e5a1b4b77a741ee8ad04536ad133abea7732d740f6e861f321ca1
         run: |
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          echo "Using $apksigner"
           status=0
           for apk in dist/*.apk; do
-            digest=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1)
-            echo "$apk -> $digest"
+            out=$("$apksigner" verify --print-certs "$apk" 2>&1 || true)
+            digest=$(printf '%s\n' "$out" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}' | tr -d '\r')
+            echo "$apk -> ${digest:-<none>}"
             if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
-              echo "::error file=$apk::unexpected signing certificate $digest"
+              printf '%s\n' "$out"
+              echo "::error file=$apk::unexpected signing certificate ${digest:-<none>}"
               status=1
             fi
           done
