@@ -967,7 +967,11 @@ class _AppRootState extends State<_AppRoot> {
     );
   }
 
-  Future<void> _openBookmarks(BuildContext context, List<Book> books) async {
+  Future<void> _openBookmarks(
+    BuildContext context,
+    List<Book> books, {
+    int initialTabIndex = 0,
+  }) async {
     final repository = _repository;
     if (repository == null) {
       return;
@@ -985,6 +989,7 @@ class _AppRootState extends State<_AppRoot> {
           onSwitchTranslation: _switchTranslation,
           hasNwtImported: _stateNotifier.value.hasNwtVerses,
           importedTranslations: _stateNotifier.value.importedTranslations,
+          initialTabIndex: initialTabIndex,
         ),
       ),
     );
@@ -1226,6 +1231,11 @@ class _AppRootState extends State<_AppRoot> {
                         _openRecent(context, state.books, passage),
                     onOpenSearch: () => _openSearch(context, state.books),
                     onOpenBookmarks: () => _openBookmarks(context, state.books),
+                    onOpenNotebook: () => _openBookmarks(
+                      context,
+                      state.books,
+                      initialTabIndex: 2,
+                    ),
                     onOpenMemorization: () =>
                         _openMemorization(context, state.books),
                     onAddBookmark: (reference) async {

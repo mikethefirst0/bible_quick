@@ -37,6 +37,28 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets(
+    'letter keypad is four full rows with backspace and digits last',
+    (tester) async {
+      await pumpOnPhone(tester);
+      final keyA = tester.getRect(find.byKey(const Key('code_key_А')));
+      final backspace = tester.getRect(
+        find.byKey(const Key('code_backspace_key')),
+      );
+      final one = tester.getRect(find.byKey(const Key('code_key_1')));
+      final three = tester.getRect(find.byKey(const Key('code_key_3')));
+
+      // Backspace and digits share the last (fourth) row, digits after it.
+      expect(one.top, backspace.top);
+      expect(three.top, backspace.top);
+      expect(one.left, greaterThan(backspace.left));
+      expect(three.right, greaterThan(one.right));
+      // Exactly four rows of larger keys (56 dp tall).
+      expect(keyA.height, 56);
+      expect(backspace.top - keyA.top, closeTo(3 * keyA.height + 3 * 6, 0.01));
+    },
+  );
+
   for (final first in const <String>['И', '1', '2']) {
     testWidgets('continuations for «$first» are fully visible above the keys', (
       tester,
