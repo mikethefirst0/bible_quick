@@ -6,6 +6,7 @@ import '../data/jw_epub_downloader.dart';
 import '../domain/models/bible_translation.dart';
 import 'epub_import_notifier.dart';
 import 'extended_mode_notifier.dart';
+import 'qr_transfer_screen.dart';
 
 /// Screen guiding the user to pick and import an EPUB Bible archive into SQLite.
 class ImportEpubScreen extends StatefulWidget {
@@ -81,6 +82,33 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
   Future<void> _handlePickAndImport() async {
     final report = await _notifier.pickAndImport(
       targetTranslation: _selectedTranslation,
+    );
+    if (report != null && mounted) {
+      widget.onTranslationSelected?.call(_selectedTranslation);
+      widget.onImportCompleted(report);
+    }
+  }
+
+  /// Receives an EPUB shown as an animated QR code on another device, then
+  /// imports it into the selected translation.
+  Future<void> _handleReceiveViaQr() async {
+    PickedEpubFile? received;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => QrReceiveScreen(
+          onEpubReceived: (bytes, name) async {
+            received = PickedEpubFile(name: name, bytes: bytes);
+            return 'Книга получена: $name.\n'
+                'Нажмите «Готово», чтобы импортировать её.';
+          },
+        ),
+      ),
+    );
+    final file = received;
+    if (file == null || !mounted) return;
+    final report = await _notifier.pickAndImport(
+      targetTranslation: _selectedTranslation,
+      picker: () async => file,
     );
     if (report != null && mounted) {
       widget.onTranslationSelected?.call(_selectedTranslation);
@@ -321,6 +349,18 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                               ? 'Идёт импорт...'
                               : 'Выбрать файл EPUB',
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        key: const Key('receive_epub_qr_button'),
+                        onPressed: state.isImporting || _isLoadingSynodal
+                            ? null
+                            : _handleReceiveViaQr,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text('Получить EPUB через QR-код'),
                       ),
                       if (_selectedTranslation.isUserEpubOfficial) ...<Widget>[
                         const SizedBox(height: 12),

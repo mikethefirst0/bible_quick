@@ -13,6 +13,7 @@ import '../../domain/models/book.dart';
 import '../../domain/models/bookmark.dart';
 import '../../domain/models/verse_highlight.dart';
 import '../../domain/study_notes_exporter.dart';
+import '../qr_transfer_screen.dart';
 
 /// Opens a modal sheet to export personal notes, highlights, and bookmarks as
 /// Markdown or JSON via Clipboard, Android Share Sheet, or SAF document save.
@@ -86,7 +87,8 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
   bool _isBusy = false;
 
   Future<({String content, String fileName, String mimeType})>
-  _buildExportPayload() async {
+  _buildExportPayload({StudyExportFormat? format}) async {
+    final fmt = format ?? _format;
     final keys = <VerseKey>{
       for (final b in widget.bookmarks)
         if (BookmarksController.normalizeNote(b.note) != null)
@@ -111,19 +113,32 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
       records: widget.records,
     );
 
-    final content = switch (_format) {
+    final content = switch (fmt) {
       StudyExportFormat.markdown => formatStudyExportMarkdown(data),
       StudyExportFormat.json => formatStudyExportJson(data),
     };
-    final mimeType = switch (_format) {
+    final mimeType = switch (fmt) {
       StudyExportFormat.markdown => 'text/markdown',
       StudyExportFormat.json => 'application/json',
     };
 
     return (
       content: content,
-      fileName: buildStudyExportFileName(_format, now),
+      fileName: buildStudyExportFileName(fmt, now),
       mimeType: mimeType,
+    );
+  }
+
+  Future<void> _openQrTransfer() {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => QrTransferScreen(
+          buildData: () async =>
+              (await _buildExportPayload(format: StudyExportFormat.json))
+                  .content,
+          onDataReceived: widget.onRestore,
+        ),
+      ),
     );
   }
 
@@ -317,6 +332,14 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
               onPressed: _isBusy ? null : _handleSaveFile,
               icon: const Icon(Icons.save_alt),
               label: const Text('Сохранить в файл'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              key: const Key('export_qr_button'),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _isBusy ? null : _openQrTransfer,
+              icon: const Icon(Icons.qr_code_2),
+              label: const Text('Перенести через QR-код'),
             ),
             if (widget.onRestore != null) ...<Widget>[
               const Divider(height: 24),
