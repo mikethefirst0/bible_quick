@@ -783,7 +783,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           key: const Key('open_notebook_button'),
           tooltip: 'Блокнот',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.edit_note_outlined),
+          icon: const Icon(Icons.edit, size: 28),
           onPressed: () {
             _cancelAutoOpen();
             widget.onOpenNotebook!();
@@ -1359,7 +1359,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           if (widget.onOpenNotebook != null)
             (
               key: const Key('rail_dest_notebook'),
-              icon: Icons.edit_note_outlined,
+              icon: Icons.edit,
               label: 'Блокнот',
               action: widget.onOpenNotebook,
             ),

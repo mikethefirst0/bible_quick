@@ -24,7 +24,7 @@ import 'fast_page_route.dart';
 import 'reader_screen.dart';
 import 'recent_passages_notifier.dart';
 import 'verse_highlights_notifier.dart';
-import 'widgets/bible_record_dialog.dart';
+import 'widgets/bible_record_editor.dart';
 import 'widgets/export_study_sheet.dart';
 import 'widgets/responsive_container.dart';
 import 'widgets/record_formatted_text.dart';
@@ -399,81 +399,50 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     );
   }
 
-  Future<void> _createRecord() async {
-    final result = await showBibleRecordDialog(context, books: widget.books);
-    if (!mounted || result == null || result.deleted || result.text == null) {
-      return;
-    }
+  /// Record open in the inline editor; `null` with [_recordEditorOpen] means a
+  /// new record.
+  BibleRecord? _editingRecord;
+  bool _recordEditorOpen = false;
 
-    try {
-      await _recordsNotifier.save(
-        text: result.text!,
-        title: result.title,
-        folder: result.folder,
-        tags: result.tags,
-      );
-      if (!mounted) {
-        return;
-      }
-      _refreshRecordListing();
-      _showRecordMessage('Запись сохранена');
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      _showRecordMessage('Не удалось сохранить запись');
-    }
+  void _createRecord() {
+    setState(() {
+      _editingRecord = null;
+      _recordEditorOpen = true;
+    });
   }
 
-  Future<void> _editRecord(BibleRecord record) async {
-    final result = await showBibleRecordDialog(
-      context,
-      books: widget.books,
-      initialText: record.text,
-      initialTitle: record.title,
-      initialFolder: record.folder,
-      initialTags: record.tags,
+  void _editRecord(BibleRecord record) {
+    setState(() {
+      _editingRecord = record;
+      _recordEditorOpen = true;
+    });
+  }
+
+  void _closeRecordEditor() {
+    if (!mounted) return;
+    setState(() {
+      _recordEditorOpen = false;
+      _editingRecord = null;
+    });
+    _refreshRecordListing();
+  }
+
+  Future<BibleRecord> _autosaveRecord(BibleRecordDraft draft, int? id) {
+    return _recordsNotifier.save(
+      id: id,
+      text: draft.text,
+      title: draft.title,
+      folder: draft.folder,
+      tags: draft.tags,
     );
-    if (!mounted || result == null) {
-      return;
-    }
+  }
 
-    final id = record.id;
-    if (id == null) {
-      return;
-    }
-
+  Future<void> _deleteRecordFromEditor(int id) async {
     try {
-      if (result.deleted) {
-        await _recordsNotifier.remove(id);
-        if (!mounted) {
-          return;
-        }
-        _refreshRecordListing();
-        _showRecordMessage('Запись удалена');
-        return;
-      }
-      final text = result.text;
-      if (text == null) {
-        return;
-      }
-      await _recordsNotifier.save(
-        id: id,
-        text: text,
-        title: result.title,
-        folder: result.folder,
-        tags: result.tags,
-      );
-      if (!mounted) {
-        return;
-      }
-      _refreshRecordListing();
-      _showRecordMessage('Запись сохранена');
+      await _recordsNotifier.remove(id);
+      if (mounted) _showRecordMessage('Запись удалена');
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-      _showRecordMessage('Не удалось сохранить запись');
+      if (mounted) _showRecordMessage('Не удалось удалить запись');
     }
   }
 
@@ -854,10 +823,58 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
   Widget _buildRecordsTab(ThemeData theme) {
     final hasQuery = _recordSearchQuery.isNotEmpty;
+    if (_recordEditorOpen) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _closeRecordEditor();
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: BibleRecordEditor(
+            key: ValueKey<int?>(_editingRecord?.id),
+            books: widget.books,
+            record: _editingRecord,
+            onSave: _autosaveRecord,
+            onDelete: _deleteRecordFromEditor,
+            onClose: _closeRecordEditor,
+          ),
+        ),
+      );
+    }
+    final searchField = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: TextField(
+        key: const Key('record_search_input'),
+        controller: _recordSearchController,
+        textInputAction: TextInputAction.search,
+        onChanged: _handleRecordSearchChanged,
+        decoration: InputDecoration(
+          hintText: 'Поиск по записям',
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: hasQuery
+              ? IconButton(
+                  key: const Key('record_search_clear_button'),
+                  tooltip: 'Очистить поиск',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: const Icon(Icons.close),
+                  onPressed: _clearRecordSearch,
+                )
+              : null,
+          border: const OutlineInputBorder(),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        ),
+      ),
+    );
     return Column(
       children: <Widget>[
+        searchField,
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -900,34 +917,6 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: TextField(
-            key: const Key('record_search_input'),
-            controller: _recordSearchController,
-            textInputAction: TextInputAction.search,
-            onChanged: _handleRecordSearchChanged,
-            decoration: InputDecoration(
-              hintText: 'Поиск по записям',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: hasQuery
-                  ? IconButton(
-                      key: const Key('record_search_clear_button'),
-                      tooltip: 'Очистить поиск',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: const Icon(Icons.close),
-                      onPressed: _clearRecordSearch,
-                    )
-                  : null,
-              border: const OutlineInputBorder(),
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-          ),
-        ),
         Expanded(child: _buildRecordsBody(theme)),
       ],
     );
@@ -944,10 +933,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       value: sort,
       child: Row(
         children: <Widget>[
-          Icon(
-            selected ? Icons.check : Icons.sort,
-            size: 18,
-          ),
+          Icon(selected ? Icons.check : Icons.sort, size: 18),
           const SizedBox(width: 8),
           Expanded(child: Text(label)),
         ],
@@ -1039,8 +1025,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         label: const Text('Все'),
                         selected: _recordFilter == null,
                         materialTapTargetSize: MaterialTapTargetSize.padded,
-                        onSelected: (_) =>
-                            setState(() => _recordFilter = null),
+                        onSelected: (_) => setState(() => _recordFilter = null),
                       ),
                     ),
                     for (final folder in folders)
@@ -1050,8 +1035,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                           key: Key('record_filter_folder_$folder'),
                           label: Text(folder),
                           selected:
-                              _recordFilter ==
-                              BibleRecordFilter.folder(folder),
+                              _recordFilter == BibleRecordFilter.folder(folder),
                           materialTapTargetSize: MaterialTapTargetSize.padded,
                           onSelected: (_) {
                             final filter = BibleRecordFilter.folder(folder);
@@ -1069,8 +1053,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         child: ChoiceChip(
                           key: Key('record_filter_tag_$tag'),
                           label: Text('#$tag'),
-                          selected:
-                              _recordFilter == BibleRecordFilter.tag(tag),
+                          selected: _recordFilter == BibleRecordFilter.tag(tag),
                           materialTapTargetSize: MaterialTapTargetSize.padded,
                           onSelected: (_) {
                             final filter = BibleRecordFilter.tag(tag);
