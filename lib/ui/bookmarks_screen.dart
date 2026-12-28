@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'widgets/empty_state_view.dart';
@@ -455,6 +456,96 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     } catch (_) {
       if (mounted) _showRecordMessage('Не удалось удалить запись');
     }
+  }
+
+  Future<void> _copyRecord(BibleRecord record) async {
+    await Clipboard.setData(
+      ClipboardData(
+        text: bibleRecordPlainText(
+          title: record.title,
+          text: record.text,
+          folder: record.folder,
+          tags: record.tags,
+        ),
+      ),
+    );
+    if (mounted) _showRecordMessage('Запись скопирована');
+  }
+
+  Future<void> _duplicateRecord(BibleRecord record) async {
+    try {
+      final title = record.title.trim();
+      await _recordsNotifier.save(
+        text: record.text,
+        title: title.isEmpty ? '' : '$title (копия)',
+        folder: record.folder,
+        tags: record.tags,
+      );
+      if (mounted) _showRecordMessage('Создана копия записи');
+    } catch (_) {
+      if (mounted) _showRecordMessage('Не удалось создать копию');
+    }
+  }
+
+  Future<bool> _confirmDeleteRecord(BibleRecord record) async {
+    final title = record.title.trim();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('record_delete_dialog'),
+        icon: const Icon(Icons.delete_outline),
+        title: const Text('Удалить запись?'),
+        content: Text(
+          title.isEmpty
+              ? 'Запись будет удалена. Отменить можно сразу после удаления.'
+              : '«$title» будет удалена. Отменить можно сразу после удаления.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Оставить'),
+          ),
+          FilledButton.tonal(
+            key: const Key('record_delete_confirm_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  /// Deletes [record] and offers to restore it from the snackbar.
+  Future<void> _deleteRecordWithUndo(BibleRecord record) async {
+    final id = record.id;
+    if (id == null) return;
+    try {
+      await _recordsNotifier.remove(id);
+    } catch (_) {
+      if (mounted) _showRecordMessage('Не удалось удалить запись');
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Запись удалена'),
+          action: SnackBarAction(
+            label: 'Отменить',
+            onPressed: () {
+              _recordsNotifier.save(
+                text: record.text,
+                title: record.title,
+                folder: record.folder,
+                tags: record.tags,
+                pinned: record.pinned,
+              );
+            },
+          ),
+        ),
+      );
   }
 
   void _showRecordMessage(String message) {
@@ -1210,113 +1301,186 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         if (index < editorSlots) return _buildInlineRecordEditor(theme);
         final record = visible[index - editorSlots];
         final recordId = record.id ?? 0;
-        return Card(
-          key: Key('record_card_$recordId'),
-          elevation: 0,
-          color: colorScheme.surfaceContainerLow,
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      if (record.title.trim().isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            record.title,
-                            key: Key('record_title_$recordId'),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+        return Dismissible(
+          key: Key('record_dismiss_$recordId'),
+          direction: DismissDirection.endToStart,
+          confirmDismiss: (_) => _confirmDeleteRecord(record),
+          onDismissed: (_) => _deleteRecordWithUndo(record),
+          background: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            alignment: Alignment.centerRight,
+            decoration: BoxDecoration(
+              color: colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.delete_outline,
+              color: colorScheme.onErrorContainer,
+            ),
+          ),
+          child: _buildRecordCard(theme, record, recordId),
+        );
+      },
+    );
+  }
+
+  Widget _buildRecordCard(ThemeData theme, BibleRecord record, int recordId) {
+    final colorScheme = theme.colorScheme;
+    return Card(
+      key: Key('record_card_$recordId'),
+      elevation: 0,
+      color: colorScheme.surfaceContainerLow,
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (record.title.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        record.title,
+                        key: Key('record_title_$recordId'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  RecordFormattedText(
+                    key: Key('record_text_$recordId'),
+                    text: record.text,
+                    books: widget.books,
+                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
+                    referenceKeyPrefix: 'record_ref_$recordId',
+                    onOpenReference: _openRecordReference,
+                  ),
+                  if (record.folder.trim().isNotEmpty ||
+                      record.tags.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        if (record.folder.trim().isNotEmpty)
+                          Text(
+                            'Папка: ${record.folder}',
+                            key: Key('record_folder_$recordId'),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      RecordFormattedText(
-                        key: Key('record_text_$recordId'),
-                        text: record.text,
-                        books: widget.books,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          height: 1.35,
-                        ),
-                        referenceKeyPrefix: 'record_ref_$recordId',
-                        onOpenReference: _openRecordReference,
-                      ),
-                      if (record.folder.trim().isNotEmpty ||
-                          record.tags.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: <Widget>[
-                            if (record.folder.trim().isNotEmpty)
-                              Text(
-                                'Папка: ${record.folder}',
-                                key: Key('record_folder_$recordId'),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            for (final tag in record.tags)
-                              Text(
-                                '#$tag',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colorScheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                          ],
-                        ),
+                        for (final tag in record.tags)
+                          Text(
+                            '#$tag',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                       ],
-                      const SizedBox(height: 4),
-                      Text(
-                        'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    IconButton(
-                      key: Key('record_pin_button_$recordId'),
-                      tooltip: record.pinned ? 'Открепить' : 'Закрепить',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: Icon(
-                        record.pinned
-                            ? Icons.push_pin
-                            : Icons.push_pin_outlined,
-                        color: record.pinned ? colorScheme.primary : null,
-                      ),
-                      onPressed: () => _toggleRecordPinned(record),
                     ),
-                    IconButton(
-                      key: Key('record_edit_button_$recordId'),
-                      tooltip: 'Редактировать запись',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                IconButton(
+                  key: Key('record_pin_button_$recordId'),
+                  tooltip: record.pinned ? 'Открепить' : 'Закрепить',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Icon(
+                    record.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                    color: record.pinned ? colorScheme.primary : null,
+                  ),
+                  onPressed: () => _toggleRecordPinned(record),
+                ),
+                IconButton(
+                  key: Key('record_edit_button_$recordId'),
+                  tooltip: 'Редактировать запись',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _editRecord(record),
+                ),
+                PopupMenuButton<String>(
+                  key: Key('record_menu_button_$recordId'),
+                  tooltip: 'Ещё',
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (action) async {
+                    switch (action) {
+                      case 'copy':
+                        await _copyRecord(record);
+                      case 'duplicate':
+                        await _duplicateRecord(record);
+                      case 'delete':
+                        if (await _confirmDeleteRecord(record)) {
+                          await _deleteRecordWithUndo(record);
+                        }
+                    }
+                  },
+                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      key: Key('record_copy_item_$recordId'),
+                      value: 'copy',
+                      child: const ListTile(
+                        leading: Icon(Icons.copy_all_outlined),
+                        title: Text('Копировать'),
+                        contentPadding: EdgeInsets.zero,
                       ),
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: () => _editRecord(record),
+                    ),
+                    PopupMenuItem<String>(
+                      key: Key('record_duplicate_item_$recordId'),
+                      value: 'duplicate',
+                      child: const ListTile(
+                        leading: Icon(Icons.library_add_outlined),
+                        title: Text('Дублировать'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem<String>(
+                      key: Key('record_delete_item_$recordId'),
+                      value: 'delete',
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.delete_outline,
+                          color: colorScheme.error,
+                        ),
+                        title: Text(
+                          'Удалить',
+                          style: TextStyle(color: colorScheme.error),
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
                     ),
                   ],
                 ),
               ],
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 
