@@ -105,12 +105,15 @@ class _AppSurfaceMotionState extends State<AppSurfaceMotion>
 
 /// Shows a modal bottom sheet with the app motion: [AppSurfaceMotion] on the
 /// content (scale 0.96 → 1 + fade) and the sheet slide timed with [AppMotion].
+///
+/// [useSafeArea] defaults to `true` so the sheet content and drag handle stay
+/// clear of the status bar and display cutout in edge-to-edge mode.
 Future<T?> showAppBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = false,
   bool showDragHandle = true,
-  bool useSafeArea = false,
+  bool useSafeArea = true,
 }) {
   final reduceMotion = AppMotion.reduceMotionOf(context);
   return showModalBottomSheet<T>(

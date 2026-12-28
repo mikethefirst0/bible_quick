@@ -8,9 +8,15 @@ import 'motion.dart';
 /// Android is kept: a back gesture drives the same animation with the finger.
 /// With reduced motion only a short fastEffects fade plays.
 ///
+/// It extends [PredictiveBackPageTransitionsBuilder] so the Android entry in
+/// [appPageTransitionsTheme] is a predictive back page transitions builder,
+/// while the visuals stay the app's own (the stock shared-element preview is
+/// replaced by [AppPageTransition], which handles `PredictiveBackEvent`
+/// itself).
+///
 /// Used through [appPageTransitionsTheme] (MaterialPageRoute) and by
 /// `FastPageRoute` / `RevealPageRoute` for every other screen.
-class AppPageTransitionsBuilder extends PageTransitionsBuilder {
+class AppPageTransitionsBuilder extends PredictiveBackPageTransitionsBuilder {
   /// Creates the shared app page transition builder.
   const AppPageTransitionsBuilder();
 

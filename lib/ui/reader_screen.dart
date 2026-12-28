@@ -795,6 +795,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final fontFamilyName = widget.settings.fontFamily == ReaderFontFamily.serif
         ? 'serif'
         : 'Roboto';
@@ -918,6 +919,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               body: WarmFilterOverlay(
                 enabled: widget.settings.warmFilter,
                 child: SafeArea(
+                  bottom: widget.verses.isEmpty,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onHorizontalDragStart: (_) => _horizontalDragDx = 0,
@@ -987,9 +989,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   physics: _twoFingerSelectionActive
                                       ? const NeverScrollableScrollPhysics()
                                       : null,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
+                                  padding: EdgeInsets.fromLTRB(
+                                    14,
+                                    8,
+                                    14,
+                                    8 + bottomInset,
                                   ),
                                   child: ResponsiveContainer(
                                     maxWidth: widget.settings.readingWidth,
