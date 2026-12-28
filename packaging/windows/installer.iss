@@ -1,11 +1,11 @@
 ; Inno Setup 6 installer script for Windows 11 (x64)
 ; Build prerequisite: flutter build windows --release
 
-#define MyAppName "bib_go"
+#define MyAppName "Bib_Go"
 #ifndef MyAppVersion
 #define MyAppVersion "1.0.0"
 #endif
-#define MyAppPublisher "bib_go"
+#define MyAppPublisher "Bib_Go"
 #define MyAppExeName "bib_go.exe"
 #define BuildOutputDir "..\..\build\windows\x64\runner\Release"
 

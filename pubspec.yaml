@@ -135,9 +135,9 @@ flutter_native_splash:
     image: assets/branding/app_icon.png
 
 msix_config:
-  display_name: bib_go
+  display_name: Bib_Go
   # Замените на значения из Microsoft Partner Center (Product identity) перед публикацией в MS Store:
-  publisher_display_name: bib_go
+  publisher_display_name: Bib_Go
   identity_name: bib.go.app
   publisher: CN=00000000-0000-0000-0000-000000000000
   msix_version: 1.0.0.0

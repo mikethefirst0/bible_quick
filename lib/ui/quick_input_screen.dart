@@ -1409,7 +1409,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             (
               key: const Key('rail_dest_about'),
               icon: Icons.info_outline,
-              label: 'О сайте',
+              label: 'О приложении',
               action: widget.onOpenAbout,
             ),
         ];

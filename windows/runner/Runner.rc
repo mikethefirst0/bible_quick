@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "bib_go" "\0"
+            VALUE "CompanyName", "Bib_Go" "\0"
             VALUE "FileDescription", "Fast offline Bible reader with abbreviation navigation." "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "bib_go" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 bib_go. All rights reserved." "\0"
             VALUE "OriginalFilename", "bib_go.exe" "\0"
-            VALUE "ProductName", "bib_go" "\0"
+            VALUE "ProductName", "Bib_Go" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

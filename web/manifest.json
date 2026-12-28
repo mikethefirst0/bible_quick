@@ -1,6 +1,6 @@
 {
-    "name": "bib_go",
-    "short_name": "bib_go",
+    "name": "Bib_Go",
+    "short_name": "Bib_Go",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F8F9FA",

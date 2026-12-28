@@ -107,7 +107,7 @@ class _BibleQuickAppState extends State<BibleQuickApp> {
             MetallicShimmer.userEnabled.value = settings.shimmerAnimations;
             final wallpaper = settings.themeMode == AppThemeMode.wallpaper;
             return MaterialApp(
-              title: 'Библия',
+              title: 'Bib_Go',
               debugShowCheckedModeBanner: false,
               themeMode: AppTheme.resolveThemeMode(settings.themeMode),
               theme: wallpaper && lightDynamic != null
