@@ -37,14 +37,15 @@ function Stop-Tree([int]$ProcId) {
 # Hand-over: wait until the old autopilot finishes its current feature, then kill it.
 if ($ReplacePid -gt 0) {
     Log "Waiting for PID $ReplacePid to finish current feature"
+    # Only lines written after this point count (the log keeps older runs).
+    $skip = @(Get-Content $Log -EA SilentlyContinue).Count
     while (Get-Process -Id $ReplacePid -EA SilentlyContinue) {
-        if (Select-String -Path "autopilot.log" -Pattern "$StartFeature / \d+ ===" -Quiet -EA SilentlyContinue) {
+        if (@(Get-Content $Log -EA SilentlyContinue | Select-Object -Skip $skip | Where-Object { $_.Contains("=== Feature $StartFeature / ") }).Count -gt 0) {
             Log "Old autopilot reached feature $StartFeature, stopping it"
+            # Only the old autopilot's own process tree; never other projects' agents.
             Stop-Tree $ReplacePid
-            Get-CimInstance Win32_Process -EA SilentlyContinue |
-                Where-Object { $_.Name -eq "perplexity.exe" -and $_.CommandLine -like "*computer exec*" } |
-                ForEach-Object { Stop-Tree $_.ProcessId }
             break
+
         }
         Start-Sleep -Seconds 15
     }
@@ -61,9 +62,9 @@ Remove-Item $StopFile -EA SilentlyContinue
 & perplexity computer status | Out-Null
 if ($LASTEXITCODE -ne 0) { Log "Not logged in: run perplexity login"; exit 1 }
 
-$Rules = "Строго соблюдай AGENTS.md, docs/SPEC.md, docs/EPUB_SPEC.md и skills/ui-ux-excellence/SKILL.md. " +
+$Rules = "Строго соблюдай AGENTS.md, docs/SPEC.md, docs/EPUB_SPEC.md, skills/ui-ux-excellence/SKILL.md и skills/tactile-premium-ui/SKILL.md (для любых задач UI). " +
          "Не придумывай структуру EPUB; при неясности запиши блокер в memory.md и переходи к следующей задаче. " +
-         "Бери задачи только из очереди memory.md. Никогда не выполняй git commit, git push, git tag и gh release: изменения остаются только в рабочей копии."
+         "Бери задачи только из очереди memory.md. Никогда не выполняй git commit, git push, git tag и gh release сам: релизы делает скрипт tools/release.ps1 автоматически."
 
 function Get-OpenTasks {
     (Select-String -Path memory.md -Pattern '^- \[ \] ' -EA SilentlyContinue |
@@ -99,6 +100,29 @@ function Invoke-AgentStep([string]$Name, [string]$Timeout, [string]$Prompt) {
 }
 
 function Cleanup { Remove-Item $Lock -EA SilentlyContinue }
+$ReleasedFile = Join-Path $Dir "released_tasks"
+function Get-UnreleasedDone {
+    $done = (Select-String -Path memory.md -Pattern '^- \[x\] (F\d+)' -EA SilentlyContinue | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $released = @(Get-Content $ReleasedFile -EA SilentlyContinue)
+    @($done | Where-Object { $released -notcontains $_ })
+}
+
+function Invoke-AutoRelease {
+    $pending = Get-UnreleasedDone
+    if ($pending.Count -eq 0) { return }
+    Log "Auto release for: $($pending -join ', ')"
+    Invoke-AgentStep "release-notes" "15m" `
+        ("Напиши заметки к релизу Bible Quick для задач $($pending -join ', ') из memory.md в файл .autopilot/release_notes.md. " +
+         "Строго формат: сначала раздел '## Что нового' на русском (простые слова для обычного пользователя, 3-8 пунктов), " +
+         "затем раздел '## What''s new' с тем же списком на английском. Больше ничего не меняй и не коммить.") | Out-Null
+    & powershell -NoProfile -ExecutionPolicy Bypass -File tools\release.ps1 *>> (Join-Path $Dir "release.out")
+    if ($LASTEXITCODE -eq 0) {
+        Add-Content $ReleasedFile $pending
+        Log "Auto release OK"
+    } else {
+        Log "Auto release FAILED (see .autopilot/release.log), continuing"
+    }
+}
 
 Log "Autopilot start: model=$Model effort=$Effort features=$StartFeature..$MaxFeatures until $EndTime"
 
@@ -117,7 +141,9 @@ for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
     $newHead = git rev-parse HEAD 2>$null
     if ($newHead -ne $head) { Log "WARNING: unexpected commit during feature $i" }
     else { Log "Feature ${i}: changes left uncommitted" }
+    if ((Get-UnreleasedDone).Count -ge 2) { Invoke-AutoRelease }
 }
+Invoke-AutoRelease
 
 Log "Autopilot finished"
 Cleanup

@@ -7,6 +7,9 @@ import '../../domain/models/bible_record.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
 import '../../domain/input_controller.dart' show ScriptureReference;
+import '../app_theme.dart';
+import '../haptics.dart';
+import 'expressive_press.dart';
 
 /// Fields of a record being edited, passed to [BibleRecordEditor.onSave].
 class BibleRecordDraft {
@@ -150,6 +153,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   _SaveStatus _status = _SaveStatus.idle;
   Future<void>? _inFlight;
   bool _dirty = false;
+  bool _disposed = false;
   String _lastBody = '';
 
   @override
@@ -171,6 +175,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
 
   @override
   void dispose() {
+    _disposed = true;
     _debounce?.cancel();
     if (_dirty) {
       unawaited(_saveNow());
@@ -209,7 +214,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     _dirty = true;
     _debounce?.cancel();
     _debounce = Timer(widget.saveDelay, () => unawaited(_saveNow()));
-    if (mounted) setState(() {});
+    if (mounted && !_disposed) setState(() {});
   }
 
   Future<void> _saveNow() async {
@@ -223,15 +228,16 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     // Nothing typed yet in a new record: do not create an empty one.
     if (_id == null && draft.isEmpty) return;
     _dirty = false;
-    if (mounted) setState(() => _status = _SaveStatus.saving);
+    if (mounted && !_disposed) setState(() => _status = _SaveStatus.saving);
     final future = () async {
       try {
         final saved = await widget.onSave(draft, _id);
         _id = saved.id;
-        if (mounted) setState(() => _status = _SaveStatus.saved);
+        if (mounted && !_disposed) setState(() => _status = _SaveStatus.saved);
       } catch (_) {
+        if (!_disposed) AppHaptics.reject();
         _dirty = true;
-        if (mounted) setState(() => _status = _SaveStatus.error);
+        if (mounted && !_disposed) setState(() => _status = _SaveStatus.error);
       }
     }();
     _inFlight = future;
@@ -272,9 +278,14 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     try {
       passage = await widget.loadPassageText!(match.reference);
     } catch (_) {
+      if (!_disposed) AppHaptics.reject();
       return;
     }
-    if (!mounted || passage == null || passage.trim().isEmpty) return;
+    if (!mounted || _disposed) return;
+    if (passage == null || passage.trim().isEmpty) {
+      AppHaptics.reject();
+      return;
+    }
     final current = _body.value;
     if (current.text.length < match.end ||
         current.text.substring(match.start, match.end) != raw) {
@@ -302,8 +313,9 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   Future<void> _saveManually() async {
     _dirty = true;
     await _saveNow();
-    if (!mounted) return;
+    if (!mounted || _disposed) return;
     if (_status == _SaveStatus.saved) {
+      AppHaptics.confirm();
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(const SnackBar(content: Text('Запись сохранена')));
@@ -422,32 +434,30 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
         .where((t) => t.isNotEmpty)
         .toList();
     final isError = _status == _SaveStatus.error;
-    final fieldFill = colorScheme.surfaceContainerHighest.withValues(
-      alpha: 0.6,
-    );
+    final fieldFill = colorScheme.surfaceContainerHighest;
 
     InputDecoration pill(String hint, IconData icon) => InputDecoration(
       hintText: hint,
       isDense: true,
       filled: true,
       fillColor: fieldFill,
-      prefixIcon: Icon(icon, size: 18, color: colorScheme.primary),
-      prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 44),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      prefixIcon: Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+      prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       counterText: '',
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppRadii.sheetAll,
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppRadii.sheetAll,
         borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
       ),
     );
 
     final statusFg = isError
         ? colorScheme.onErrorContainer
-        : colorScheme.onSecondaryContainer;
+        : colorScheme.onSurfaceVariant;
 
     return Column(
       key: const Key('bible_record_editor'),
@@ -472,16 +482,14 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 Flexible(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: isError
                           ? colorScheme.errorContainer
-                          : colorScheme.secondaryContainer.withValues(
-                              alpha: 0.7,
-                            ),
-                      borderRadius: BorderRadius.circular(999),
+                          : colorScheme.surfaceContainerHigh,
+                      borderRadius: AppRadii.sheetAll,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -493,7 +501,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                             _SaveStatus.error => Icons.error_outline,
                             _SaveStatus.idle => Icons.edit_outlined,
                           },
-                          size: 14,
+                          size: 16,
                           color: statusFg,
                         ),
                         const SizedBox(width: 4),
@@ -513,14 +521,17 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: FilledButton.tonalIcon(
-                  key: const Key('bible_record_save_button'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 40),
+                child: ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: FilledButton.tonalIcon(
+                    key: const Key('bible_record_save_button'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: _saveManually,
+                    icon: const Icon(Icons.save_outlined, size: 18),
+                    label: const Text('Сохранить'),
                   ),
-                  onPressed: _saveManually,
-                  icon: const Icon(Icons.save_outlined, size: 18),
-                  label: const Text('Сохранить'),
                 ),
               ),
             ],
@@ -531,7 +542,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
           Container(
             decoration: BoxDecoration(
               color: fieldFill,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: AppRadii.extraLargeAll,
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -571,7 +582,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 Divider(
                   height: 1,
                   thickness: 1,
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  color: colorScheme.outlineVariant,
                 ),
                 TextField(
                   key: const Key('bible_record_input'),
@@ -651,23 +662,23 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
             const SizedBox(height: 8),
             Wrap(
               key: const Key('bible_record_tag_chips'),
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: <Widget>[
                 for (final tag in tagList)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: colorScheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(999),
+                      color: colorScheme.surfaceContainerHigh,
+                      borderRadius: AppRadii.sheetAll,
                     ),
                     child: Text(
                       '#$tag',
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onTertiaryContainer,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),

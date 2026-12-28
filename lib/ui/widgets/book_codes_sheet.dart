@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/book_sections.dart';
 
 import '../../domain/models/book.dart';
+import '../app_theme.dart';
+import '../haptics.dart';
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
 
 enum _CodesFilter { all, oldTestament, newTestament }
 
@@ -13,7 +17,7 @@ Future<void> showBookCodesSheet(
   required List<Book> books,
   ValueChanged<Book>? onSelectBook,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -70,7 +74,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 4),
                       Text(
                         widget.onSelectBook != null
                             ? 'Код для быстрого ввода · нажмите на книгу для выбора'
@@ -97,34 +101,40 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
           ),
           if (showFilters) ...<Widget>[
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: <Widget>[
-                  ChoiceChip(
-                    key: const Key('codes_filter_all'),
-                    label: Text('Все (${widget.books.length})'),
-                    selected: _filter == _CodesFilter.all,
-                    onSelected: (_) {
-                      setState(() => _filter = _CodesFilter.all);
-                    },
+                  HapticPress(
+                    child: ChoiceChip(
+                      key: const Key('codes_filter_all'),
+                      label: Text('Все (${widget.books.length})'),
+                      selected: _filter == _CodesFilter.all,
+                      onSelected: (_) {
+                        setState(() => _filter = _CodesFilter.all);
+                      },
+                    ),
                   ),
-                  ChoiceChip(
-                    key: const Key('codes_filter_ot'),
-                    label: Text('Ветхий Завет ($otCount)'),
-                    selected: _filter == _CodesFilter.oldTestament,
-                    onSelected: (_) {
-                      setState(() => _filter = _CodesFilter.oldTestament);
-                    },
+                  HapticPress(
+                    child: ChoiceChip(
+                      key: const Key('codes_filter_ot'),
+                      label: Text('Ветхий Завет ($otCount)'),
+                      selected: _filter == _CodesFilter.oldTestament,
+                      onSelected: (_) {
+                        setState(() => _filter = _CodesFilter.oldTestament);
+                      },
+                    ),
                   ),
-                  ChoiceChip(
-                    key: const Key('codes_filter_nt'),
-                    label: Text('Новый Завет ($ntCount)'),
-                    selected: _filter == _CodesFilter.newTestament,
-                    onSelected: (_) {
-                      setState(() => _filter = _CodesFilter.newTestament);
-                    },
+                  HapticPress(
+                    child: ChoiceChip(
+                      key: const Key('codes_filter_nt'),
+                      label: Text('Новый Завет ($ntCount)'),
+                      selected: _filter == _CodesFilter.newTestament,
+                      onSelected: (_) {
+                        setState(() => _filter = _CodesFilter.newTestament);
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -140,15 +150,11 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
               itemBuilder: (context, index) {
                 final book = visibleBooks[index];
                 final section = BookSection.of(book.id);
-                final badge = Color.lerp(
-                  colorScheme.surfaceContainerHighest,
-                  section.hue,
-                  theme.brightness == Brightness.dark ? 0.45 : 0.22,
-                )!;
+                final badge = colorScheme.surfaceContainerHighest;
                 final showSectionHeader =
                     index == 0 ||
                     BookSection.of(visibleBooks[index - 1].id) != section;
-                final tile = ListTile(
+                final rawTile = ListTile(
                   key: Key('book_code_row_${book.id}'),
                   minTileHeight: 48,
                   leading: Container(
@@ -157,10 +163,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: badge,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border(
-                        left: BorderSide(color: section.hue, width: 3),
-                      ),
+                      borderRadius: AppRadii.smallAll,
                     ),
                     child: Text(
                       book.code,
@@ -183,10 +186,17 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                   onTap: widget.onSelectBook == null
                       ? null
                       : () {
+                          AppHaptics.tap();
                           Navigator.of(context).pop();
                           widget.onSelectBook!(book);
                         },
                 );
+                final tile = widget.onSelectBook == null
+                    ? rawTile
+                    : ExpressivePress(
+                        pressedScale: ExpressivePress.cardScale,
+                        child: rawTile,
+                      );
                 if (!showSectionHeader) return tile;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,16 +211,15 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: section.hue,
+                              color: colorScheme.onSurfaceVariant,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            section.title.toUpperCase(),
+                            section.title,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              letterSpacing: 1.4,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),

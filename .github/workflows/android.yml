@@ -66,6 +66,9 @@ jobs:
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/bible_quick-$v-armeabi-v7a.apk"
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk "dist/bible_quick-$v-x86_64.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/bible_quick-$v-universal.apk"
+          # Version-less copies keep README links (releases/latest/download/...) stable.
+          cp "dist/bible_quick-$v-universal.apk" dist/bible_quick-universal.apk
+          cp "dist/bible_quick-$v-arm64-v8a.apk" dist/bible_quick-arm64-v8a.apk
       - name: Verify every APK has the release certificate
         env:
           # SHA-256 of the signing certificate used by installed builds.

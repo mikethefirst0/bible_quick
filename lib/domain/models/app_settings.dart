@@ -165,6 +165,7 @@ class AppSettings {
     this.bookNumberInput = false,
     this.bookGridInput = false,
     this.shimmerAnimations = false,
+    this.hapticsEnabled = true,
   });
 
   /// Restores settings from SQLite `app_settings` string key-value rows.
@@ -214,6 +215,7 @@ class AppSettings {
       bookNumberInput: parseBool(map[_keyBookNumberInput], false),
       bookGridInput: parseBool(map[_keyBookGridInput], false),
       shimmerAnimations: parseBool(map[_keyShimmerAnimations], false),
+      hapticsEnabled: parseBool(map[_keyHapticsEnabled], true),
     );
   }
 
@@ -256,6 +258,7 @@ class AppSettings {
   static const String _keyBookGridInput = 'book_grid_input';
   static const String _keyShimmerAnimations =
       'shimmer_animations_v2'; // v2: default flipped to off
+  static const String _keyHapticsEnabled = 'haptics_enabled';
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;
@@ -312,6 +315,9 @@ class AppSettings {
   /// Moving metallic glints on icons, keys and labels (can be turned off).
   final bool shimmerAnimations;
 
+  /// Semantic haptic feedback on taps, saves and long presses (on by default).
+  final bool hapticsEnabled;
+
   /// Copy with reading-appearance values (font size, line spacing, typeface)
   /// restored to their defaults; other preferences are kept.
   AppSettings withDefaultReadingAppearance() => copyWith(
@@ -346,6 +352,7 @@ class AppSettings {
     bool? bookNumberInput,
     bool? bookGridInput,
     bool? shimmerAnimations,
+    bool? hapticsEnabled,
   }) {
     return AppSettings(
       fontSize: fontSize != null ? clampFontSize(fontSize) : this.fontSize,
@@ -366,6 +373,7 @@ class AppSettings {
       bookNumberInput: bookNumberInput ?? this.bookNumberInput,
       bookGridInput: bookGridInput ?? this.bookGridInput,
       shimmerAnimations: shimmerAnimations ?? this.shimmerAnimations,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
     );
   }
 
@@ -386,6 +394,7 @@ class AppSettings {
       _keyBookNumberInput: bookNumberInput.toString(),
       _keyBookGridInput: bookGridInput.toString(),
       _keyShimmerAnimations: shimmerAnimations.toString(),
+      _keyHapticsEnabled: hapticsEnabled.toString(),
     };
   }
 
@@ -406,7 +415,8 @@ class AppSettings {
         other.warmFilter == warmFilter &&
         other.bookNumberInput == bookNumberInput &&
         other.bookGridInput == bookGridInput &&
-        other.shimmerAnimations == shimmerAnimations;
+        other.shimmerAnimations == shimmerAnimations &&
+        other.hapticsEnabled == hapticsEnabled;
   }
 
   @override
@@ -425,6 +435,7 @@ class AppSettings {
     bookNumberInput,
     bookGridInput,
     shimmerAnimations,
+    hapticsEnabled,
   );
 
   @override

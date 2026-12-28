@@ -60,3 +60,6 @@ tools/xref/*.gz
 autopilot.log
 .autopilot-last.ndjson
 /.autopilot/
+
+# Autopilot scratch logs
+*_log.txt

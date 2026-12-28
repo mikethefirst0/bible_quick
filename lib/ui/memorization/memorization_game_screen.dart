@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/android_launcher_bridge.dart';
@@ -17,15 +16,18 @@ import '../../domain/models/book.dart';
 import '../../domain/models/verse.dart';
 import '../../domain/versification_mapper.dart';
 import '../app_settings_notifier.dart';
+import '../app_theme.dart';
 import '../bookmarks_notifier.dart';
 import '../fast_page_route.dart';
+import '../haptics.dart';
 import '../input_controller_notifier.dart';
+import '../widgets/expressive_press.dart';
 import '../reader_screen.dart';
 import '../recent_passages_notifier.dart';
+import '../tabular_figures.dart';
 import '../widgets/letter_keypad.dart';
 import '../widgets/numeric_keypad.dart';
 import '../widgets/responsive_container.dart';
-import '../widgets/metallic_shimmer.dart';
 import 'memorization_notifier.dart';
 
 /// Interactive Bible verse memorization round screen supporting both 4-choice
@@ -183,7 +185,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
   }
 
   Future<void> _handleChoicePressed(MemoryCard option) async {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     await _sessionNotifier.submitChoice(option);
   }
 
@@ -206,13 +208,13 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
       return;
     }
     if (quality == KeypadMatchQuality.wrong) {
-      HapticFeedback.heavyImpact();
+      AppHaptics.reject();
       _inputNotifier.clear();
     } else if (quality == KeypadMatchQuality.exact) {
-      HapticFeedback.mediumImpact();
+      AppHaptics.confirm();
       _inputNotifier.clear();
     } else {
-      HapticFeedback.selectionClick();
+      AppHaptics.selection();
     }
   }
 
@@ -229,6 +231,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
     if (book == null) {
       return;
     }
+    AppHaptics.tap();
     final canonical = convertVerseReference(
       VerseRef(bookId: book.id, chapter: card.chapter, verse: card.firstVerse),
       from: _activeTranslation,
@@ -301,6 +304,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             title: Text(
               'Вопрос ${state.currentIndex + 1} / ${state.cards.length}',
               key: const Key('memory_progress_title'),
+              style: theme.textTheme.titleLarge?.withTabularFigures,
             ),
             actions: <Widget>[
               Padding(
@@ -309,28 +313,24 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const MetallicIcon(Icons.check_circle_outline, size: 20),
+                      const Icon(Icons.check_circle_outline, size: 20),
                       const SizedBox(width: 4),
                       Text(
                         '${state.correctCount}',
                         key: const Key('memory_score_badge'),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)
+                            .withTabularFigures,
                       ),
-                      const SizedBox(width: 10),
-                      const MetallicIcon(
-                        Icons.local_fire_department,
-                        size: 20,
-                        phase: 0.4,
-                      ),
-                      const SizedBox(width: 2),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.local_fire_department, size: 20),
+                      const SizedBox(width: 4),
                       Text(
                         '${state.currentStreak}',
                         key: const Key('memory_streak_badge'),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)
+                            .withTabularFigures,
                       ),
                     ],
                   ),
@@ -348,7 +348,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _verseScrollController,
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
@@ -358,7 +358,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                             colorScheme: colorScheme,
                           ),
                           if (state.hintLevel >= 1) ...<Widget>[
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                             _buildTruthHintCard(
                               targetCard,
                               theme: theme,
@@ -451,7 +451,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
 
     return Card(
       key: const Key('memory_hint_truth'),
-      color: colorScheme.secondaryContainer.withValues(alpha: 0.55),
+      color: colorScheme.surfaceContainerHigh,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -460,8 +460,8 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             Text(
               'Тема: $topicTitles',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 4),
@@ -482,12 +482,16 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
   }) {
     return Card(
       key: const Key('memory_hint_book'),
-      color: colorScheme.tertiaryContainer.withValues(alpha: 0.55),
+      color: colorScheme.surfaceContainerHigh,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         child: Row(
           children: <Widget>[
-            Icon(Icons.book_outlined, size: 18, color: colorScheme.tertiary),
+            Icon(
+              Icons.book_outlined,
+              size: 18,
+              color: colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -528,7 +532,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
           key: const Key('memory_answer_feedback'),
           color: containerColor,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -554,7 +558,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   '${targetBook.name} ${targetCard.chapter}:${formatMemoryVerseNumbers(targetCard.verses)}',
                   style: theme.textTheme.labelLarge?.copyWith(
@@ -572,28 +576,36 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('memory_open_in_reader_button'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+              child: ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: OutlinedButton.icon(
+                  key: const Key('memory_open_in_reader_button'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: () => _openInReader(targetCard),
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: const Text('В Библии'),
                 ),
-                onPressed: () => _openInReader(targetCard),
-                icon: const Icon(Icons.menu_book_outlined),
-                label: const Text('В Библии'),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
-              child: FilledButton.icon(
-                key: const Key('memory_next_button'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _handleNextQuestion,
-                icon: Icon(isLast ? Icons.done_all : Icons.arrow_forward),
-                label: Text(isLast ? 'Итоги' : 'Дальше'),
+              child: ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: FilledButton.icon(
+                  key: const Key('memory_next_button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _handleNextQuestion,
+                  icon: Icon(isLast ? Icons.done_all : Icons.arrow_forward),
+                  label: Text(isLast ? 'Итоги' : 'Дальше'),
+                ),
               ),
             ),
           ],
@@ -612,19 +624,22 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
       children: <Widget>[
         Align(
           alignment: Alignment.centerRight,
-          child: OutlinedButton.icon(
-            key: const Key('memory_hint_button'),
-            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: state.hintLevel < 2
-                ? _sessionNotifier.revealNextHint
-                : null,
-            icon: const Icon(Icons.lightbulb_outline),
-            label: Text(
-              state.hintLevel == 0
-                  ? 'Подсказка'
-                  : state.hintLevel == 1
-                  ? 'Ещё подсказка'
-                  : 'Все подсказки открыты',
+          child: ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: OutlinedButton.icon(
+              key: const Key('memory_hint_button'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: state.hintLevel < 2
+                  ? _sessionNotifier.revealNextHint
+                  : null,
+              icon: const Icon(Icons.lightbulb_outline),
+              label: Text(
+                state.hintLevel == 0
+                    ? 'Подсказка'
+                    : state.hintLevel == 1
+                    ? 'Ещё подсказка'
+                    : 'Все подсказки открыты',
+              ),
             ),
           ),
         ),
@@ -651,21 +666,26 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
 
     return SizedBox(
       height: 52,
-      child: FilledButton.tonal(
-        key: Key('memory_choice_$index'),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+      child: ExpressivePress(
+        pressedScale: ExpressivePress.cardScale,
+        child: FilledButton(
+          key: Key('memory_choice_$index'),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 52),
+            backgroundColor: colorScheme.surfaceContainerHigh,
+            foregroundColor: colorScheme.onSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadii.largeAll,
+            ),
           ),
-        ),
-        onPressed: () => _handleChoicePressed(option),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: colorScheme.onSecondaryContainer,
+          onPressed: () => _handleChoicePressed(option),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurface,
+            ),
           ),
         ),
       ),
@@ -696,7 +716,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppRadii.mediumAll,
                     ),
                     child: Text(
                       preview.isEmpty ? 'Выберите код книги...' : preview,
@@ -725,19 +745,24 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   icon: const Icon(Icons.lightbulb_outline),
                 ),
                 const SizedBox(width: 4),
-                TextButton(
-                  key: const Key('memory_reveal_button'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: () async {
-                    _inputNotifier.clear();
-                    await _sessionNotifier.revealAnswer();
-                  },
-                  child: const Text('Ответ'),
+                ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: TextButton(
+                    key: const Key('memory_reveal_button'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: () async {
+                      _inputNotifier.clear();
+                      await _sessionNotifier.revealAnswer();
+                    },
+                    child: const Text('Ответ'),
+                  ),
                 ),
               ],
             ),
             if (state.keypadFeedback != null) ...<Widget>[
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Container(
                 key: const Key('memory_keypad_feedback'),
                 padding: const EdgeInsets.symmetric(
@@ -746,7 +771,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                 ),
                 decoration: BoxDecoration(
                   color: colorScheme.errorContainer,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppRadii.mediumAll,
                 ),
                 child: Text(
                   state.keypadFeedback!,
@@ -808,17 +833,17 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                 Text(
                   'Результат: ${state.correctCount} из $total ($pct%)',
                   key: const Key('memory_summary_accuracy'),
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)
+                      .withTabularFigures,
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Лучшая серия: ${state.bestStreak}',
                   key: const Key('memory_summary_streak'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colorScheme.primary,
-                  ),
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(color: colorScheme.onSurfaceVariant)
+                      .withTabularFigures,
                 ),
               ],
             ),
@@ -828,54 +853,66 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
           const SizedBox(height: 16),
           Text(
             'Для повторения (${state.missedCards.length})',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700)
+                .withTabularFigures,
           ),
           const SizedBox(height: 8),
           for (final card in state.missedCards)
             if (_booksById[card.bookId] case final Book book)
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  key: Key('memory_missed_tile_${card.id}'),
-                  minTileHeight: 48,
-                  leading: const Icon(Icons.menu_book_outlined),
-                  title: Text(card.formatReference(book)),
-                  subtitle: Text(
-                    card.truthSummaries.join(' / '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                child: ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: ListTile(
+                    key: Key('memory_missed_tile_${card.id}'),
+                    minTileHeight: 48,
+                    leading: const Icon(Icons.menu_book_outlined),
+                    title: Text(card.formatReference(book)),
+                    subtitle: Text(
+                      card.truthSummaries.join(' / '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _openInReader(card),
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _openInReader(card),
                 ),
               ),
         ],
         const SizedBox(height: 16),
         if (state.missedCards.isNotEmpty) ...<Widget>[
-          FilledButton.icon(
-            key: const Key('memory_retry_mistakes_button'),
-            style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
-            onPressed: () => _restartWithCards(state.missedCards),
-            icon: const Icon(Icons.refresh),
-            label: const Text('Повторить ошибки'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: FilledButton.icon(
+              key: const Key('memory_retry_mistakes_button'),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
+              onPressed: () => _restartWithCards(state.missedCards),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Повторить ошибки'),
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
         ],
-        FilledButton.tonalIcon(
-          key: const Key('memory_play_again_button'),
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
-          onPressed: _playFreshRound,
-          icon: const Icon(Icons.replay),
-          label: const Text('Ещё раунд'),
+        ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: FilledButton.tonalIcon(
+            key: const Key('memory_play_again_button'),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
+            onPressed: _playFreshRound,
+            icon: const Icon(Icons.replay),
+            label: const Text('Ещё раунд'),
+          ),
         ),
-        const SizedBox(height: 10),
-        OutlinedButton(
-          key: const Key('memory_finish_button'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('К темам'),
+        const SizedBox(height: 12),
+        ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: OutlinedButton(
+            key: const Key('memory_finish_button'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('К темам'),
+          ),
         ),
       ],
     );

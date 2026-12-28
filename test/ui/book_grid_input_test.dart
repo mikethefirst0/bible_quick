@@ -305,13 +305,13 @@ void main() {
       ),
     );
     await pump(BibleTranslation.nwt);
-    expect(find.text('ЕВРЕЙСКО-АРАМЕЙСКИЕ ПИСАНИЯ'), findsOneWidget);
-    expect(find.text('ХРИСТИАНСКИЕ ГРЕЧЕСКИЕ ПИСАНИЯ'), findsOneWidget);
+    expect(find.text('Еврейско-арамейские Писания'), findsOneWidget);
+    expect(find.text('Христианские Греческие Писания'), findsOneWidget);
     await pump(BibleTranslation.synodal);
     await tester.pump();
-    expect(find.text('ВЕТХИЙ ЗАВЕТ'), findsOneWidget);
-    expect(find.text('НОВЫЙ ЗАВЕТ'), findsOneWidget);
-    expect(find.text('ЕВРЕЙСКО-АРАМЕЙСКИЕ ПИСАНИЯ'), findsNothing);
+    expect(find.text('Ветхий Завет'), findsOneWidget);
+    expect(find.text('Новый Завет'), findsOneWidget);
+    expect(find.text('Еврейско-арамейские Писания'), findsNothing);
   });
   testWidgets(
     'settings switch turns the book list on and off; book, chapter, verse open',

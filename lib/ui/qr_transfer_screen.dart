@@ -10,6 +10,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../data/local_file_exists.dart';
 import '../domain/qr_transfer_codec.dart';
 import 'epub_import_notifier.dart';
+import 'haptics.dart';
+import 'tabular_figures.dart';
+import 'widgets/expressive_press.dart';
 
 /// Builds the study-data JSON to send.
 typedef QrDataBuilder = Future<String> Function();
@@ -111,24 +114,32 @@ class QrTransferScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             if (buildData != null) ...<Widget>[
-              FilledButton.icon(
-                key: const Key('qr_send_data_button'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
-                onPressed: () => _sendData(context),
-                icon: const Icon(Icons.qr_code_2),
-                label: const Text('Отправить закладки, заметки и записи'),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: FilledButton.icon(
+                  key: const Key('qr_send_data_button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 56),
+                  ),
+                  onPressed: () => _sendData(context),
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('Отправить закладки, заметки и записи'),
+                ),
               ),
               const SizedBox(height: 8),
             ],
             if (allowEpubSending) ...<Widget>[
-              OutlinedButton.icon(
-                key: const Key('qr_send_epub_button'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 56),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: OutlinedButton.icon(
+                  key: const Key('qr_send_epub_button'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 56),
+                  ),
+                  onPressed: () => _sendEpub(context),
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: const Text('Отправить EPUB-файл'),
                 ),
-                onPressed: () => _sendEpub(context),
-                icon: const Icon(Icons.menu_book_outlined),
-                label: const Text('Отправить EPUB-файл'),
               ),
               const SizedBox(height: 4),
               Text(
@@ -139,12 +150,15 @@ class QrTransferScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-            FilledButton.tonalIcon(
-              key: const Key('qr_receive_button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
-              onPressed: () => _receive(context),
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Получить'),
+            ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: FilledButton.tonalIcon(
+                key: const Key('qr_receive_button'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
+                onPressed: () => _receive(context),
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Получить'),
+              ),
             ),
           ],
         ),
@@ -243,21 +257,23 @@ class _QrSendScreenState extends State<QrSendScreen> {
               '${_formatDuration(estimate)}',
               key: const Key('qr_send_status'),
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.withTabularFigures,
             ),
             const SizedBox(height: 12),
-            SegmentedButton<int>(
-              key: const Key('qr_speed_selector'),
-              segments: const <ButtonSegment<int>>[
-                ButtonSegment<int>(value: 0, label: Text('Медленно')),
-                ButtonSegment<int>(value: 1, label: Text('Обычно')),
-                ButtonSegment<int>(value: 2, label: Text('Быстро')),
-              ],
-              selected: <int>{_speed},
-              onSelectionChanged: (s) {
-                setState(() => _speed = s.first);
-                _start();
-              },
+            HapticPress(
+              child: SegmentedButton<int>(
+                key: const Key('qr_speed_selector'),
+                segments: const <ButtonSegment<int>>[
+                  ButtonSegment<int>(value: 0, label: Text('Медленно')),
+                  ButtonSegment<int>(value: 1, label: Text('Обычно')),
+                  ButtonSegment<int>(value: 2, label: Text('Быстро')),
+                ],
+                selected: <int>{_speed},
+                onSelectionChanged: (s) {
+                  setState(() => _speed = s.first);
+                  _start();
+                },
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -421,7 +437,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                               size: 56,
                               color: _failed
                                   ? theme.colorScheme.error
-                                  : theme.colorScheme.primary,
+                                  : theme.colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(height: 12),
                             Text(
@@ -432,21 +448,27 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                             ),
                             const SizedBox(height: 16),
                             if (_failed)
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
+                              ExpressivePress(
+                                pressedScale: ExpressivePress.cardScale,
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed: _retry,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Повторить'),
                                 ),
-                                onPressed: _retry,
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Повторить'),
                               )
                             else
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
+                              ExpressivePress(
+                                pressedScale: ExpressivePress.cardScale,
+                                child: FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  child: const Text('Готово'),
                                 ),
-                                onPressed: () => Navigator.of(context).pop(),
-                                child: const Text('Готово'),
                               ),
                           ],
                         ),
@@ -472,7 +494,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                               '(${(progress.fraction * 100).floor()}%)',
                     key: const Key('qr_receive_status'),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium?.withTabularFigures,
                   ),
                 ],
               ),

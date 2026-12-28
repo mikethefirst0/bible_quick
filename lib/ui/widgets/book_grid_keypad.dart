@@ -4,14 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/book_abbreviations.dart';
 import '../../domain/book_sections.dart';
 import '../../domain/models/book.dart';
+import '../app_theme.dart';
+import '../haptics.dart';
+import '../motion.dart';
 import 'expressive_press.dart';
 import 'metallic_shimmer.dart';
 
 /// Optional «выбор книги из списка» mode: every book of the active
 /// translation as a small tile with its localized abbreviation, in canon
-/// order. Books are split into the two parts of the canon; within a part the
-/// [BookSection] is shown by the tile colour, so all 66 books fit on one
-/// phone screen. Tapping a tile fixes the book.
+/// order. Books are split into the two parts of the canon and use flat
+/// tonal tiles, so all 66 books fit on one phone screen. Tapping a tile fixes
+/// the book.
 class BookGridKeypad extends StatelessWidget {
   /// Creates a [BookGridKeypad].
   const BookGridKeypad({
@@ -40,9 +43,11 @@ class BookGridKeypad extends StatelessWidget {
   /// Called with the tapped book.
   final ValueChanged<Book> onBookSelected;
 
-  static const double _gap = 6;
+  static const double _gap = 8;
+  static const double _rowGap = 4;
   static const double _minTileWidth = 56;
-  static const double _sidePadding = 8;
+  // Leaves room for six columns at 412 dp without losing the 8 dp gap.
+  static const double _sidePadding = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +91,6 @@ class BookGridKeypad extends StatelessWidget {
         if (byId[id] != null) byId[id]!,
     ];
     final headingStyle = theme.textTheme.labelSmall?.copyWith(
-      letterSpacing: 1.2,
       fontWeight: FontWeight.w700,
       color: scheme.onSurfaceVariant,
     );
@@ -99,16 +103,16 @@ class BookGridKeypad extends StatelessWidget {
         children: [
           if (frequent.isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
+              padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
               child: Text(
-                'ЧАСТЫЕ',
+                'Частые',
                 key: const Key('book_grid_heading_frequent'),
                 style: headingStyle,
               ),
             ),
             Wrap(
               spacing: _gap,
-              runSpacing: _gap,
+              runSpacing: _rowGap,
               children: [
                 for (final book in frequent)
                   _BookTile(
@@ -117,7 +121,6 @@ class BookGridKeypad extends StatelessWidget {
                     width: tileWidth,
                     book: book,
                     recent: false,
-                    hue: BookSection.of(book.id).hue,
                     onTap: () => onBookSelected(book),
                   ),
               ],
@@ -126,14 +129,12 @@ class BookGridKeypad extends StatelessWidget {
           ],
           for (final (i, entry) in groups.entries.indexed) ...[
             Padding(
-              padding: EdgeInsets.fromLTRB(4, i == 0 ? 2 : 10, 4, 4),
+              padding: EdgeInsets.fromLTRB(4, i == 0 ? 4 : 12, 4, 4),
               child: Row(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      entry.key
-                          .title(newWorldNaming: newWorldNaming)
-                          .toUpperCase(),
+                      entry.key.title(newWorldNaming: newWorldNaming),
                       key: Key('book_grid_heading_${entry.key.name}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -148,11 +149,11 @@ class BookGridKeypad extends StatelessWidget {
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: scheme.primary,
+                        color: scheme.onSurfaceVariant,
                         shape: BoxShape.circle,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     Text(
                       'недавно',
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -165,7 +166,7 @@ class BookGridKeypad extends StatelessWidget {
             ),
             Wrap(
               spacing: _gap,
-              runSpacing: _gap,
+              runSpacing: _rowGap,
               children: [
                 for (final book in entry.value)
                   _BookTile(
@@ -173,7 +174,6 @@ class BookGridKeypad extends StatelessWidget {
                     width: tileWidth,
                     book: book,
                     recent: recentBookIds.contains(book.id),
-                    hue: BookSection.of(book.id).hue,
                     onTap: () => onBookSelected(book),
                   ),
               ],
@@ -192,7 +192,6 @@ class _BookTile extends StatelessWidget {
     required this.width,
     required this.book,
     required this.recent,
-    required this.hue,
     required this.onTap,
   });
 
@@ -201,64 +200,62 @@ class _BookTile extends StatelessWidget {
   final double width;
   final Book book;
   final bool recent;
-  final Color hue;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final abbr = bookAbbreviationFor(book);
-    final tile = ExpressivePress(
-      child: Tooltip(
-        message: '${book.name} · ${BookSection.of(book.id).title}',
-        child: Material(
-          key: Key('${keyPrefix}_${book.id}'),
-          color: Color.alphaBlend(
-            hue.withValues(alpha: 0.22),
-            scheme.surfaceContainerHigh,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              width: width,
-              height: 48,
-              child: Stack(
-                children: <Widget>[
-                  Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
-                          abbr,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
+    final tile = HapticPress(
+      child: ExpressivePress(
+        child: Tooltip(
+          message: '${book.name} · ${BookSection.of(book.id).title}',
+          child: Material(
+            key: Key('${keyPrefix}_${book.id}'),
+            color: scheme.surfaceContainerHigh,
+            shape: const RoundedRectangleBorder(
+              borderRadius: AppRadii.mediumAll,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                width: width,
+                height: 48,
+                child: Stack(
+                  children: <Widget>[
+                    Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            abbr,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  if (recent)
-                    Positioned(
-                      top: 5,
-                      right: 5,
-                      child: Container(
-                        key: Key('book_grid_mark_${book.id}'),
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          shape: BoxShape.circle,
+                    if (recent)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Container(
+                          key: Key('book_grid_mark_${book.id}'),
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: scheme.onSurfaceVariant,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -266,17 +263,24 @@ class _BookTile extends StatelessWidget {
       ),
     );
     if (!MetallicShimmer.enabled) return tile;
-    // Cascading entrance: tiles pop in book by book, then a glint sweeps.
+    if (AppMotion.reduceMotionOf(context)) {
+      return tile.animate().fadeIn(
+        duration: AppMotion.fastEffectsDuration,
+        curve: AppMotion.fastEffectsCurve,
+      );
+    }
+    // Cascading entrance: tiles pop in book by book.
     return tile
-        .animate(delay: (index * 9).ms)
-        .fadeIn(duration: 200.ms)
+        .animate(delay: AppMotion.tileCascadeStep * index)
+        .fadeIn(
+          duration: AppMotion.defaultEffectsDuration,
+          curve: AppMotion.defaultEffectsCurve,
+        )
         .scaleXY(
           begin: 0.6,
           end: 1,
-          duration: 360.ms,
-          curve: Curves.easeOutBack,
-        )
-        .then(delay: 120.ms)
-        .shimmer(duration: 700.ms, color: hue.withValues(alpha: 0.45));
+          duration: AppMotion.fastSpatialDuration,
+          curve: AppMotion.fastSpatialCurve,
+        );
   }
 }

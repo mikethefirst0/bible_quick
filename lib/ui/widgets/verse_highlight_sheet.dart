@@ -4,6 +4,9 @@ import '../../domain/models/verse.dart';
 import '../../domain/models/verse_highlight.dart';
 import '../../domain/verse_highlight_spans.dart';
 import '../verse_highlights_notifier.dart';
+import '../haptics.dart';
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
 
 /// Translucent highlight marker background adapted for Light, Dark, and AMOLED.
 Color resolveHighlightDisplayColor(
@@ -44,7 +47,7 @@ Future<void> showVerseHighlightSheet(
   required Verse verse,
   required VerseHighlightsNotifier highlightsNotifier,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -204,17 +207,19 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                           ),
                         ),
                       ),
-                      ActionChip(
-                        key: const Key('highlight_select_all_button'),
-                        label: const Text('Весь стих'),
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        onPressed: () {
-                          setState(() {
-                            _selectAll = !_selectAll;
-                            _startTokenIndex = null;
-                            _endTokenIndex = null;
-                          });
-                        },
+                      HapticPress(
+                        child: ActionChip(
+                          key: const Key('highlight_select_all_button'),
+                          label: const Text('Весь стих'),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          onPressed: () {
+                            setState(() {
+                              _selectAll = !_selectAll;
+                              _startTokenIndex = null;
+                              _endTokenIndex = null;
+                            });
+                          },
+                        ),
                       ),
                     ],
                   ),
@@ -244,7 +249,7 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Text(
                     'Нажмите первое и последнее слово фрагмента:',
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -257,15 +262,17 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                     runSpacing: 6,
                     children: <Widget>[
                       for (var i = 0; i < _tokens.length; i++)
-                        FilterChip(
-                          key: Key('highlight_word_$i'),
-                          label: Text(_tokens[i].text),
-                          selected: _isTokenSelected(i),
-                          onSelected: (_) => _handleWordTap(i),
+                        HapticPress(
+                          child: FilterChip(
+                            key: Key('highlight_word_$i'),
+                            label: Text(_tokens[i].text),
+                            selected: _isTokenSelected(i),
+                            onSelected: (_) => _handleWordTap(i),
+                          ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
@@ -274,34 +281,41 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                           button: true,
                           selected: _selectedColor == color,
                           label: 'Цвет ${color.labelRu}',
-                          child: InkWell(
-                            key: Key('highlight_color_${color.storageKey}'),
-                            customBorder: const CircleBorder(),
-                            onTap: () => setState(() => _selectedColor = color),
-                            child: SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: Center(
-                                child: Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: resolveHighlightSwatchColor(color),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: _selectedColor == color
-                                          ? colorScheme.onSurface
-                                          : Colors.transparent,
-                                      width: 2.5,
+                          child: HapticPress(
+                            child: ExpressivePress(
+                              child: InkWell(
+                                key: Key('highlight_color_${color.storageKey}'),
+                                customBorder: const CircleBorder(),
+                                onTap: () =>
+                                    setState(() => _selectedColor = color),
+                                child: SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Center(
+                                    child: Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: resolveHighlightSwatchColor(
+                                          color,
+                                        ),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: _selectedColor == color
+                                              ? colorScheme.onSurface
+                                              : Colors.transparent,
+                                          width: 2.5,
+                                        ),
+                                      ),
+                                      child: _selectedColor == color
+                                          ? const Icon(
+                                              Icons.check,
+                                              size: 18,
+                                              color: Colors.white,
+                                            )
+                                          : null,
                                     ),
                                   ),
-                                  child: _selectedColor == color
-                                      ? const Icon(
-                                          Icons.check,
-                                          size: 18,
-                                          color: Colors.white,
-                                        )
-                                      : null,
                                 ),
                               ),
                             ),
@@ -310,14 +324,17 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  FilledButton.icon(
-                    key: const Key('highlight_apply_button'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
+                  ExpressivePress(
+                    pressedScale: ExpressivePress.cardScale,
+                    child: FilledButton.icon(
+                      key: const Key('highlight_apply_button'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: pending != null ? _applyHighlight : null,
+                      icon: const Icon(Icons.border_color_outlined),
+                      label: const Text('Выделить'),
                     ),
-                    onPressed: pending != null ? _applyHighlight : null,
-                    icon: const Icon(Icons.border_color_outlined),
-                    label: const Text('Выделить'),
                   ),
                   if (existing.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 16),
@@ -331,18 +348,21 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                             ),
                           ),
                         ),
-                        TextButton(
-                          key: const Key('highlight_clear_all_button'),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
+                        ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: TextButton(
+                            key: const Key('highlight_clear_all_button'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: () =>
+                                widget.highlightsNotifier.clearForVerse(
+                                  bookId: widget.verse.bookId,
+                                  chapter: widget.verse.chapter,
+                                  verse: widget.verse.verse,
+                                ),
+                            child: const Text('Очистить все'),
                           ),
-                          onPressed: () =>
-                              widget.highlightsNotifier.clearForVerse(
-                                bookId: widget.verse.bookId,
-                                chapter: widget.verse.chapter,
-                                verse: widget.verse.verse,
-                              ),
-                          child: const Text('Очистить все'),
                         ),
                       ],
                     ),

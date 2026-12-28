@@ -7,3 +7,4 @@
 - After every change run dart analyze and flutter test, and show the output.
 - Never claim the build works without flutter build apk --debug.
 - Work in small steps, one stage per task. Wait for my approval before the next stage.
+- Releases: notes in Russian first, then English. README starts with the Download table (latest-release links per platform). Phones get arm64 only; universal APK only on GitHub. Autopilot releases automatically via tools/release.ps1.

@@ -1,5 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../app_theme.dart';
+import '../haptics.dart';
+import '../tabular_figures.dart';
+import 'expressive_press.dart';
 
 /// Grid of numbered tiles used in «выбор книги из списка» mode to pick a
 /// chapter or a verse with one tap instead of typing digits.
@@ -88,14 +92,15 @@ class NumberGridKeypad extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              IconButton(
-                key: Key('${keyPrefix}_back'),
-                tooltip: backTooltip,
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  onBack();
-                },
-                icon: const Icon(Icons.arrow_back),
+              HapticPress(
+                child: ExpressivePress(
+                  child: IconButton(
+                    key: Key('${keyPrefix}_back'),
+                    tooltip: backTooltip,
+                    onPressed: onBack,
+                    icon: const Icon(Icons.arrow_back),
+                  ),
+                ),
               ),
               Expanded(
                 child: Text(
@@ -110,7 +115,7 @@ class NumberGridKeypad extends StatelessWidget {
           ),
           if (hint != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Text(
                 hint!,
                 maxLines: 1,
@@ -127,68 +132,74 @@ class NumberGridKeypad extends StatelessWidget {
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 64,
                 mainAxisExtent: 48,
-                crossAxisSpacing: 6,
-                mainAxisSpacing: 6,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
               ),
               itemCount: count,
               itemBuilder: (context, i) {
                 final number = i + 1;
                 final isMarked = marked.contains(number);
                 final isSelected = selected == number;
-                return Material(
-                  key: Key('${keyPrefix}_tile_$number'),
-                  color: isSelected
-                      ? scheme.primary
-                      : Color.alphaBlend(
-                          hue.withValues(alpha: 0.14),
-                          scheme.surfaceContainerHigh,
-                        ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onSelected(number);
-                    },
-                    onLongPress: onLongPress == null
-                        ? null
-                        : () {
-                            HapticFeedback.mediumImpact();
-                            onLongPress!(number);
-                          },
-                    child: Stack(
-                      children: <Widget>[
-                        Center(
-                          child: Text(
-                            '$number',
-                            semanticsLabel: isSelected
-                                ? '$itemLabel $number, начало диапазона'
-                                : isMarked
-                                ? '$itemLabel $number, недавно открывали'
-                                : '$itemLabel $number',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: isSelected ? scheme.onPrimary : null,
-                            ),
-                          ),
-                        ),
-                        if (isMarked)
-                          Positioned(
-                            top: 5,
-                            right: 5,
-                            child: Container(
-                              key: Key('${keyPrefix}_mark_$number'),
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                shape: BoxShape.circle,
+                return HapticPress(
+                  child: ExpressivePress(
+                    child: Material(
+                      key: Key('${keyPrefix}_tile_$number'),
+                      color: isSelected
+                          ? scheme.primary
+                          : scheme.surfaceContainerHigh,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadii.mediumAll,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onSelected(number),
+                        onLongPress: onLongPress == null
+                            ? null
+                            : () {
+                                AppHaptics.longPress();
+                                onLongPress!(number);
+                              },
+                        // The long press has its own AppHaptics.longPress();
+                        // Material's Feedback.forLongPress vibration would
+                        // duplicate it.
+                        enableFeedback: false,
+                        child: Stack(
+                          children: <Widget>[
+                            Center(
+                              child: Text(
+                                '$number',
+                                semanticsLabel: isSelected
+                                    ? '$itemLabel $number, начало диапазона'
+                                    : isMarked
+                                    ? '$itemLabel $number, недавно открывали'
+                                    : '$itemLabel $number',
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: isSelected
+                                          ? scheme.onPrimary
+                                          : null,
+                                    )
+                                    .withTabularFigures,
                               ),
                             ),
-                          ),
-                      ],
+                            if (isMarked)
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Container(
+                                  key: Key('${keyPrefix}_mark_$number'),
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: scheme.onSurfaceVariant,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 );

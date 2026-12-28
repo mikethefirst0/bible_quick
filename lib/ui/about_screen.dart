@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'widgets/expressive_press.dart';
 import 'widgets/responsive_container.dart';
 
 /// About screen showing application version and a trigger to re-import EPUB.
@@ -43,9 +44,9 @@ class AboutScreen extends StatelessWidget {
                             Icon(
                               Icons.menu_book_outlined,
                               size: 36,
-                              color: colorScheme.primary,
+                              color: colorScheme.onSurfaceVariant,
                             ),
-                            const SizedBox(width: 14),
+                            const SizedBox(width: 16),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,14 +100,17 @@ class AboutScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                FilledButton.icon(
-                  key: const Key('about_reimport_button'),
-                  onPressed: onReimportEpub,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
+                ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: FilledButton.icon(
+                    key: const Key('about_reimport_button'),
+                    onPressed: onReimportEpub,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    icon: const Icon(Icons.file_upload_outlined),
+                    label: const Text('Переимпортировать EPUB'),
                   ),
-                  icon: const Icon(Icons.file_upload_outlined),
-                  label: const Text('Переимпортировать EPUB'),
                 ),
               ],
             ),

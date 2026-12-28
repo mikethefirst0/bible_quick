@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'widgets/metallic_shimmer.dart';
 import '../data/epub_importer.dart';
 import '../data/jw_epub_downloader.dart';
 import '../domain/models/bible_translation.dart';
+import 'app_theme.dart';
 import 'epub_import_notifier.dart';
 import 'extended_mode_notifier.dart';
+import 'haptics.dart';
 import 'qr_transfer_screen.dart';
+import 'widgets/expressive_press.dart';
+import 'widgets/app_surface_motion.dart';
 
 /// Screen guiding the user to pick and import an EPUB Bible archive into SQLite.
 class ImportEpubScreen extends StatefulWidget {
@@ -106,7 +109,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
       picker: widget.batchFilePicker,
     );
     if (results.isEmpty || !mounted) return;
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const Key('batch_import_summary_dialog'),
@@ -128,10 +131,13 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
           ),
         ),
         actions: <Widget>[
-          FilledButton(
-            key: const Key('batch_import_done_button'),
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Готово'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: FilledButton(
+              key: const Key('batch_import_done_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Готово'),
+            ),
           ),
         ],
       ),
@@ -186,7 +192,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
   }
 
   Future<bool> _confirmVpnWarning() async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const Key('jw_vpn_warning_dialog'),
@@ -199,14 +205,20 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
           'включить VPN.',
         ),
         actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отмена'),
+            ),
           ),
-          FilledButton(
-            key: const Key('jw_download_confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Скачать'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: FilledButton(
+              key: const Key('jw_download_confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Скачать'),
+            ),
           ),
         ],
       ),
@@ -312,12 +324,14 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      const Center(
-                        child: MetallicIcon(Icons.menu_book, size: 72),
+                      Center(
+                        child: Icon(
+                          Icons.menu_book_outlined,
+                          size: 64,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      const MetallicOrnament(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       Text(
                         _selectedTranslation == BibleTranslation.nwt
                             ? 'Импорт файла EPUB'
@@ -345,18 +359,21 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                         children: <Widget>[
                           for (final t in visibleTranslations())
                             if (t.requiresEpubImport)
-                              ChoiceChip(
-                                key: Key('import_translation_${t.id}'),
-                                label: Text(t.shortLabel),
-                                selected: _selectedTranslation == t,
-                                onSelected: state.isImporting
-                                    ? null
-                                    : (_) {
-                                        setState(() {
-                                          _selectedTranslation = t;
-                                        });
-                                        widget.onTranslationSelected?.call(t);
-                                      },
+                              HapticPress(
+                                enabled: !state.isImporting,
+                                child: ChoiceChip(
+                                  key: Key('import_translation_${t.id}'),
+                                  label: Text(t.shortLabel),
+                                  selected: _selectedTranslation == t,
+                                  onSelected: state.isImporting
+                                      ? null
+                                      : (_) {
+                                          setState(() {
+                                            _selectedTranslation = t;
+                                          });
+                                          widget.onTranslationSelected?.call(t);
+                                        },
+                                ),
                               ),
                         ],
                       ),
@@ -391,7 +408,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: colorScheme.errorContainer,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: AppRadii.mediumAll,
                           ),
                           child: Text(
                             state.errorMessage!,
@@ -404,46 +421,55 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                         ),
                         const SizedBox(height: 16),
                       ],
-                      FilledButton.icon(
-                        key: const Key('pick_epub_button'),
-                        onPressed: state.isImporting || _isLoadingSynodal
-                            ? null
-                            : _handlePickAndImport,
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                        icon: const Icon(Icons.file_upload_outlined),
-                        label: Text(
-                          state.isImporting
-                              ? 'Идёт импорт...'
-                              : 'Выбрать файл EPUB',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        key: const Key('pick_epub_batch_button'),
-                        onPressed: state.isImporting || _isLoadingSynodal
-                            ? null
-                            : _handleBatchImport,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
-                        ),
-                        icon: const Icon(Icons.library_add_outlined),
-                        label: const Text(
-                          'Несколько файлов (перевод определится сам)',
+                      ExpressivePress(
+                        pressedScale: ExpressivePress.cardScale,
+                        child: FilledButton.icon(
+                          key: const Key('pick_epub_button'),
+                          onPressed: state.isImporting || _isLoadingSynodal
+                              ? null
+                              : _handlePickAndImport,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.file_upload_outlined),
+                          label: Text(
+                            state.isImporting
+                                ? 'Идёт импорт...'
+                                : 'Выбрать файл EPUB',
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        key: const Key('receive_epub_qr_button'),
-                        onPressed: state.isImporting || _isLoadingSynodal
-                            ? null
-                            : _handleReceiveViaQr,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(52),
+                      ExpressivePress(
+                        pressedScale: ExpressivePress.cardScale,
+                        child: OutlinedButton.icon(
+                          key: const Key('pick_epub_batch_button'),
+                          onPressed: state.isImporting || _isLoadingSynodal
+                              ? null
+                              : _handleBatchImport,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.library_add_outlined),
+                          label: const Text(
+                            'Несколько файлов (перевод определится сам)',
+                          ),
                         ),
-                        icon: const Icon(Icons.qr_code_scanner),
-                        label: const Text('Получить EPUB через QR-код'),
+                      ),
+                      const SizedBox(height: 12),
+                      ExpressivePress(
+                        pressedScale: ExpressivePress.cardScale,
+                        child: OutlinedButton.icon(
+                          key: const Key('receive_epub_qr_button'),
+                          onPressed: state.isImporting || _isLoadingSynodal
+                              ? null
+                              : _handleReceiveViaQr,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('Получить EPUB через QR-код'),
+                        ),
                       ),
                       if (_selectedTranslation.isUserEpubOfficial) ...<Widget>[
                         const SizedBox(height: 12),
@@ -461,25 +487,28 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                       if (_selectedTranslation.jwLanguageCode !=
                           null) ...<Widget>[
                         const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          key: const Key('download_jw_button'),
-                          onPressed:
-                              state.isImporting ||
-                                  _isLoadingSynodal ||
-                                  _isDownloading
-                              ? null
-                              : _handleDownloadFromJw,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(52),
-                          ),
-                          icon: const Icon(Icons.cloud_download_outlined),
-                          label: Text(
-                            _isDownloading
-                                ? _downloadFraction == null
-                                      ? 'Загрузка с jw.org...'
-                                      : 'Загрузка с jw.org: '
-                                            '${(_downloadFraction! * 100).round()}%'
-                                : 'Скачать с jw.org',
+                        ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: OutlinedButton.icon(
+                            key: const Key('download_jw_button'),
+                            onPressed:
+                                state.isImporting ||
+                                    _isLoadingSynodal ||
+                                    _isDownloading
+                                ? null
+                                : _handleDownloadFromJw,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52),
+                            ),
+                            icon: const Icon(Icons.cloud_download_outlined),
+                            label: Text(
+                              _isDownloading
+                                  ? _downloadFraction == null
+                                        ? 'Загрузка с jw.org...'
+                                        : 'Загрузка с jw.org: '
+                                              '${(_downloadFraction! * 100).round()}%'
+                                  : 'Скачать с jw.org',
+                            ),
                           ),
                         ),
                         if (_isDownloading) ...<Widget>[
@@ -489,7 +518,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                             value: _downloadFraction,
                           ),
                         ],
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         Text(
                           'В России для загрузки с jw.org потребуется VPN.',
                           textAlign: TextAlign.center,
@@ -500,19 +529,22 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                       ],
                       if (widget.onUseSynodal != null) ...<Widget>[
                         const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          key: const Key('use_synodal_button'),
-                          onPressed: state.isImporting || _isLoadingSynodal
-                              ? null
-                              : _handleUseSynodal,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(52),
-                          ),
-                          icon: const Icon(Icons.auto_stories_outlined),
-                          label: Text(
-                            _isLoadingSynodal
-                                ? 'Загрузка Синодального перевода...'
-                                : 'Открыть Синодальный перевод (встроенный)',
+                        ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: OutlinedButton.icon(
+                            key: const Key('use_synodal_button'),
+                            onPressed: state.isImporting || _isLoadingSynodal
+                                ? null
+                                : _handleUseSynodal,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(52),
+                            ),
+                            icon: const Icon(Icons.auto_stories_outlined),
+                            label: Text(
+                              _isLoadingSynodal
+                                  ? 'Загрузка Синодального перевода...'
+                                  : 'Открыть Синодальный перевод (встроенный)',
+                            ),
                           ),
                         ),
                       ],

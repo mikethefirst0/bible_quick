@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/book_code_search.dart';
+import '../app_theme.dart';
 import '../../domain/models/bible_translation.dart';
 import '../../domain/models/book.dart';
+import 'expressive_press.dart';
 
 typedef _SchemeBranch = ({String letter, String bookName});
 
@@ -121,146 +123,148 @@ class BookCodeSchemeCard extends StatelessWidget {
           : 'abbreviation_scheme_card',
     );
 
-    return Semantics(
-      button: onTap != null,
-      label: semanticsLabel,
-      child: Card(
-        key: cardKey,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
+    final card = Card(
+      key: cardKey,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: colorScheme.surfaceContainerHighest,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null) ...<Widget>[
+                    Text(
+                      'Все 66',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
+                    Center(
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer,
+                          borderRadius: AppRadii.mediumAll,
+                          border: Border.all(color: colorScheme.primary),
+                        ),
+                        child: Text(
+                          rootLetter,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: useTwoColumns ? 24 : 32,
+                      child: CustomPaint(
+                        painter: _SchemeBranchPainter(
+                          branchCount: rowCount,
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
-                    if (onTap != null) ...<Widget>[
-                      Text(
-                        'Все 66',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          for (var r = 0; r < rowCount; r++)
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical: 2,
+                              ),
+                              child: useTwoColumns
+                                  ? Row(
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: _buildBranchItem(
+                                            theme: theme,
+                                            colorScheme: colorScheme,
+                                            branch: branches[r],
+                                            compact: true,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: r + rowCount < branches.length
+                                              ? _buildBranchItem(
+                                                  theme: theme,
+                                                  colorScheme: colorScheme,
+                                                  branch:
+                                                      branches[r + rowCount],
+                                                  compact: true,
+                                                )
+                                              : const SizedBox.shrink(),
+                                        ),
+                                      ],
+                                    )
+                                  : _buildBranchItem(
+                                      theme: theme,
+                                      colorScheme: colorScheme,
+                                      branch: branches[r],
+                                      compact: false,
+                                    ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 14,
-                        color: colorScheme.primary,
-                      ),
-                    ],
+                    ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Center(
-                        child: Container(
-                          constraints: const BoxConstraints(
-                            minWidth: 34,
-                            minHeight: 34,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: colorScheme.primary.withValues(
-                                alpha: 0.35,
-                              ),
-                            ),
-                          ),
-                          child: Text(
-                            rootLetter,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: useTwoColumns ? 22 : 30,
-                        child: CustomPaint(
-                          painter: _SchemeBranchPainter(
-                            branchCount: rowCount,
-                            color: colorScheme.primary.withValues(alpha: 0.65),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            for (var r = 0; r < rowCount; r++)
-                              Padding(
-                                padding: EdgeInsets.symmetric(
-                                  vertical: useTwoColumns ? 1.5 : 2,
-                                ),
-                                child: useTwoColumns
-                                    ? Row(
-                                        children: <Widget>[
-                                          Expanded(
-                                            child: _buildBranchItem(
-                                              theme: theme,
-                                              colorScheme: colorScheme,
-                                              branch: branches[r],
-                                              compact: true,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child:
-                                                r + rowCount < branches.length
-                                                ? _buildBranchItem(
-                                                    theme: theme,
-                                                    colorScheme: colorScheme,
-                                                    branch:
-                                                        branches[r + rowCount],
-                                                    compact: true,
-                                                  )
-                                                : const SizedBox.shrink(),
-                                          ),
-                                        ],
-                                      )
-                                    : _buildBranchItem(
-                                        theme: theme,
-                                        colorScheme: colorScheme,
-                                        branch: branches[r],
-                                        compact: false,
-                                      ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+
+    return Semantics(
+      button: onTap != null,
+      label: semanticsLabel,
+      child: onTap == null
+          ? card
+          : ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: card,
+            ),
     );
   }
 
@@ -274,24 +278,24 @@ class BookCodeSchemeCard extends StatelessWidget {
       children: <Widget>[
         Container(
           constraints: BoxConstraints(
-            minWidth: compact ? 22 : 24,
-            minHeight: compact ? 20 : 22,
+            minWidth: compact ? 24 : 28,
+            minHeight: 24,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 4),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: colorScheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(6),
+            color: colorScheme.surfaceContainerHigh,
+            borderRadius: AppRadii.smallAll,
           ),
           child: Text(
             branch.letter,
             style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: colorScheme.onSecondaryContainer,
+              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurface,
             ),
           ),
         ),
-        SizedBox(width: compact ? 5 : 6),
+        SizedBox(width: compact ? 4 : 8),
         if (!compact) ...<Widget>[
           Text(
             '—',
@@ -299,7 +303,7 @@ class BookCodeSchemeCard extends StatelessWidget {
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
         ],
         Expanded(
           child: Text(

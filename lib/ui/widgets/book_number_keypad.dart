@@ -1,8 +1,11 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/book_number_input.dart';
 import '../../domain/models/book.dart';
+import '../app_theme.dart';
+import '../haptics.dart';
+import '../motion.dart';
+import '../tabular_figures.dart';
 import 'expressive_press.dart';
 
 /// Numeric keypad for the advanced «ввод по номеру книги» mode.
@@ -53,28 +56,26 @@ class BookNumberKeypad extends StatelessWidget {
     Widget key(int digit) {
       final enabled = allowed.contains(digit);
       return Expanded(
-        child: ExpressivePress(
-          child: SizedBox(
-            height: 56,
-            child: FilledButton.tonal(
-              key: Key('book_num_key_$digit'),
-              onPressed: enabled
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      onDigit(digit);
-                    }
-                  : null,
-              style: FilledButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(48, 56),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+        child: HapticPress(
+          enabled: enabled,
+          child: ExpressivePress(
+            child: SizedBox(
+              height: 56,
+              child: FilledButton.tonal(
+                key: Key('book_num_key_$digit'),
+                onPressed: enabled ? () => onDigit(digit) : null,
+                style: FilledButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 56),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadii.largeAll,
+                  ),
+                  textStyle: theme.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w600)
+                      .withTabularFigures,
                 ),
-                textStyle: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                child: Text('$digit'),
               ),
-              child: Text('$digit'),
             ),
           ),
         ),
@@ -99,7 +100,9 @@ class BookNumberKeypad extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
+          duration: AppMotion.fastEffectsDuration,
+          switchInCurve: AppMotion.fastEffectsCurve,
+          switchOutCurve: AppMotion.fastEffectsCurve,
           child: Padding(
             key: ValueKey<String>(buffer),
             padding: const EdgeInsets.only(bottom: 8),
@@ -112,7 +115,7 @@ class BookNumberKeypad extends StatelessWidget {
               style: theme.textTheme.titleSmall?.copyWith(
                 color: buffer.isEmpty
                     ? scheme.onSurfaceVariant
-                    : scheme.primary,
+                    : scheme.onSurface,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -124,20 +127,23 @@ class BookNumberKeypad extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(
-              child: ExpressivePress(
-                child: SizedBox(
-                  height: 56,
-                  child: OutlinedButton(
-                    key: const Key('book_num_backspace'),
-                    onPressed: buffer.isEmpty ? null : onBackspace,
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(48, 56),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+              child: HapticPress(
+                enabled: buffer.isNotEmpty,
+                child: ExpressivePress(
+                  child: SizedBox(
+                    height: 56,
+                    child: OutlinedButton(
+                      key: const Key('book_num_backspace'),
+                      onPressed: buffer.isEmpty ? null : onBackspace,
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 56),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadii.largeAll,
+                        ),
                       ),
+                      child: const Icon(Icons.backspace_outlined, size: 22),
                     ),
-                    child: const Icon(Icons.backspace_outlined, size: 22),
                   ),
                 ),
               ),
@@ -146,20 +152,24 @@ class BookNumberKeypad extends StatelessWidget {
             key(0),
             const SizedBox(width: 8),
             Expanded(
-              child: ExpressivePress(
-                child: SizedBox(
-                  height: 56,
-                  child: FilledButton(
-                    key: const Key('book_num_confirm'),
-                    onPressed: book == null ? null : onConfirm,
-                    style: FilledButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(48, 56),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+              child: HapticPress(
+                kind: HapticKind.tap,
+                enabled: book != null,
+                child: ExpressivePress(
+                  child: SizedBox(
+                    height: 56,
+                    child: FilledButton(
+                      key: const Key('book_num_confirm'),
+                      onPressed: book == null ? null : onConfirm,
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 56),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadii.largeAll,
+                        ),
                       ),
+                      child: const Text('Далее'),
                     ),
-                    child: const Text('Далее'),
                   ),
                 ),
               ),

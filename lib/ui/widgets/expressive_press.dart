@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../motion.dart';
+
 /// Material 3 Expressive-style press feedback: the child squashes slightly on
 /// touch and springs back with a gentle overshoot.
 ///
@@ -8,9 +10,15 @@ class ExpressivePress extends StatefulWidget {
   /// Creates an [ExpressivePress].
   const ExpressivePress({
     required this.child,
-    this.pressedScale = 0.92,
+    this.pressedScale = keyScale,
     super.key,
   });
+
+  /// Press scale for cards, list tiles and large buttons.
+  static const double cardScale = 0.96;
+
+  /// Press scale for small keys and chips.
+  static const double keyScale = 0.92;
 
   /// Wrapped interactive widget.
   final Widget child;
@@ -31,17 +39,21 @@ class _ExpressivePressState extends State<ExpressivePress> {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = AppMotion.reduceMotionOf(context);
     return Listener(
       onPointerDown: (_) => _set(true),
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
         scale: _pressed && !reduceMotion ? widget.pressedScale : 1,
-        duration: _pressed
-            ? const Duration(milliseconds: 90)
-            : const Duration(milliseconds: 420),
-        curve: _pressed ? Curves.easeOut : Curves.elasticOut,
+        duration: AppMotion.resolveDuration(
+          AppMotion.fastSpatialDuration,
+          reduceMotion: reduceMotion,
+        ),
+        curve: AppMotion.resolveCurve(
+          AppMotion.fastSpatialCurve,
+          reduceMotion: reduceMotion,
+        ),
         child: widget.child,
       ),
     );

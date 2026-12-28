@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
+import '../motion.dart';
+import '../tabular_figures.dart';
 import 'metallic_shimmer.dart';
 
 /// Scroll offset after which the large chapter header has left the screen and
@@ -70,7 +72,6 @@ class ReaderLargeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final metal = theme.extension<MetalPalette>();
     final scheme = theme.colorScheme;
     return Padding(
       key: const Key('reader_large_header'),
@@ -79,31 +80,26 @@ class ReaderLargeHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            bookName.toUpperCase(),
+            bookName,
             style: theme.textTheme.labelLarge?.copyWith(
-              letterSpacing: 2.2,
-              fontWeight: FontWeight.w700,
-              color: scheme.primary,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             'Глава $chapter',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-            ),
+            style: theme.textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)
+                .withTabularFigures,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Container(
-            width: 56,
-            height: 3,
+            width: 48,
+            height: 4,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(2),
-              gradient: LinearGradient(
-                colors:
-                    metal?.colors ?? <Color>[scheme.primary, scheme.tertiary],
-              ),
+              color: scheme.outlineVariant,
+              borderRadius: AppRadii.smallAll,
             ),
           ),
         ],
@@ -112,7 +108,7 @@ class ReaderLargeHeader extends StatelessWidget {
   }
 }
 
-/// Thin metallic progress line under the app bar showing chapter position.
+/// Thin neutral progress line under the app bar showing chapter position.
 class ReaderProgressBar extends StatelessWidget implements PreferredSizeWidget {
   /// Creates a [ReaderProgressBar].
   const ReaderProgressBar({required this.controller, super.key});
@@ -121,18 +117,14 @@ class ReaderProgressBar extends StatelessWidget implements PreferredSizeWidget {
   final ScrollController controller;
 
   @override
-  Size get preferredSize => const Size.fromHeight(3);
+  Size get preferredSize => const Size.fromHeight(4);
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final metal = theme.extension<MetalPalette>();
-    final colors =
-        metal?.colors ??
-        <Color>[theme.colorScheme.primary, theme.colorScheme.tertiary];
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       key: const Key('reader_progress_bar'),
-      height: 3,
+      height: 4,
       child: AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
@@ -150,9 +142,7 @@ class ReaderProgressBar extends StatelessWidget implements PreferredSizeWidget {
             child: FractionallySizedBox(
               widthFactor: progress,
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: colors),
-                ),
+                decoration: BoxDecoration(color: scheme.onSurfaceVariant),
               ),
             ),
           );
@@ -179,6 +169,7 @@ class WarmFilterOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = AppMotion.reduceMotionOf(context);
     return Stack(
       fit: StackFit.passthrough,
       children: <Widget>[
@@ -187,7 +178,14 @@ class WarmFilterOverlay extends StatelessWidget {
           child: IgnorePointer(
             child: AnimatedOpacity(
               opacity: enabled ? 1 : 0,
-              duration: const Duration(milliseconds: 400),
+              duration: AppMotion.resolveDuration(
+                AppMotion.slowEffectsDuration,
+                reduceMotion: reduceMotion,
+              ),
+              curve: AppMotion.resolveCurve(
+                AppMotion.slowEffectsCurve,
+                reduceMotion: reduceMotion,
+              ),
               child: const ColoredBox(
                 key: Key('warm_filter_overlay'),
                 color: Color(0x26FF9A3C),
@@ -214,13 +212,13 @@ class _ReaderSkeletonState extends State<ReaderSkeleton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: AppMotion.skeletonLoop,
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduce = AppMotion.reduceMotionOf(context);
     if (reduce || !MetallicShimmer.enabled) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
@@ -242,7 +240,7 @@ class _ReaderSkeletonState extends State<ReaderSkeleton>
     const widths = <double>[0.4, 0.95, 0.9, 0.97, 0.6, 0.92, 0.88, 0.75];
     return Padding(
       key: const Key('reader_skeleton'),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
@@ -259,14 +257,14 @@ class _ReaderSkeletonState extends State<ReaderSkeleton>
               children: <Widget>[
                 for (var i = 0; i < widths.length; i++)
                   Padding(
-                    padding: EdgeInsets.only(bottom: i == 0 ? 22 : 14),
+                    padding: EdgeInsets.only(bottom: i == 0 ? 24 : 16),
                     child: FractionallySizedBox(
                       widthFactor: widths[i],
                       child: Container(
-                        height: i == 0 ? 26 : 14,
+                        height: i == 0 ? 24 : 16,
                         decoration: BoxDecoration(
                           color: base,
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppRadii.smallAll,
                         ),
                       ),
                     ),
