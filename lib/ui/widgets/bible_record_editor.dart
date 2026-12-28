@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/bible_record.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
-import 'record_formatted_text.dart';
+import '../../domain/input_controller.dart' show ScriptureReference;
 
 /// Fields of a record being edited, passed to [BibleRecordEditor.onSave].
 class BibleRecordDraft {
@@ -44,7 +44,8 @@ String bibleRecordPlainText({
   List<String> tags = const <String>[],
 }) {
   final parts = <String>[
-    if (title.trim().isNotEmpty) title.trim(),
+    if (title.trim().isNotEmpty && !bibleRecordTitleIsFirstLine(title, text))
+      title.trim(),
     if (text.trim().isNotEmpty) text.trim(),
     if (folder.trim().isNotEmpty || tags.isNotEmpty)
       <String>[
@@ -53,6 +54,36 @@ String bibleRecordPlainText({
       ].join('\n'),
   ];
   return parts.join('\n\n');
+}
+
+/// Title derived from the first non-empty line of [text]: Markdown heading
+/// and bold markers are stripped, length is capped at 200 characters.
+String bibleRecordTitleFromText(String text) {
+  for (final raw in text.split('\n')) {
+    var line = raw.trim().replaceFirst(RegExp(r'^#+\s*'), '');
+    line = line.replaceAll('**', '').trim();
+    if (line.isEmpty) continue;
+    return line.length > 200 ? line.substring(0, 200).trimRight() : line;
+  }
+  return '';
+}
+
+/// Whether [title] is just the first line of [text] (derived title).
+bool bibleRecordTitleIsFirstLine(String title, String text) =>
+    title.trim().isNotEmpty && bibleRecordTitleFromText(text) == title.trim();
+
+/// Body of a record without its first line when that line is the [title]
+/// (records whose title is derived from the text).
+String bibleRecordBodyWithoutTitle(String title, String text) {
+  if (title.trim().isEmpty) return text;
+  final trimmed = text.trimLeft();
+  final newline = trimmed.indexOf('\n');
+  // A single-line record keeps its text: it is shown as the body.
+  if (newline < 0) return text;
+  if (bibleRecordTitleFromText(trimmed.substring(0, newline)) != title.trim()) {
+    return text;
+  }
+  return trimmed.substring(newline + 1).trimLeft();
 }
 
 /// Inline editor for a personal Bible record that saves automatically.
@@ -68,6 +99,7 @@ class BibleRecordEditor extends StatefulWidget {
     required this.onClose,
     this.record,
     this.onDelete,
+    this.loadPassageText,
     this.saveDelay = const Duration(milliseconds: 500),
     this.embedded = false,
     super.key,
@@ -93,6 +125,12 @@ class BibleRecordEditor extends StatefulWidget {
   /// Deletes the record with the given id.
   final Future<void> Function(int id)? onDelete;
 
+  /// Loads the plain text of a referenced passage (one or more verses), or
+  /// returns `null` when it is unavailable. When set, a reference such as
+  /// `MF 1 2` or `MF 1 2-4` followed by a space or a new line is replaced
+  /// with the full reference and the quoted verse text.
+  final Future<String?> Function(ScriptureReference reference)? loadPassageText;
+
   /// Debounce before an automatic save.
   final Duration saveDelay;
 
@@ -104,7 +142,6 @@ enum _SaveStatus { idle, saving, saved, error }
 
 class _BibleRecordEditorState extends State<BibleRecordEditor> {
   late final TextEditingController _body;
-  late final TextEditingController _title;
   late final TextEditingController _folder;
   late final TextEditingController _tags;
   late final FocusNode _bodyFocus;
@@ -113,14 +150,15 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   _SaveStatus _status = _SaveStatus.idle;
   Future<void>? _inFlight;
   bool _dirty = false;
+  String _lastBody = '';
 
   @override
   void initState() {
     super.initState();
     final record = widget.record;
     _id = record?.id;
-    _body = TextEditingController(text: record?.text ?? '');
-    _title = TextEditingController(text: record?.title ?? '');
+    _body = TextEditingController(text: _initialBody(record));
+    _lastBody = _body.text;
     _folder = TextEditingController(text: record?.folder ?? '');
     _tags = TextEditingController(text: record?.tags.join(', ') ?? '');
     _bodyFocus = FocusNode();
@@ -138,18 +176,30 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
       unawaited(_saveNow());
     }
     _body.dispose();
-    _title.dispose();
     _folder.dispose();
     _tags.dispose();
     _bodyFocus.dispose();
     super.dispose();
   }
 
+  /// Older records keep a separate title; it becomes the first line so the
+  /// title is always derived from the text.
+  static String _initialBody(BibleRecord? record) {
+    if (record == null) return '';
+    final title = record.title.trim();
+    if (title.isEmpty) return record.text;
+    if (bibleRecordTitleFromText(record.text) == title) return record.text;
+    return record.text.trim().isEmpty ? title : '$title\n${record.text}';
+  }
+
   BibleRecordDraft _draft() {
     final body = _body.text.trim();
+    final normalized = body.isEmpty
+        ? ''
+        : normalizeScriptureText(body, widget.books);
     return BibleRecordDraft(
-      text: body.isEmpty ? '' : normalizeScriptureText(body, widget.books),
-      title: _title.text.trim(),
+      text: normalized,
+      title: bibleRecordTitleFromText(normalized),
       folder: _folder.text.trim(),
       tags: BibleRecord.parseTags(_tags.text),
     );
@@ -187,6 +237,77 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     _inFlight = future;
     await future;
     if (identical(_inFlight, future)) _inFlight = null;
+  }
+
+  void _handleBodyChanged(String value) {
+    final previous = _lastBody;
+    _lastBody = value;
+    _handleChanged(value);
+    final selection = _body.selection;
+    if (widget.loadPassageText == null ||
+        value.length != previous.length + 1 ||
+        !selection.isValid ||
+        !selection.isCollapsed) {
+      return;
+    }
+    final cursor = selection.baseOffset;
+    if (cursor < 1 || cursor > value.length) return;
+    final typed = value[cursor - 1];
+    if (typed != ' ' && typed != '\n') return;
+    unawaited(_expandReferenceEndingAt(cursor - 1));
+  }
+
+  /// Replaces a reference ending at [end] with its full form and quoted text.
+  Future<void> _expandReferenceEndingAt(int end) async {
+    final text = _body.text;
+    final matches = findScriptureReferences(
+      text.substring(0, end),
+      widget.books,
+    );
+    if (matches.isEmpty) return;
+    final match = matches.last;
+    if (match.end != end || match.reference.verse == null) return;
+    final raw = text.substring(match.start, match.end);
+    final String? passage;
+    try {
+      passage = await widget.loadPassageText!(match.reference);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || passage == null || passage.trim().isEmpty) return;
+    final current = _body.value;
+    if (current.text.length < match.end ||
+        current.text.substring(match.start, match.end) != raw) {
+      return;
+    }
+    final replacement = '${match.text} «${passage.trim()}»';
+    final updated = current.text.replaceRange(
+      match.start,
+      match.end,
+      replacement,
+    );
+    final delta = replacement.length - raw.length;
+    int shift(int offset) => offset >= match.end ? offset + delta : offset;
+    final selection = current.selection.isValid
+        ? TextSelection(
+            baseOffset: shift(current.selection.baseOffset),
+            extentOffset: shift(current.selection.extentOffset),
+          )
+        : TextSelection.collapsed(offset: updated.length);
+    _body.value = TextEditingValue(text: updated, selection: selection);
+    _lastBody = updated;
+    _handleChanged();
+  }
+
+  Future<void> _saveManually() async {
+    _dirty = true;
+    await _saveNow();
+    if (!mounted) return;
+    if (_status == _SaveStatus.saved) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Запись сохранена')));
+    }
   }
 
   Future<void> _close() async {
@@ -227,6 +348,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
         extentOffset: selectionEnd.clamp(0, text.length),
       ),
     );
+    _lastBody = text;
     _handleChanged();
     _bodyFocus.requestFocus();
   }
@@ -294,10 +416,6 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final preview = _body.text.trim().isEmpty
-        ? null
-        : normalizeScriptureText(_body.text.trim(), widget.books);
-
     final tagList = _tags.text
         .split(',')
         .map((t) => t.trim())
@@ -349,156 +467,67 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 ),
                 onPressed: _close,
               ),
-              Expanded(
-                child: Text(
-                  widget.record == null && _id == null
-                      ? 'Новая запись'
-                      : 'Запись',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
+              const Spacer(),
               if (_statusText.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isError
-                        ? colorScheme.errorContainer
-                        : colorScheme.secondaryContainer.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        switch (_status) {
-                          _SaveStatus.saving => Icons.sync,
-                          _SaveStatus.saved => Icons.cloud_done_outlined,
-                          _SaveStatus.error => Icons.error_outline,
-                          _SaveStatus.idle => Icons.edit_outlined,
-                        },
-                        size: 14,
-                        color: statusFg,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _statusText,
-                        key: const Key('bible_record_save_status'),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: statusFg,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_id != null && widget.onDelete != null)
-                IconButton(
-                  key: const Key('bible_record_delete_button'),
-                  tooltip: 'Удалить',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: _delete,
-                ),
-              IconButton(
-                key: const Key('bible_record_copy_button'),
-                tooltip: 'Копировать запись',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const Icon(Icons.copy_all_outlined),
-                onPressed: _copy,
-              ),
-            ],
-          ),
-        ),
-        _content(<Widget>[
-          TextField(
-            key: const Key('bible_record_title_input'),
-            controller: _title,
-            maxLength: 200,
-            textInputAction: TextInputAction.next,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: _handleChanged,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Заголовок',
-              hintStyle: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 4,
-                vertical: 8,
-              ),
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  key: const Key('bible_record_folder_input'),
-                  controller: _folder,
-                  maxLength: 100,
-                  textInputAction: TextInputAction.next,
-                  onChanged: _handleChanged,
-                  decoration: pill('Папка', Icons.folder_outlined),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const Key('bible_record_tags_input'),
-                  controller: _tags,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.next,
-                  onChanged: (value) {
-                    setState(() {});
-                    _handleChanged(value);
-                  },
-                  decoration: pill('Теги', Icons.sell_outlined),
-                ),
-              ),
-            ],
-          ),
-          if (tagList.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
-            Wrap(
-              key: const Key('bible_record_tag_chips'),
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                for (final tag in tagList)
-                  Container(
+                Flexible(
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: colorScheme.tertiaryContainer,
+                      color: isError
+                          ? colorScheme.errorContainer
+                          : colorScheme.secondaryContainer.withValues(
+                              alpha: 0.7,
+                            ),
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: Text(
-                      '#$tag',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onTertiaryContainer,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          switch (_status) {
+                            _SaveStatus.saving => Icons.sync,
+                            _SaveStatus.saved => Icons.cloud_done_outlined,
+                            _SaveStatus.error => Icons.error_outline,
+                            _SaveStatus.idle => Icons.edit_outlined,
+                          },
+                          size: 14,
+                          color: statusFg,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            _statusText,
+                            overflow: TextOverflow.ellipsis,
+                            key: const Key('bible_record_save_status'),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: statusFg,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 14),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FilledButton.tonalIcon(
+                  key: const Key('bible_record_save_button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 40),
+                  ),
+                  onPressed: _saveManually,
+                  icon: const Icon(Icons.save_outlined, size: 18),
+                  label: const Text('Сохранить'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        _content(<Widget>[
+          const SizedBox(height: 4),
           Container(
             decoration: BoxDecoration(
               color: fieldFill,
@@ -548,15 +577,18 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                   key: const Key('bible_record_input'),
                   controller: _body,
                   focusNode: _bodyFocus,
-                  minLines: widget.embedded ? 6 : 12,
+                  minLines: widget.embedded ? 14 : 18,
                   maxLines: null,
                   maxLength: 5000,
                   textInputAction: TextInputAction.newline,
                   textCapitalization: TextCapitalization.sentences,
-                  onChanged: _handleChanged,
+                  onChanged: _handleBodyChanged,
                   style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
                   decoration: InputDecoration(
-                    hintText: 'Мысли, выписки, ссылки — например, MF 6 33',
+                    hintText:
+                        'Первая строка станет заголовком. '
+                        'Напишите «MF 6 33» и пробел — вставится стих.',
+                    hintMaxLines: 3,
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                     counterStyle: theme.textTheme.labelSmall?.copyWith(
@@ -567,60 +599,79 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Icon(
-                  Icons.auto_awesome_outlined,
-                  size: 14,
-                  color: colorScheme.onSurfaceVariant,
+          const SizedBox(height: 8),
+          Row(
+            key: const Key('bible_record_bottom_actions'),
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  key: const Key('bible_record_folder_input'),
+                  controller: _folder,
+                  maxLength: 100,
+                  textInputAction: TextInputAction.next,
+                  onChanged: _handleChanged,
+                  decoration: pill('Папка', Icons.folder_outlined),
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Сохраняется автоматически. Ссылки вида «MF 6 33» '
-                    'станут «Матфея 6:33» и будут открывать стих.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  key: const Key('bible_record_tags_input'),
+                  controller: _tags,
+                  maxLength: 200,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (value) {
+                    setState(() {});
+                    _handleChanged(value);
+                  },
+                  decoration: pill('Теги', Icons.sell_outlined),
+                ),
+              ),
+              IconButton(
+                key: const Key('bible_record_copy_button'),
+                tooltip: 'Копировать запись',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.copy_all_outlined),
+                onPressed: _copy,
+              ),
+              if (_id != null && widget.onDelete != null)
+                IconButton(
+                  key: const Key('bible_record_delete_button'),
+                  tooltip: 'Удалить',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
                   ),
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _delete,
                 ),
-              ],
-            ),
+            ],
           ),
-          if (preview != null) ...<Widget>[
-            const SizedBox(height: 16),
-            Container(
-              key: const Key('bible_record_preview'),
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    'Предпросмотр',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colorScheme.primary,
-                      fontWeight: FontWeight.w700,
+          if (tagList.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Wrap(
+              key: const Key('bible_record_tag_chips'),
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final tag in tagList)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.tertiaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '#$tag',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onTertiaryContainer,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  RecordFormattedText(
-                    key: const Key('bible_record_preview_text'),
-                    text: preview,
-                    books: widget.books,
-                    onOpenReference: (_) {},
-                    interactiveLinks: false,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ],
-              ),
+              ],
             ),
           ],
         ]),

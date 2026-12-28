@@ -173,16 +173,9 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
     final media = MediaQuery.of(context);
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          16 + media.viewInsets.bottom,
-        ),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + media.viewInsets.bottom),
         child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: media.size.height * 0.75,
-          ),
+          constraints: BoxConstraints(maxHeight: media.size.height * 0.75),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,9 +222,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
               ],
               FilledButton.icon(
                 key: const Key('add_to_record_new_button'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                ),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: _saving ? null : _createNew,
                 icon: const Icon(Icons.note_add_outlined),
                 label: const Text('Новая запись'),
@@ -267,9 +258,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
             const SizedBox(height: 8),
             OutlinedButton(
               key: const Key('add_to_record_retry_button'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-              ),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
               onPressed: _load,
               child: const Text('Повторить'),
             ),

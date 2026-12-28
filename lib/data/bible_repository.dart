@@ -722,16 +722,19 @@ class BibleRepository {
       folder: cleanFolder,
       tags: cleanTags,
     );
-    final id = await _db.insert(BibleDatabase.bibleRecordsTable, <String, Object?>{
-      'title': cleanTitle,
-      'text': text,
-      'folder': cleanFolder,
-      'tags': cleanTags.join(', '),
-      'pinned': pinned ? 1 : 0,
-      'created_at': timestamp,
-      'updated_at': editedAt,
-      'text_norm': textNorm,
-    });
+    final id = await _db.insert(
+      BibleDatabase.bibleRecordsTable,
+      <String, Object?>{
+        'title': cleanTitle,
+        'text': text,
+        'folder': cleanFolder,
+        'tags': cleanTags.join(', '),
+        'pinned': pinned ? 1 : 0,
+        'created_at': timestamp,
+        'updated_at': editedAt,
+        'text_norm': textNorm,
+      },
+    );
     return BibleRecord(
       id: id,
       title: cleanTitle,
@@ -768,9 +771,7 @@ class BibleRepository {
     final editedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
     final cleanTitle = (title ?? existing.title).trim();
     final cleanFolder = (folder ?? existing.folder).trim();
-    final cleanTags = tags == null
-        ? existing.tags
-        : _normalizeRecordTags(tags);
+    final cleanTags = tags == null ? existing.tags : _normalizeRecordTags(tags);
     final nextPinned = pinned ?? existing.pinned;
     final textNorm = _recordTextNorm(
       title: cleanTitle,

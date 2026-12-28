@@ -86,7 +86,8 @@ class Heading {
   }
 
   @override
-  int get hashCode => Object.hash(bookId, chapter, afterVerse, order, kind, text);
+  int get hashCode =>
+      Object.hash(bookId, chapter, afterVerse, order, kind, text);
 
   @override
   String toString() =>
