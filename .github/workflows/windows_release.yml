@@ -64,6 +64,7 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           wix build packaging\windows\installer.wxs `
             -d ReleaseDir=build\windows\x64\runner\Release `
+            -d Version="$('${{ github.ref_name }}'.TrimStart('v')).0" `
             -o build\windows\installer\bib_go-${{ github.ref_name }}.msi
 
       - name: Create portable Windows archive (.zip)

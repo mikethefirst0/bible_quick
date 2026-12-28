@@ -1,14 +1,12 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <!--
-    WiX Toolset v4/v5 MSI installer template for Windows 11 (x64).
-    Build command:
-      flutter build windows --release
-      wix build packaging\windows\installer.wxs -d ReleaseDir=build\windows\x64\runner\Release -o build\windows\installer\BibleQuick-1.0.0.msi
-  -->
+  <!-- WiX v5 MSI template (x64). Built by .github/workflows/windows_release.yml; Version is passed with -d Version=X.Y.Z.0. -->
+  <?ifndef Version?>
+  <?define Version = 1.0.0.0 ?>
+  <?endif?>
   <Package
     Name="bib_go"
     Language="1049"
-    Version="1.0.0.0"
+    Version="$(var.Version)"
     Manufacturer="bib_go"
     UpgradeCode="4F3A9C2E-7B1D-4D62-A985-1E6C8F4B2D90"
     Scope="perUserOrMachine">
