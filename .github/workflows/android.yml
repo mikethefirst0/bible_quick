@@ -55,7 +55,9 @@ jobs:
       - name: Build per-ABI and universal APKs
         run: |
           flutter build apk --release --split-per-abi
-          flutter build apk --release
+          # Universal APK must outrank every per-ABI versionCode (max 4000+N).
+          n=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+          flutter build apk --release --build-number $((5000 + n))
           mkdir dist
           v="${GITHUB_REF_NAME#v}"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/bible_quick-$v-arm64-v8a.apk"

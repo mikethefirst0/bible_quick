@@ -2,7 +2,9 @@
 ; Build prerequisite: flutter build windows --release
 
 #define MyAppName "bib_go"
+#ifndef MyAppVersion
 #define MyAppVersion "1.0.0"
+#endif
 #define MyAppPublisher "bib_go"
 #define MyAppExeName "bib_go.exe"
 #define BuildOutputDir "..\..\build\windows\x64\runner\Release"
@@ -36,7 +38,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#BuildOutputDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesesubdirs createallsubdirs
+Source: "{#BuildOutputDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
