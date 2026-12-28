@@ -78,13 +78,13 @@ jobs:
         run: |
           $version = '${{ inputs.msix_version }}'
           if ([string]::IsNullOrWhiteSpace($version) -or $version -eq '1.0.0.0') { if ('${{ github.ref_name }}' -match '^v(\d+)\.(\d+)\.(\d+)') { $version = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0" } else { $version = '1.0.0.0' } }
-          dart run msix:create --build-windows false --version $version
+          dart run msix:create --build-windows false --version $version --install-certificate false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $storeArgs = @(
             'run', 'msix:create',
             '--store',
-            '--build-windows', 'false',
+            '--build-windows', 'false', '--install-certificate', 'false',
             '--output-name', 'bib_go-Store',
             '--version', $version
           )
@@ -113,7 +113,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: BibleQuick-MS-Store-MSIX
-          path: build/windows/msix/*.msix
+          path: build/windows/**/*.msix
 
       - name: Build web bundle
         shell: pwsh
@@ -130,6 +130,6 @@ jobs:
           $tag = '${{ github.ref_name }}'
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Bible Quick $($tag.TrimStart('v'))" --notes 'CI build.' }
-          $files = @(Get-ChildItem build\windows\installer\* -Include *.exe,*.msi,*.zip) + @(Get-ChildItem build\windows\msix\*.msix)
+          $files = @(Get-ChildItem build\windows\installer\* -Include *.exe,*.msi,*.zip) + @(Get-ChildItem build\windows -Recurse -Filter *.msix)
           gh release upload $tag @($files.FullName) --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
