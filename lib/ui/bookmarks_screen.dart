@@ -48,8 +48,12 @@ class BookmarksScreen extends StatefulWidget {
     this.onSwitchTranslation,
     this.hasNwtImported = true,
     this.importedTranslations,
+    this.initialTabIndex = 0,
     super.key,
   });
+
+  /// Tab shown first: 0 bookmarks, 1 notes, 2 records (notebook), 3 highlights.
+  final int initialTabIndex;
 
   /// SQLite repository used to load, remove, and restore study data.
   final BibleRepository repository;
@@ -663,6 +667,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
     return DefaultTabController(
       length: 4,
+      initialIndex: widget.initialTabIndex.clamp(0, 3),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Закладки и заметки'),

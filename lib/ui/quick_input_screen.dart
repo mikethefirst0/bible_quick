@@ -68,6 +68,7 @@ class QuickInputScreen extends StatefulWidget {
     this.onOpenReference,
     this.onOpenRecent,
     this.onOpenBookmarks,
+    this.onOpenNotebook,
     this.onAddBookmark,
     this.onOpenSearch,
     this.onOpenMemorization,
@@ -145,6 +146,9 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Optional callback invoked when tapping the bookmarks screen button.
   final VoidCallback? onOpenBookmarks;
+
+  /// Opens the notebook (Bible records tab of the bookmarks screen).
+  final VoidCallback? onOpenNotebook;
 
   /// Optional callback invoked when bookmarking the current valid input without
   /// leaving [QuickInputScreen].
@@ -774,6 +778,17 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             widget.onOpenBookmarks!();
           },
         ),
+      if (widget.onOpenNotebook != null)
+        IconButton(
+          key: const Key('open_notebook_button'),
+          tooltip: 'Блокнот',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.edit_note_outlined),
+          onPressed: () {
+            _cancelAutoOpen();
+            widget.onOpenNotebook!();
+          },
+        ),
       if (hasOverflowMenu)
         PopupMenuButton<_MoreMenuAction>(
           key: const Key('app_more_menu'),
@@ -1340,6 +1355,13 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
               icon: Icons.bookmarks_outlined,
               label: 'Закладки',
               action: widget.onOpenBookmarks,
+            ),
+          if (widget.onOpenNotebook != null)
+            (
+              key: const Key('rail_dest_notebook'),
+              icon: Icons.edit_note_outlined,
+              label: 'Блокнот',
+              action: widget.onOpenNotebook,
             ),
           if (widget.onOpenMemorization != null)
             (
