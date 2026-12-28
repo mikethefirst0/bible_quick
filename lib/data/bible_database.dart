@@ -363,9 +363,7 @@ abstract final class BibleDatabase {
   /// Upgrades `bible_records` (schema v13) with title, folder, tags, pinning,
   /// and the normalized search column; creates the optional FTS4 index.
   static Future<void> _createV13Schema(Database db) async {
-    final columns = await db.rawQuery(
-      'PRAGMA table_info($bibleRecordsTable)',
-    );
+    final columns = await db.rawQuery('PRAGMA table_info($bibleRecordsTable)');
     final names = columns.map((col) => col['name']).whereType<String>().toSet();
     const additions = <String, String>{
       'title': "TEXT NOT NULL DEFAULT ''",

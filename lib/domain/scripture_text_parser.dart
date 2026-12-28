@@ -208,18 +208,68 @@ const Map<String, int> latinBookAliases = <String, int>{
   'revel': 66,
 };
 
-class _Replacement {
-  const _Replacement({
+/// A recognized scripture reference inside raw text.
+class ScriptureReferenceMatch {
+  /// Creates a match spanning `[start, end)` of the raw text.
+  const ScriptureReferenceMatch({
     required this.start,
     required this.end,
     required this.text,
     required this.reference,
   });
 
+  /// Start offset in the raw text (inclusive).
   final int start;
+
+  /// End offset in the raw text (exclusive).
   final int end;
+
+  /// Normalized form, for example `Матфея 1:2–3`.
   final String text;
+
+  /// Parsed reference.
   final ScriptureReference reference;
+}
+
+/// Returns every recognized scripture reference in [text] with its raw span.
+List<ScriptureReferenceMatch> findScriptureReferences(
+  String text,
+  List<Book> books,
+) {
+  if (text.isEmpty || books.isEmpty) return const <ScriptureReferenceMatch>[];
+  final lookup = _buildLookup(books);
+  final replacements = <ScriptureReferenceMatch>[];
+  var position = 0;
+
+  while (position < text.length) {
+    final matches = _referencePattern.allMatches(text, position).iterator;
+    if (!matches.moveNext()) {
+      break;
+    }
+    final match = matches.current;
+
+    final resolved = _resolveMatch(match, lookup);
+    if (resolved != null) {
+      replacements.add(
+        ScriptureReferenceMatch(
+          start: resolved.start,
+          end: match.end,
+          text: _formatReference(resolved.reference),
+          reference: resolved.reference,
+        ),
+      );
+      position = match.end;
+      continue;
+    }
+
+    // A rejected candidate may have swallowed the start of a valid reference
+    // («в 3 Иоанна 1:4»), so resume after its first word.
+    final firstWhitespace = _whitespace.firstMatch(text.substring(match.start));
+    position = firstWhitespace == null
+        ? match.start + 1
+        : match.start + firstWhitespace.start + 1;
+  }
+  return replacements;
 }
 
 /// Finds scripture references in [text] and normalizes them to full Russian
@@ -238,38 +288,7 @@ ScriptureTextParseResult parseScriptureText(String text, List<Book> books) {
     );
   }
 
-  final lookup = _buildLookup(books);
-  final replacements = <_Replacement>[];
-  var position = 0;
-
-  while (position < text.length) {
-    final matches = _referencePattern.allMatches(text, position).iterator;
-    if (!matches.moveNext()) {
-      break;
-    }
-    final match = matches.current;
-
-    final resolved = _resolveMatch(match, lookup);
-    if (resolved != null) {
-      replacements.add(
-        _Replacement(
-          start: resolved.start,
-          end: match.end,
-          text: _formatReference(resolved.reference),
-          reference: resolved.reference,
-        ),
-      );
-      position = match.end;
-      continue;
-    }
-
-    // A rejected candidate may have swallowed the start of a valid reference
-    // («в 3 Иоанна 1:4»), so resume after its first word.
-    final firstWhitespace = _whitespace.firstMatch(text.substring(match.start));
-    position = firstWhitespace == null
-        ? match.start + 1
-        : match.start + firstWhitespace.start + 1;
-  }
+  final replacements = findScriptureReferences(text, books);
 
   if (replacements.isEmpty) {
     return ScriptureTextParseResult(

@@ -254,12 +254,7 @@ class RecordFormattedText extends StatelessWidget {
       }
       final linkStyleForRun = effectiveLinkStyle.merge(runStyle);
       if (!interactiveLinks) {
-        spans.add(
-          TextSpan(
-            text: token.text,
-            style: linkStyleForRun,
-          ),
-        );
+        spans.add(TextSpan(text: token.text, style: linkStyleForRun));
         continue;
       }
       final key = Key(

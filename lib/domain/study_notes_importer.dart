@@ -138,7 +138,9 @@ StudyBackup parseStudyBackupJson(String raw) {
       final createdAt = _int(entry['createdAt']) ?? now;
       records.add(
         BibleRecord(
-          title: entry['title'] is String ? (entry['title']! as String).trim() : '',
+          title: entry['title'] is String
+              ? (entry['title']! as String).trim()
+              : '',
           text: rawText.trim(),
           folder: entry['folder'] is String
               ? (entry['folder']! as String).trim()

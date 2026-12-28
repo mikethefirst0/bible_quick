@@ -103,11 +103,7 @@ void main() {
         'Утром прочитай MF 6 33.',
       );
       await tester.pump();
-      expect(
-        find.byKey(const Key('bible_record_preview_text')),
-        findsOneWidget,
-      );
-      expect(find.text('Утром прочитай Матфея 6:33.'), findsOneWidget);
+      expect(find.byKey(const Key('bible_record_preview_text')), findsNothing);
 
       // The editor opens inline in the same tab, not as a new route.
       expect(find.byKey(const Key('bible_record_editor')), findsOneWidget);
@@ -168,14 +164,13 @@ void main() {
     await tester.tap(find.byKey(const Key('record_edit_button_1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('bible_record_editor')), findsOneWidget);
-    expect(find.text('Старая запись Матфея 6:33'), findsOneWidget);
+    expect(find.text('Старая запись MF 6 33'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('bible_record_input')),
       'См. Ин 3 16',
     );
     await tester.pump();
-    expect(find.text('См. Иоанна 3:16'), findsOneWidget);
 
     await autosaveAndClose(tester);
 
@@ -310,13 +305,11 @@ void main() {
     expect(find.byKey(const Key('bible_records_empty_text')), findsOneWidget);
     expect(await tester.runAsync(() => repository.listBibleRecords()), isEmpty);
 
-    // A single character in the title is enough to save the record.
+    // A single character is enough to save the record; the first line is
+    // the title.
     await tester.tap(find.byKey(const Key('add_bible_record_button')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('bible_record_title_input')),
-      'А',
-    );
+    await tester.enterText(find.byKey(const Key('bible_record_input')), 'А');
     await autosaveAndClose(tester);
 
     final saved = await tester.runAsync(() => repository.listBibleRecords());
@@ -475,10 +468,7 @@ void main() {
       expect(size.height, greaterThanOrEqualTo(48));
     }
 
-    await tester.enterText(
-      find.byKey(const Key('bible_record_title_input')),
-      'Утреннее',
-    );
+    expect(find.byKey(const Key('bible_record_title_input')), findsNothing);
     await tester.enterText(
       find.byKey(const Key('bible_record_folder_input')),
       'Личное',
@@ -512,11 +502,7 @@ void main() {
     await tester.pump();
     expect(bodyField.controller!.text, '**Молитва** MF 6 33');
 
-    expect(find.byKey(const Key('bible_record_preview_text')), findsOneWidget);
-    expect(
-      find.textContaining('Матфея 6:33', findRichText: true),
-      findsWidgets,
-    );
+    expect(find.byKey(const Key('bible_record_preview_text')), findsNothing);
 
     // Copy exports title, body, folder and tags as plain text.
     String? copied;
@@ -539,14 +525,13 @@ void main() {
     await tester.pump();
     expect(
       copied,
-      'Утреннее\n\n**Молитва** Матфея 6:33\n\n'
+      '**Молитва** Матфея 6:33\n\n'
       'Папка: Личное\nТеги: #молитва #план',
     );
 
     await autosaveAndClose(tester);
 
-    expect(find.byKey(const Key('record_title_1')), findsOneWidget);
-    expect(find.text('Утреннее'), findsOneWidget);
+    expect(find.byKey(const Key('record_title_1')), findsNothing);
     expect(find.byKey(const Key('record_folder_1')), findsOneWidget);
     expect(find.text('Папка: Личное'), findsOneWidget);
     expect(
@@ -566,9 +551,53 @@ void main() {
     expect(find.byKey(const Key('record_ref_1_40_6_33_0')), findsOneWidget);
 
     final stored = await tester.runAsync(() => repository.listBibleRecords());
-    expect(stored!.single.title, 'Утреннее');
+    expect(stored!.single.title, 'Молитва Матфея 6:33');
     expect(stored.single.folder, 'Личное');
     expect(stored.single.tags, <String>['молитва', 'план']);
     expect(stored.single.text, '**Молитва** Матфея 6:33');
+  });
+
+  testWidgets('typing a reference and a space inserts the verse text', (
+    WidgetTester tester,
+  ) async {
+    setPhoneViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BookmarksScreen(repository: repository, books: allBooks),
+      ),
+    );
+    await flushFfiAndSettle(tester);
+    await tester.tap(find.byKey(const Key('tab_records')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_bible_record_button')));
+    await tester.pumpAndSettle();
+
+    final input = find.byKey(const Key('bible_record_input'));
+    await tester.enterText(input, 'Читай MF 6 33');
+    await tester.pump();
+    await tester.enterText(input, 'Читай MF 6 33 ');
+    await flushFfiAndSettle(tester);
+
+    final field = tester.widget<TextField>(input);
+    expect(
+      field.controller!.text,
+      'Читай Матфея 6:33 «Синтетический стих Матфея 6:33.» ',
+    );
+    expect(find.byKey(const Key('bible_record_title_input')), findsNothing);
+    expect(find.byKey(const Key('bible_record_save_button')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('bible_record_bottom_actions')),
+        matching: find.byKey(const Key('bible_record_copy_button')),
+      ),
+      findsOneWidget,
+    );
+
+    await autosaveAndClose(tester);
+    final saved = await tester.runAsync(() => repository.listBibleRecords());
+    expect(
+      saved!.single.text,
+      'Читай Матфея 6:33 «Синтетический стих Матфея 6:33.»',
+    );
   });
 }

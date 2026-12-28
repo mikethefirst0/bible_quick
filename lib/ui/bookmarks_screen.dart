@@ -449,6 +449,21 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     return saved;
   }
 
+  /// Plain text of the verses in [reference] for the active translation.
+  Future<String?> _loadPassageText(ScriptureReference reference) async {
+    final first = reference.verse;
+    if (first == null) return null;
+    final last = reference.endVerse ?? first;
+    final verses = await widget.repository.getVerses(
+      reference.book.id,
+      reference.chapter,
+      <int>[for (var v = first; v <= last; v++) v],
+      translation: _activeTranslation,
+    );
+    if (verses.isEmpty) return null;
+    return verses.map((v) => v.text.trim()).join(' ');
+  }
+
   Future<void> _deleteRecordFromEditor(int id) async {
     try {
       await _recordsNotifier.remove(id);
@@ -1039,6 +1054,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         onSave: _autosaveRecord,
         onDelete: _deleteRecordFromEditor,
         onClose: _closeRecordEditor,
+        loadPassageText: _loadPassageText,
       ),
     );
   }
@@ -1341,7 +1357,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  if (record.title.trim().isNotEmpty)
+                  if (record.title.trim().isNotEmpty &&
+                      !(bibleRecordTitleIsFirstLine(
+                            record.title,
+                            record.text,
+                          ) &&
+                          !record.text.trim().contains('\n')))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
                       child: Text(
@@ -1354,7 +1375,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     ),
                   RecordFormattedText(
                     key: Key('record_text_$recordId'),
-                    text: record.text,
+                    text: bibleRecordBodyWithoutTitle(
+                      record.title,
+                      record.text,
+                    ),
                     books: widget.books,
                     style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
                     referenceKeyPrefix: 'record_ref_$recordId',
