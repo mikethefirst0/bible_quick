@@ -49,6 +49,9 @@ dependencies:
   dynamic_color: 2.1.0
   # Declarative staggered entrance/press animations (pure Dart, no native code).
   flutter_animate: 4.5.2
+  # Animated QR transfer: render frames (qr_flutter) and scan them (mobile_scanner).
+  qr_flutter: 4.1.0
+  mobile_scanner: 7.5.1
 
 dev_dependencies:
   flutter_test:
