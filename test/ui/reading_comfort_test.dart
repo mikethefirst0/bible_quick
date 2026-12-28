@@ -13,6 +13,7 @@ import 'package:bib_go/ui/reader_screen.dart';
 import 'package:bib_go/ui/tabular_figures.dart';
 import 'package:bib_go/ui/widgets/list_motion.dart';
 import 'package:bib_go/ui/widgets/responsive_container.dart';
+import 'package:bib_go/ui/widgets/swipe_action.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -504,12 +505,11 @@ void main() {
         'bookmark_collapse_46_13_4',
       );
 
-      final dismissible = tester.widget<Dismissible>(
+      final swipe = tester.widget<AppSwipeAction>(
         find.byKey(const Key('bookmark_dismiss_46_13_4')),
       );
-      expect(dismissible.resizeDuration, isNull);
-      expect(dismissible.direction, DismissDirection.endToStart);
-      dismissible.onDismissed!(DismissDirection.endToStart);
+      expect(swipe.thresholdFraction, AppSwipeAction.defaultThresholdFraction);
+      swipe.onDismissed();
       await tester.pump();
 
       final collapse = tester.widget<CollapsibleListItem>(
@@ -574,8 +574,8 @@ void main() {
           'bookmark_collapse_$suffix',
         );
 
-        // Real swipe, not a direct onDismissed call: this leaves the
-        // Dismissible in its dismissed state if the same key is reused.
+        // Real swipe, not a direct onDismissed call: the row slides out and
+        // collapses, so Undo has to rebuild a fresh, draggable row.
         await tester.drag(
           find.byKey(const Key('bookmark_dismiss_$suffix')),
           const Offset(-500, 0),
@@ -619,12 +619,10 @@ void main() {
           closeTo(initialHeight, 0.5),
         );
         expect(
-          tester
-              .widget<Dismissible>(
-                find.byKey(const Key('bookmark_dismiss_$suffix')),
-              )
-              .direction,
-          DismissDirection.endToStart,
+          tester.widget<AppSwipeAction>(
+            find.byKey(const Key('bookmark_dismiss_$suffix')),
+          ),
+          isNotNull,
         );
         final stored = await tester.runAsync(
           () => repository.isBookmarked(bookId: 46, chapter: 13, verse: 4),
@@ -659,12 +657,12 @@ void main() {
       expect(find.byKey(const Key('record_entry_1')), findsOneWidget);
       final initialHeight = _collapseHeight(tester, 'record_collapse_1');
 
-      final dismissible = tester.widget<Dismissible>(
+      final swipe = tester.widget<AppSwipeAction>(
         find.byKey(const Key('record_dismiss_1')),
       );
-      expect(dismissible.resizeDuration, isNull);
-      expect(dismissible.direction, DismissDirection.endToStart);
-      dismissible.onDismissed!(DismissDirection.endToStart);
+      expect(swipe.thresholdFraction, AppSwipeAction.defaultThresholdFraction);
+      expect(swipe.onConfirmDismiss, isNotNull);
+      swipe.onDismissed();
       await tester.pump();
 
       final collapse = tester.widget<CollapsibleListItem>(
@@ -768,13 +766,13 @@ void main() {
         );
 
         await tapSnackBarUndo(tester);
-        final restoredDismissible = find.byWidgetPredicate((widget) {
+        final restoredSwipe = find.byWidgetPredicate((widget) {
           final key = widget.key;
-          return widget is Dismissible &&
+          return widget is AppSwipeAction &&
               key is ValueKey<String> &&
               key.value.startsWith('record_dismiss_');
         });
-        await pumpFfiUntil(tester, restoredDismissible);
+        await pumpFfiUntil(tester, restoredSwipe);
         await flushFfiAndSettle(tester);
 
         expect(tester.takeException(), isNull);
@@ -796,12 +794,10 @@ void main() {
           closeTo(initialHeight, 0.5),
         );
         expect(
-          tester
-              .widget<Dismissible>(
-                find.byKey(Key('record_dismiss_$restoredId')),
-              )
-              .direction,
-          DismissDirection.endToStart,
+          tester.widget<AppSwipeAction>(
+            find.byKey(Key('record_dismiss_$restoredId')),
+          ),
+          isNotNull,
         );
       },
     );

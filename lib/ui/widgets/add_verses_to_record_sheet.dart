@@ -8,6 +8,7 @@ import '../haptics.dart';
 import 'bible_record_dialog.dart';
 import 'expressive_press.dart';
 import 'app_surface_motion.dart';
+import 'loading_state.dart';
 
 /// Opens a bottom sheet allowing the user to append [versesText] to an
 /// existing personal record or create a new record with these verses.
@@ -50,8 +51,11 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
   List<BibleRecord>? _records;
   bool _loading = true;
   bool _loadError = false;
-  bool _saving = false;
+  int? _savingRecordId;
+  bool _creatingNew = false;
   String? _saveError;
+
+  bool get _saving => _savingRecordId != null || _creatingNew;
 
   @override
   void initState() {
@@ -93,7 +97,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       return;
     }
     setState(() {
-      _saving = true;
+      _savingRecordId = id;
       _saveError = null;
     });
     try {
@@ -112,7 +116,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       if (updated == null) {
         AppHaptics.reject();
         setState(() {
-          _saving = false;
+          _savingRecordId = null;
           _saveError = 'Запись больше не существует';
         });
         return;
@@ -125,7 +129,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       }
       AppHaptics.reject();
       setState(() {
-        _saving = false;
+        _savingRecordId = null;
         _saveError = 'Не удалось сохранить запись. Попробуйте ещё раз.';
       });
     }
@@ -145,7 +149,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       return;
     }
     setState(() {
-      _saving = true;
+      _creatingNew = true;
       _saveError = null;
     });
     try {
@@ -169,7 +173,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       }
       AppHaptics.reject();
       setState(() {
-        _saving = false;
+        _creatingNew = false;
         _saveError = 'Не удалось сохранить запись. Попробуйте ещё раз.';
       });
     }
@@ -236,7 +240,16 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
                     minimumSize: const Size(48, 48),
                   ),
                   onPressed: _saving ? null : _createNew,
-                  icon: const Icon(Icons.note_add_outlined),
+                  icon: _creatingNew
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            key: Key('add_to_record_new_progress'),
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(Icons.note_add_outlined),
                   label: const Text('Новая запись'),
                 ),
               ),
@@ -251,10 +264,11 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
 
   Widget _buildBody(ThemeData theme) {
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Center(
-          child: CircularProgressIndicator(key: Key('add_to_record_loading')),
+      return DelayedLoading(
+        semanticLabel: 'Загрузка записей',
+        builder: (context) => _RecordPickSkeleton(
+          key: const Key('add_to_record_loading'),
+          theme: theme,
         ),
       );
     }
@@ -323,11 +337,69 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-            trailing: const Icon(Icons.add),
+            trailing: _savingRecordId == record.id
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      key: Key('add_to_record_progress_${record.id}'),
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Icon(Icons.add),
             onTap: _saving ? null : () => _addToExisting(record),
           ),
         );
       },
+    );
+  }
+}
+
+/// Quiet skeleton with the same ListTile geometry as the record picker.
+class _RecordPickSkeleton extends StatelessWidget {
+  const _RecordPickSkeleton({super.key, required this.theme});
+
+  final ThemeData theme;
+
+  static const int _rowCount = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleLine = skeletonLineHeight(context, theme.textTheme.bodyLarge);
+    final subtitleLine = skeletonLineHeight(
+      context,
+      theme.textTheme.bodyMedium,
+    );
+
+    Widget lineSlot(double slotHeight, double factor) {
+      final barHeight = (slotHeight * 0.55).clamp(10.0, 16.0);
+      return SizedBox(
+        height: slotHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: factor,
+            child: SkeletonBox(height: barHeight),
+          ),
+        ),
+      );
+    }
+
+    return SkeletonShimmer(
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: _rowCount,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, index) => ListTile(
+          minTileHeight: 48,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          leading: const SkeletonBox(width: 24, height: 24),
+          title: lineSlot(titleLine, 0.58),
+          subtitle: index.isEven ? lineSlot(subtitleLine, 0.34) : null,
+          trailing: const SkeletonBox(width: 24, height: 24),
+        ),
+      ),
     );
   }
 }

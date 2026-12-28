@@ -1351,17 +1351,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                       padding: const EdgeInsets.only(right: 4),
                                       child: Text(
                                         '${verse.verse}',
-                                        key: Key(
-                                          'verse_number_${verse.verse}',
-                                        ),
-                                        style:
-                                            TextStyle(
-                                              fontSize: superscriptSize,
-                                              fontWeight: FontWeight.w700,
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                              height: 1.0,
-                                            ).withTabularFigures,
+                                        key: Key('verse_number_${verse.verse}'),
+                                        style: TextStyle(
+                                          fontSize: superscriptSize,
+                                          fontWeight: FontWeight.w700,
+                                          color: colorScheme.onSurfaceVariant,
+                                          height: 1.0,
+                                        ).withTabularFigures,
                                       ),
                                     ),
                                   ),
@@ -2099,11 +2095,16 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
           _settingsNotifier.value.translation,
         );
         if (chapterState.isLoading && chapterState.verses.isEmpty) {
+          final loadingSettings = _settingsNotifier.value;
           return Scaffold(
             appBar: AppBar(
               title: Text('${localizedBook.name} ${chapterState.chapter}'),
             ),
-            body: const ReaderSkeleton(),
+            body: ReaderSkeleton(
+              maxWidth: loadingSettings.readingWidth,
+              fontSize: loadingSettings.fontSize,
+              lineHeight: loadingSettings.lineHeight,
+            ),
           );
         }
 

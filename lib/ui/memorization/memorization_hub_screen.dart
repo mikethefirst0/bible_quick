@@ -18,6 +18,7 @@ import '../haptics.dart';
 import '../recent_passages_notifier.dart';
 import '../tabular_figures.dart';
 import '../widgets/expressive_press.dart';
+import '../widgets/loading_state.dart';
 import '../widgets/responsive_container.dart';
 import 'memorization_game_screen.dart';
 import 'memorization_notifier.dart';
@@ -278,7 +279,13 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
             valueListenable: _hubNotifier,
             builder: (context, state, _) {
               if (state.isLoading) {
-                return const Center(child: CircularProgressIndicator());
+                return DelayedLoading(
+                  semanticLabel: 'Загрузка тренажёра',
+                  builder: (context) => _MemorizationHubSkeleton(
+                    key: const Key('memory_hub_skeleton'),
+                    theme: theme,
+                  ),
+                );
               }
 
               if (state.errorMessage != null) {
@@ -561,6 +568,136 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Quiet skeleton mirroring the memorization hub layout.
+class _MemorizationHubSkeleton extends StatelessWidget {
+  const _MemorizationHubSkeleton({super.key, required this.theme});
+
+  final ThemeData theme;
+
+  static const int _topicCount = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleLargeLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final bodySmallLine = skeletonLineHeight(
+      context,
+      theme.textTheme.bodySmall,
+    );
+    final titleSmallLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final titleMediumLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final topicTitleLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+
+    Widget lineSlot(double slotHeight, double factor) {
+      final barHeight = (slotHeight * 0.55).clamp(10.0, 18.0);
+      return SizedBox(
+        height: slotHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: factor,
+            child: SkeletonBox(height: barHeight),
+          ),
+        ),
+      );
+    }
+
+    return SkeletonShimmer(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: <Widget>[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  lineSlot(titleLargeLine, 0.55),
+                  const SizedBox(height: 8),
+                  const SkeletonBox(height: 4),
+                  const SizedBox(height: 8),
+                  lineSlot(bodySmallLine, 0.7),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          lineSlot(titleSmallLine, 0.32),
+          const SizedBox(height: 8),
+          Row(
+            children: const <Widget>[
+              Expanded(
+                child: SkeletonBox(height: 48, borderRadius: AppRadii.largeAll),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: SkeletonBox(height: 48, borderRadius: AppRadii.largeAll),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const SkeletonBox(height: 52, borderRadius: AppRadii.largeAll),
+          const SizedBox(height: 12),
+          Row(
+            children: const <Widget>[
+              Expanded(
+                child: SkeletonBox(height: 48, borderRadius: AppRadii.largeAll),
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: SkeletonBox(height: 48, borderRadius: AppRadii.largeAll),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          lineSlot(titleMediumLine, 0.24),
+          const SizedBox(height: 8),
+          for (var index = 0; index < _topicCount; index++) ...<Widget>[
+            if (index > 0) const SizedBox(height: 8),
+            Card(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Expanded(child: lineSlot(topicTitleLine, 0.42)),
+                          const SizedBox(width: 12),
+                          const SkeletonBox(width: 44, height: 14),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      const SkeletonBox(height: 4),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -30,8 +30,10 @@ import 'verse_highlights_notifier.dart';
 import 'widgets/bible_record_editor.dart';
 import 'widgets/export_study_sheet.dart';
 import 'widgets/list_motion.dart';
+import 'widgets/loading_state.dart';
 import 'widgets/responsive_container.dart';
 import 'widgets/record_formatted_text.dart';
+import 'widgets/swipe_action.dart';
 import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
 import 'widgets/app_surface_motion.dart';
@@ -1103,10 +1105,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 onCollapsed: () => _finishBookmarkCollapse(keySuffix),
                 child: isGhost
                     ? Opacity(opacity: 0, child: tile)
-                    : Dismissible(
+                    : AppSwipeAction(
                         key: Key('bookmark_dismiss_$keySuffix'),
-                        direction: DismissDirection.endToStart,
-                        resizeDuration: null,
                         background: Container(
                           color: colorScheme.errorContainer,
                           alignment: Alignment.centerRight,
@@ -1116,7 +1116,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                             color: colorScheme.onErrorContainer,
                           ),
                         ),
-                        onDismissed: (_) => _startBookmarkCollapse(bookmark),
+                        onDismissed: () => _startBookmarkCollapse(bookmark),
                         child: tile,
                       ),
               ),
@@ -1338,8 +1338,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Widget _buildRecordsBody(ThemeData theme) {
     final colorScheme = theme.colorScheme;
     if (_recordsLoading) {
-      return const Center(
-        child: CircularProgressIndicator(key: Key('bible_records_loading')),
+      return DelayedLoading(
+        semanticLabel: 'Загрузка записей',
+        builder: (context) => _RecordsListSkeleton(
+          key: const Key('bible_records_loading'),
+          theme: theme,
+        ),
       );
     }
     if (_recordsError) {
@@ -1492,8 +1496,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Widget _buildRecordsContent(ThemeData theme, List<BibleRecord> records) {
     final colorScheme = theme.colorScheme;
     if (_recordSearchLoading) {
-      return const Center(
-        child: CircularProgressIndicator(key: Key('records_search_loading')),
+      return DelayedLoading(
+        semanticLabel: 'Поиск записей',
+        builder: (context) => _RecordsListSkeleton(
+          key: const Key('records_search_loading'),
+          theme: theme,
+        ),
       );
     }
     if (_recordSearchError) {
@@ -1605,12 +1613,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             onCollapsed: () => _finishRecordCollapse(recordId),
             child: isGhost
                 ? Opacity(opacity: 0, child: card)
-                : Dismissible(
+                : AppSwipeAction(
                     key: Key('record_dismiss_$recordId'),
-                    direction: DismissDirection.endToStart,
-                    resizeDuration: null,
-                    confirmDismiss: (_) => _confirmDeleteRecord(record),
-                    onDismissed: (_) => _deleteRecordWithUndo(record),
+                    onConfirmDismiss: () => _confirmDeleteRecord(record),
+                    onDismissed: () => _deleteRecordWithUndo(record),
                     background: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 16),
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1971,4 +1977,102 @@ List<_RowEntry<T>> _mergeGhostRows<T>(
     }
   }
   return rows;
+}
+
+/// Quiet skeleton mirroring the record card list geometry.
+class _RecordsListSkeleton extends StatelessWidget {
+  const _RecordsListSkeleton({super.key, required this.theme});
+
+  final ThemeData theme;
+
+  static const int _cardCount = 4;
+  static const List<List<double>> _bodyPatterns = <List<double>>[
+    <double>[0.96, 0.9, 0.62],
+    <double>[0.94, 0.7],
+    <double>[0.96, 0.88, 0.55],
+    <double>[0.92, 0.65],
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = theme.colorScheme;
+    final titleLine = skeletonLineHeight(
+      context,
+      theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final bodyLine = skeletonLineHeight(
+      context,
+      theme.textTheme.bodyLarge?.copyWith(height: 1.35),
+    );
+    final metaLine = skeletonLineHeight(context, theme.textTheme.labelSmall);
+
+    Widget lineSlot(double slotHeight, double factor) {
+      final barHeight = (slotHeight * 0.55).clamp(10.0, 16.0);
+      return SizedBox(
+        height: slotHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: factor,
+            child: SkeletonBox(height: barHeight),
+          ),
+        ),
+      );
+    }
+
+    return SkeletonShimmer(
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 4, bottom: 24),
+        itemCount: _cardCount,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) => Card(
+          elevation: 0,
+          color: colorScheme.surfaceContainerLow,
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      lineSlot(titleLine, 0.55),
+                      const SizedBox(height: 4),
+                      for (final factor in _bodyPatterns[index])
+                        lineSlot(bodyLine, factor),
+                      const SizedBox(height: 4),
+                      lineSlot(metaLine, 0.42),
+                    ],
+                  ),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const <Widget>[
+                    SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(child: SkeletonBox(width: 24, height: 24)),
+                    ),
+                    SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(child: SkeletonBox(width: 24, height: 24)),
+                    ),
+                    SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Center(child: SkeletonBox(width: 24, height: 24)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
