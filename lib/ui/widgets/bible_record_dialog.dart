@@ -50,15 +50,17 @@ Future<BibleRecordDialogResult?> showBibleRecordDialog(
   List<String> initialTags = const <String>[],
   bool? isEditing,
 }) {
-  return showDialog<BibleRecordDialogResult>(
-    context: context,
-    builder: (dialogContext) => _BibleRecordDialog(
-      books: books,
-      initialText: initialText,
-      initialTitle: initialTitle,
-      initialFolder: initialFolder,
-      initialTags: initialTags,
-      isEditing: isEditing,
+  return Navigator.of(context).push<BibleRecordDialogResult>(
+    MaterialPageRoute<BibleRecordDialogResult>(
+      fullscreenDialog: true,
+      builder: (_) => _BibleRecordDialog(
+        books: books,
+        initialText: initialText,
+        initialTitle: initialTitle,
+        initialFolder: initialFolder,
+        initialTags: initialTags,
+        isEditing: isEditing,
+      ),
     ),
   );
 }
@@ -98,7 +100,9 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
     _controller = TextEditingController(text: widget.initialText ?? '');
     _titleController = TextEditingController(text: widget.initialTitle);
     _folderController = TextEditingController(text: widget.initialFolder);
-    _tagsController = TextEditingController(text: widget.initialTags.join(', '));
+    _tagsController = TextEditingController(
+      text: widget.initialTags.join(', '),
+    );
     _bodyFocus = FocusNode();
   }
 
@@ -137,7 +141,11 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
     );
   }
 
-  void _updateBody(String text, {required int selectionStart, required int selectionEnd}) {
+  void _updateBody(
+    String text, {
+    required int selectionStart,
+    required int selectionEnd,
+  }) {
     _controller.value = TextEditingValue(
       text: text,
       selection: TextSelection(
@@ -154,16 +162,21 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
     final text = value.text;
     final selection = value.selection;
     final cursor = selection.isValid ? selection.start : text.length;
-    final lineStart = (cursor <= 0 ? -1 : text.lastIndexOf('\n', cursor - 1)) + 1;
+    final lineStart =
+        (cursor <= 0 ? -1 : text.lastIndexOf('\n', cursor - 1)) + 1;
     final lineEndIndex = text.indexOf('\n', cursor);
     final lineEnd = lineEndIndex < 0 ? text.length : lineEndIndex;
     final line = text.substring(lineStart, lineEnd);
-    final currentSelectionStart =
-        selection.isValid ? selection.start : text.length;
-    final currentSelectionEnd =
-        selection.isValid ? selection.end : text.length;
+    final currentSelectionStart = selection.isValid
+        ? selection.start
+        : text.length;
+    final currentSelectionEnd = selection.isValid ? selection.end : text.length;
     if (line.startsWith(prefix)) {
-      final updated = text.replaceRange(lineStart, lineStart + prefix.length, '');
+      final updated = text.replaceRange(
+        lineStart,
+        lineStart + prefix.length,
+        '',
+      );
       _updateBody(
         updated,
         selectionStart: currentSelectionStart - prefix.length,
@@ -220,161 +233,166 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
         ? null
         : normalizeScriptureText(_controller.text.trim(), widget.books);
 
-    return AlertDialog(
-      scrollable: true,
-      title: Text(isEditing ? 'Редактировать запись' : 'Новая запись'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          TextField(
-            key: const Key('bible_record_title_input'),
-            controller: _titleController,
-            maxLength: 200,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Заголовок',
-              hintText: 'Необязательно',
-              border: OutlineInputBorder(),
-              counterText: '',
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          key: const Key('bible_record_cancel_button'),
+          tooltip: 'Отмена',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(isEditing ? 'Редактировать запись' : 'Новая запись'),
+        actions: <Widget>[
+          if (isEditing)
+            IconButton(
+              key: const Key('bible_record_delete_button'),
+              tooltip: 'Удалить',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pop(const BibleRecordDialogResult.delete()),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilledButton(
+              key: const Key('bible_record_save_button'),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 40)),
+              onPressed: _save,
+              child: const Text('Сохранить'),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  key: const Key('bible_record_folder_input'),
-                  controller: _folderController,
-                  maxLength: 100,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Папка',
-                    border: OutlineInputBorder(),
-                    counterText: '',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const Key('bible_record_tags_input'),
-                  controller: _tagsController,
-                  maxLength: 200,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Теги',
-                    hintText: 'через запятую',
-                    border: OutlineInputBorder(),
-                    counterText: '',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 4,
-            children: <Widget>[
-              _formatButton(
-                key: const Key('record_format_heading'),
-                icon: Icons.title,
-                tooltip: 'Заголовок строки',
-                onPressed: () => _toggleLinePrefix('# '),
-              ),
-              _formatButton(
-                key: const Key('record_format_bold'),
-                icon: Icons.format_bold,
-                tooltip: 'Жирный',
-                onPressed: () => _wrapSelection('**'),
-              ),
-              _formatButton(
-                key: const Key('record_format_italic'),
-                icon: Icons.format_italic,
-                tooltip: 'Курсив',
-                onPressed: () => _wrapSelection('*'),
-              ),
-              _formatButton(
-                key: const Key('record_format_list'),
-                icon: Icons.format_list_bulleted,
-                tooltip: 'Список',
-                onPressed: () => _toggleLinePrefix('- '),
-              ),
-            ],
-          ),
-          TextField(
-            key: const Key('bible_record_input'),
-            controller: _controller,
-            focusNode: _bodyFocus,
-            minLines: 5,
-            maxLines: 10,
-            maxLength: 5000,
-            textInputAction: TextInputAction.newline,
-            onChanged: _handleChanged,
-            decoration: InputDecoration(
-              hintText: 'Например: MF 6 33',
-              helperText:
-                  'Ссылки вида «MF 6 33» станут «Матфея 6:33» '
-                  'и будут открывать стих.',
-              helperMaxLines: 3,
-              errorText: _errorText,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          if (preview != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Text(
-              'Предпросмотр',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              key: const Key('bible_record_preview'),
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: RecordFormattedText(
-                key: const Key('bible_record_preview_text'),
-                text: preview,
-                books: widget.books,
-                onOpenReference: (_) {},
-                interactiveLinks: false,
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-          ],
         ],
       ),
-      actions: <Widget>[
-        if (isEditing)
-          TextButton(
-            key: const Key('bible_record_delete_button'),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () =>
-                Navigator.of(context)
-                    .pop(const BibleRecordDialogResult.delete()),
-            child: const Text('Удалить'),
-          ),
-        TextButton(
-          key: const Key('bible_record_cancel_button'),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Отмена'),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: <Widget>[
+            TextField(
+              key: const Key('bible_record_title_input'),
+              controller: _titleController,
+              maxLength: 200,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Заголовок',
+                hintText: 'Необязательно',
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    key: const Key('bible_record_folder_input'),
+                    controller: _folderController,
+                    maxLength: 100,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Папка',
+                      border: OutlineInputBorder(),
+                      counterText: '',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    key: const Key('bible_record_tags_input'),
+                    controller: _tagsController,
+                    maxLength: 200,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Теги',
+                      hintText: 'через запятую',
+                      border: OutlineInputBorder(),
+                      counterText: '',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 4,
+              children: <Widget>[
+                _formatButton(
+                  key: const Key('record_format_heading'),
+                  icon: Icons.title,
+                  tooltip: 'Заголовок строки',
+                  onPressed: () => _toggleLinePrefix('# '),
+                ),
+                _formatButton(
+                  key: const Key('record_format_bold'),
+                  icon: Icons.format_bold,
+                  tooltip: 'Жирный',
+                  onPressed: () => _wrapSelection('**'),
+                ),
+                _formatButton(
+                  key: const Key('record_format_italic'),
+                  icon: Icons.format_italic,
+                  tooltip: 'Курсив',
+                  onPressed: () => _wrapSelection('*'),
+                ),
+                _formatButton(
+                  key: const Key('record_format_list'),
+                  icon: Icons.format_list_bulleted,
+                  tooltip: 'Список',
+                  onPressed: () => _toggleLinePrefix('- '),
+                ),
+              ],
+            ),
+            TextField(
+              key: const Key('bible_record_input'),
+              controller: _controller,
+              focusNode: _bodyFocus,
+              minLines: 12,
+              maxLines: null,
+              maxLength: 5000,
+              textInputAction: TextInputAction.newline,
+              onChanged: _handleChanged,
+              decoration: InputDecoration(
+                hintText: 'Например: MF 6 33',
+                helperText:
+                    'Ссылки вида «MF 6 33» станут «Матфея 6:33» '
+                    'и будут открывать стих.',
+                helperMaxLines: 3,
+                errorText: _errorText,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (preview != null) ...<Widget>[
+              const SizedBox(height: 12),
+              Text(
+                'Предпросмотр',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                key: const Key('bible_record_preview'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: RecordFormattedText(
+                  key: const Key('bible_record_preview_text'),
+                  text: preview,
+                  books: widget.books,
+                  onOpenReference: (_) {},
+                  interactiveLinks: false,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ],
         ),
-        FilledButton(
-          key: const Key('bible_record_save_button'),
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: _save,
-          child: const Text('Сохранить'),
-        ),
-      ],
+      ),
     );
   }
 }
