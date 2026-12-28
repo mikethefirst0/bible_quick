@@ -6,6 +6,7 @@ import '../../domain/input_controller.dart';
 import '../app_theme.dart';
 import '../haptics.dart';
 import '../motion.dart';
+import '../tabular_figures.dart';
 
 /// Touch numeric keypad for chapter and verse entry (`0`–`9`, `:`, `⌫`, `Открыть`),
 /// supporting standard and mirrored left-handed layouts.
@@ -290,7 +291,8 @@ class NumericKeypad extends StatelessWidget {
               borderRadius: AppRadii.largeAll,
             ),
             textStyle: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w600),
+                ?.copyWith(fontWeight: FontWeight.w600)
+                .withTabularFigures,
           ),
           child: Text('$digit'),
         ),

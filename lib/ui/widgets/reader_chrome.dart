@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../motion.dart';
+import '../tabular_figures.dart';
 import 'metallic_shimmer.dart';
 
 /// Scroll offset after which the large chapter header has left the screen and
@@ -88,10 +89,9 @@ class ReaderLargeHeader extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Глава $chapter',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-            ),
+            style: theme.textTheme.headlineMedium
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)
+                .withTabularFigures,
           ),
           const SizedBox(height: 12),
           Container(

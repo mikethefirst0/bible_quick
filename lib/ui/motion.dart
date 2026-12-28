@@ -118,6 +118,12 @@ abstract final class AppMotion {
   /// Extra delay per item in a staggered entrance.
   static const Duration entranceStep = Duration(milliseconds: 60);
 
+  /// Delay between neighbouring rows in a list entrance (F17).
+  static const Duration listStaggerStep = Duration(milliseconds: 40);
+
+  /// Highest row index that still adds a stagger delay (rows 7+ share it).
+  static const int listStaggerMaxIndex = 6;
+
   // ---------------------------------------------------------------------------
   // Reduced motion.
   // ---------------------------------------------------------------------------

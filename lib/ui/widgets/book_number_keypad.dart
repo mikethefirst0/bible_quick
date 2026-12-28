@@ -5,6 +5,7 @@ import '../../domain/models/book.dart';
 import '../app_theme.dart';
 import '../haptics.dart';
 import '../motion.dart';
+import '../tabular_figures.dart';
 import 'expressive_press.dart';
 
 /// Numeric keypad for the advanced «ввод по номеру книги» mode.
@@ -69,9 +70,9 @@ class BookNumberKeypad extends StatelessWidget {
                   shape: RoundedRectangleBorder(
                     borderRadius: AppRadii.largeAll,
                   ),
-                  textStyle: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  textStyle: theme.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w600)
+                      .withTabularFigures,
                 ),
                 child: Text('$digit'),
               ),

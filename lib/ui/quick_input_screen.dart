@@ -28,6 +28,7 @@ import 'app_theme.dart';
 import 'haptics.dart';
 import 'input_controller_notifier.dart';
 import 'motion.dart';
+import 'tabular_figures.dart';
 import 'widgets/book_code_scheme_card.dart';
 import 'widgets/book_codes_sheet.dart';
 import 'widgets/expressive_press.dart';
@@ -941,12 +942,14 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                         maxLines: 2,
                         softWrap: true,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: state.formattedDisplay.isEmpty
-                              ? colorScheme.onSurfaceVariant
-                              : colorScheme.onSurface,
-                        ),
+                        style: theme.textTheme.headlineSmall
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: state.formattedDisplay.isEmpty
+                                  ? colorScheme.onSurfaceVariant
+                                  : colorScheme.onSurface,
+                            )
+                            .withTabularFigures,
                       ),
                     ],
                   ),
@@ -1004,10 +1007,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                 key: const Key('live_preview_text'),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    )
+                    .withTabularFigures,
               ),
             ],
             if (state.errorMessage != null) ...<Widget>[

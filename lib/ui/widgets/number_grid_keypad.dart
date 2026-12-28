@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../haptics.dart';
+import '../tabular_figures.dart';
 import 'expressive_press.dart';
 
 /// Grid of numbered tiles used in «выбор книги из списка» mode to pick a
@@ -172,10 +173,14 @@ class NumberGridKeypad extends StatelessWidget {
                                     : isMarked
                                     ? '$itemLabel $number, недавно открывали'
                                     : '$itemLabel $number',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color: isSelected ? scheme.onPrimary : null,
-                                ),
+                                style: theme.textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: isSelected
+                                          ? scheme.onPrimary
+                                          : null,
+                                    )
+                                    .withTabularFigures,
                               ),
                             ),
                             if (isMarked)

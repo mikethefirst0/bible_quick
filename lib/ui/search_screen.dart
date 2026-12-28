@@ -21,6 +21,8 @@ import 'reveal_page_route.dart';
 import 'reader_screen.dart';
 import 'recent_passages_notifier.dart';
 import 'search_notifier.dart';
+import 'tabular_figures.dart';
+import 'widgets/list_motion.dart';
 import 'widgets/responsive_container.dart';
 
 /// Non-blocking search screen supporting both scripture references and
@@ -459,9 +461,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 child: Text(
                   'Найдено стихов: ${state.totalCount}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: theme.textTheme.labelLarge
+                      ?.copyWith(color: colorScheme.onSurfaceVariant)
+                      .withTabularFigures,
                 ),
               );
             }
@@ -480,14 +482,21 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
               verse: rawHit.verse,
             );
-            return _SearchHitTile(
-              hit: localizedHit,
-              queryTokens: parsed.tokens,
-              compiledQuery: state.compiledQuery,
-              theme: theme,
-              colorScheme: colorScheme,
-              onTap: (hit) =>
-                  _openPassage(hit.book, hit.verse.chapter, hit.verse.verse),
+            return ListEntranceItem(
+              key: ValueKey<String>(
+                'search_entry_${localizedHit.verse.bookId}_'
+                '${localizedHit.verse.chapter}_${localizedHit.verse.verse}',
+              ),
+              index: index,
+              child: _SearchHitTile(
+                hit: localizedHit,
+                queryTokens: parsed.tokens,
+                compiledQuery: state.compiledQuery,
+                theme: theme,
+                colorScheme: colorScheme,
+                onTap: (hit) =>
+                    _openPassage(hit.book, hit.verse.chapter, hit.verse.verse),
+              ),
             );
           },
         );

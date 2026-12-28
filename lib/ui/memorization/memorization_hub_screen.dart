@@ -16,6 +16,7 @@ import '../bookmarks_notifier.dart';
 import '../fast_page_route.dart';
 import '../haptics.dart';
 import '../recent_passages_notifier.dart';
+import '../tabular_figures.dart';
 import '../widgets/expressive_press.dart';
 import '../widgets/responsive_container.dart';
 import 'memorization_game_screen.dart';
@@ -471,18 +472,18 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
             Text(
               'Изучено ${stats.mastered} из ${stats.total}',
               key: const Key('memory_overall_mastered_text'),
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700)
+                  .withTabularFigures,
             ),
             const SizedBox(height: 8),
             LinearProgressIndicator(value: fraction),
             const SizedBox(height: 8),
             Text(
               'Пройдено: ${stats.studied} · К повторению: ${stats.due}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: colorScheme.onSurfaceVariant)
+                  .withTabularFigures,
             ),
           ],
         ),
@@ -535,12 +536,14 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                         ),
                         Text(
                           '${stats.mastered} / ${stats.total}',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: selected
-                                ? colorScheme.onPrimaryContainer
-                                : colorScheme.onSurfaceVariant,
-                          ),
+                          style: theme.textTheme.labelMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: selected
+                                    ? colorScheme.onPrimaryContainer
+                                    : colorScheme.onSurfaceVariant,
+                              )
+                              .withTabularFigures,
                         ),
                       ],
                     ),

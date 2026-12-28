@@ -24,6 +24,7 @@ import '../input_controller_notifier.dart';
 import '../widgets/expressive_press.dart';
 import '../reader_screen.dart';
 import '../recent_passages_notifier.dart';
+import '../tabular_figures.dart';
 import '../widgets/letter_keypad.dart';
 import '../widgets/numeric_keypad.dart';
 import '../widgets/responsive_container.dart';
@@ -303,6 +304,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             title: Text(
               'Вопрос ${state.currentIndex + 1} / ${state.cards.length}',
               key: const Key('memory_progress_title'),
+              style: theme.textTheme.titleLarge?.withTabularFigures,
             ),
             actions: <Widget>[
               Padding(
@@ -316,9 +318,9 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                       Text(
                         '${state.correctCount}',
                         key: const Key('memory_score_badge'),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)
+                            .withTabularFigures,
                       ),
                       const SizedBox(width: 8),
                       const Icon(Icons.local_fire_department, size: 20),
@@ -326,9 +328,9 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                       Text(
                         '${state.currentStreak}',
                         key: const Key('memory_streak_badge'),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w700)
+                            .withTabularFigures,
                       ),
                     ],
                   ),
@@ -831,17 +833,17 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                 Text(
                   'Результат: ${state.correctCount} из $total ($pct%)',
                   key: const Key('memory_summary_accuracy'),
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700)
+                      .withTabularFigures,
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Лучшая серия: ${state.bestStreak}',
                   key: const Key('memory_summary_streak'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(color: colorScheme.onSurfaceVariant)
+                      .withTabularFigures,
                 ),
               ],
             ),
@@ -851,9 +853,9 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
           const SizedBox(height: 16),
           Text(
             'Для повторения (${state.missedCards.length})',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700)
+                .withTabularFigures,
           ),
           const SizedBox(height: 8),
           for (final card in state.missedCards)

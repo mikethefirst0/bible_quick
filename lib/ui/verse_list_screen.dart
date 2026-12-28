@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/verse_list.dart';
 import 'fast_page_route.dart';
 import 'haptics.dart';
+import 'tabular_figures.dart';
 import 'verse_list_notifier.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/app_surface_motion.dart';
@@ -138,7 +139,11 @@ class VerseListScreen extends StatelessWidget {
                                 ),
                                 leading: CircleAvatar(
                                   radius: 16,
-                                  child: Text('${index + 1}'),
+                                  child: Text(
+                                    '${index + 1}',
+                                    style: theme.textTheme.labelLarge
+                                        ?.withTabularFigures,
+                                  ),
                                 ),
                                 title: Text(
                                   target == null
@@ -297,9 +302,9 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
                     Text(
                       '${index + 1} из $total',
                       key: const Key('verse_list_position'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant)
+                          .withTabularFigures,
                     ),
                     const SizedBox(width: 12),
                     // The button takes the rest of the row; a long book

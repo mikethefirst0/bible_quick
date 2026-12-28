@@ -29,6 +29,7 @@ import 'recent_passages_notifier.dart';
 import 'verse_highlights_notifier.dart';
 import 'widgets/bible_record_editor.dart';
 import 'widgets/export_study_sheet.dart';
+import 'widgets/list_motion.dart';
 import 'widgets/responsive_container.dart';
 import 'widgets/record_formatted_text.dart';
 import 'widgets/verse_highlight_sheet.dart';
@@ -119,6 +120,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   int _recordSearchGeneration = 0;
   BibleRecordSort _recordSort = BibleRecordSort.updated;
   BibleRecordFilter? _recordFilter;
+  final Map<String, _CollapseGhost<Bookmark>> _collapsingBookmarks =
+      <String, _CollapseGhost<Bookmark>>{};
+  final Map<int, _CollapseGhost<BibleRecord>> _collapsingRecords =
+      <int, _CollapseGhost<BibleRecord>>{};
+  int _ghostSequence = 0;
+
+  String _bookmarkSuffix(Bookmark bookmark) =>
+      '${bookmark.bookId}_${bookmark.chapter}_${bookmark.verse}';
 
   BibleTranslation get _activeTranslation =>
       widget.settingsNotifier?.value.translation ?? BibleTranslation.nwt;
@@ -171,8 +180,149 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     );
     _loadedTranslation = _activeTranslation;
     widget.settingsNotifier?.addListener(_handleSettingsChanged);
+    _notifier.addListener(_pruneFinishedBookmarkGhosts);
+    _recordsNotifier.addListener(_pruneFinishedRecordGhosts);
     _reloadAll();
     _loadRecords();
+  }
+
+  void _pruneFinishedBookmarkGhosts() {
+    if (!mounted || _collapsingBookmarks.isEmpty) {
+      return;
+    }
+    final present = <String>{
+      for (final bookmark in _notifier.value) _bookmarkSuffix(bookmark),
+    };
+    final done = <String>[
+      for (final entry in _collapsingBookmarks.entries)
+        if (entry.value.finished && !present.contains(entry.key)) entry.key,
+    ];
+    if (done.isEmpty) {
+      return;
+    }
+    setState(() {
+      for (final suffix in done) {
+        _collapsingBookmarks.remove(suffix);
+      }
+    });
+  }
+
+  void _pruneFinishedRecordGhosts() {
+    if (!mounted || _collapsingRecords.isEmpty) {
+      return;
+    }
+    final present = <int>{
+      for (final record in _recordsNotifier.value)
+        if (record.id != null) record.id!,
+    };
+    final done = <int>[
+      for (final entry in _collapsingRecords.entries)
+        if (entry.value.finished && !present.contains(entry.key)) entry.key,
+    ];
+    if (done.isEmpty) {
+      return;
+    }
+    setState(() {
+      for (final id in done) {
+        _collapsingRecords.remove(id);
+      }
+    });
+  }
+
+  List<BibleRecord> _visibleRecords(List<BibleRecord> records) {
+    final source = _recordSearchQuery.isNotEmpty
+        ? (_recordSearchResults ?? const <BibleRecord>[])
+        : records;
+    return organizeBibleRecords(
+      source,
+      filter: _recordFilter,
+      sort: _recordSort,
+    ).where((r) => !_recordEditorOpen || r.id != _editorRecordId).toList();
+  }
+
+  void _startBookmarkCollapse(Bookmark bookmark) {
+    final keySuffix = _bookmarkSuffix(bookmark);
+    if (mounted && !_collapsingBookmarks.containsKey(keySuffix)) {
+      final base = <Bookmark>[
+        for (final item in _notifier.value)
+          if (!_collapsingBookmarks.containsKey(_bookmarkSuffix(item))) item,
+      ];
+      final index = base.indexWhere(
+        (item) => _bookmarkSuffix(item) == keySuffix,
+      );
+      if (index >= 0) {
+        final rank = _registerGhost(_collapsingBookmarks.values, index);
+        setState(() {
+          _collapsingBookmarks[keySuffix] = _CollapseGhost<Bookmark>(
+            item: bookmark,
+            index: index,
+            rank: rank,
+            sequence: _ghostSequence++,
+          );
+        });
+      }
+    }
+    _deleteWithUndo(bookmark);
+  }
+
+  void _finishBookmarkCollapse(String keySuffix) {
+    if (!mounted) {
+      return;
+    }
+    final stillStored = _notifier.value.any(
+      (item) => _bookmarkSuffix(item) == keySuffix,
+    );
+    setState(() {
+      final ghost = _collapsingBookmarks[keySuffix];
+      if (ghost == null) {
+        return;
+      }
+      ghost.finished = true;
+      if (!stillStored || ghost.removalFinished) {
+        _collapsingBookmarks.remove(keySuffix);
+      }
+    });
+  }
+
+  void _startRecordCollapse(BibleRecord record) {
+    final id = record.id;
+    if (id == null || !mounted || _collapsingRecords.containsKey(id)) {
+      return;
+    }
+    final base = <BibleRecord>[
+      for (final item in _visibleRecords(_recordsNotifier.value))
+        if (item.id == null || !_collapsingRecords.containsKey(item.id)) item,
+    ];
+    final index = base.indexWhere((item) => item.id == id);
+    if (index < 0) {
+      return;
+    }
+    final rank = _registerGhost(_collapsingRecords.values, index);
+    setState(() {
+      _collapsingRecords[id] = _CollapseGhost<BibleRecord>(
+        item: record,
+        index: index,
+        rank: rank,
+        sequence: _ghostSequence++,
+      );
+    });
+  }
+
+  void _finishRecordCollapse(int id) {
+    if (!mounted) {
+      return;
+    }
+    final stillStored = _recordsNotifier.value.any((item) => item.id == id);
+    setState(() {
+      final ghost = _collapsingRecords[id];
+      if (ghost == null) {
+        return;
+      }
+      ghost.finished = true;
+      if (!stillStored || ghost.removalFinished) {
+        _collapsingRecords.remove(id);
+      }
+    });
   }
 
   Future<void> _loadRecords({bool showLoading = false}) async {
@@ -325,6 +475,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   @override
   void dispose() {
     widget.settingsNotifier?.removeListener(_handleSettingsChanged);
+    _notifier.removeListener(_pruneFinishedBookmarkGhosts);
+    _recordsNotifier.removeListener(_pruneFinishedRecordGhosts);
     _recordSearchController.dispose();
     _recordsNotifier.dispose();
     _highlightsNotifier.dispose();
@@ -470,6 +622,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   Future<void> _deleteRecordFromEditor(int id) async {
+    BibleRecord? record;
+    for (final item in _recordsNotifier.value) {
+      if (item.id == id) {
+        record = item;
+        break;
+      }
+    }
+    if (record != null) {
+      await _deleteRecordWithUndo(record, collapse: false);
+      return;
+    }
     try {
       await _recordsNotifier.remove(id);
       if (mounted) _showRecordMessage('Запись удалена');
@@ -547,13 +710,35 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   /// Deletes [record] and offers to restore it from the snackbar.
-  Future<void> _deleteRecordWithUndo(BibleRecord record) async {
+  ///
+  /// When [collapse] is true the card stays on screen as an invisible ghost
+  /// until the defaultSpatial collapse finishes, while the record is already
+  /// removed from storage.
+  Future<void> _deleteRecordWithUndo(
+    BibleRecord record, {
+    bool collapse = true,
+  }) async {
     final id = record.id;
     if (id == null) return;
+    if (collapse) _startRecordCollapse(record);
     try {
-      await _recordsNotifier.remove(id);
+      final removed = await _recordsNotifier.remove(id);
+      if (!removed) {
+        if (mounted) {
+          setState(() => _collapsingRecords.remove(id));
+          _showRecordMessage('Не удалось удалить запись');
+        }
+        return;
+      }
+      if (mounted) {
+        final ghost = _collapsingRecords[id];
+        if (ghost != null) ghost.removalFinished = true;
+      }
     } catch (_) {
-      if (mounted) _showRecordMessage('Не удалось удалить запись');
+      if (mounted) {
+        setState(() => _collapsingRecords.remove(id));
+        _showRecordMessage('Не удалось удалить запись');
+      }
       return;
     }
     if (!mounted) return;
@@ -565,6 +750,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           action: SnackBarAction(
             label: 'Отменить',
             onPressed: () {
+              if (mounted) {
+                setState(() => _collapsingRecords.remove(id));
+              }
               _recordsNotifier.save(
                 text: record.text,
                 title: record.title,
@@ -602,11 +790,24 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   Future<void> _deleteWithUndo(Bookmark bookmark) async {
-    await _notifier.remove(
-      bookId: bookmark.bookId,
-      chapter: bookmark.chapter,
-      verse: bookmark.verse,
-    );
+    final keySuffix = _bookmarkSuffix(bookmark);
+    try {
+      await _notifier.remove(
+        bookId: bookmark.bookId,
+        chapter: bookmark.chapter,
+        verse: bookmark.verse,
+      );
+      if (mounted) {
+        final ghost = _collapsingBookmarks[keySuffix];
+        if (ghost != null) ghost.removalFinished = true;
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _collapsingBookmarks.remove(keySuffix));
+        _showRecordMessage('Не удалось удалить закладку');
+      }
+      return;
+    }
     if (!mounted) {
       return;
     }
@@ -619,6 +820,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           action: SnackBarAction(
             label: 'Отменить',
             onPressed: () {
+              if (mounted) {
+                setState(() => _collapsingBookmarks.remove(keySuffix));
+              }
               _notifier.add(
                 bookId: bookmark.bookId,
                 chapter: bookmark.chapter,
@@ -812,7 +1016,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     return ValueListenableBuilder<List<Bookmark>>(
       valueListenable: _notifier,
       builder: (context, bookmarks, _) {
-        if (bookmarks.isEmpty) {
+        final base = <Bookmark>[
+          for (final bookmark in bookmarks)
+            if (!_collapsingBookmarks.containsKey(_bookmarkSuffix(bookmark)))
+              bookmark,
+        ];
+        if (base.isEmpty && _collapsingBookmarks.isEmpty) {
           return const EmptyStateView(
             icon: Icons.bookmark_border,
             title: 'Закладок пока нет',
@@ -820,12 +1029,18 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             message: 'Долгое нажатие на стих → «Закладка».',
           );
         }
+        final rows = _mergeGhostRows<Bookmark>(
+          base,
+          _collapsingBookmarks.values,
+        );
 
         return ListView.separated(
-          itemCount: bookmarks.length,
+          itemCount: rows.length,
           separatorBuilder: (_, _) => const Divider(height: 1),
           itemBuilder: (context, index) {
-            final bookmark = bookmarks[index];
+            final row = rows[index];
+            final bookmark = row.item;
+            final isGhost = row.ghost;
             final display = _displayBookmark(bookmark);
             final book = _localizedBookById(display.bookId);
             final title = book != null
@@ -840,55 +1055,70 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               if (hasNote) trimmedNote,
             ];
 
-            final keySuffix =
-                '${bookmark.bookId}_${bookmark.chapter}_${bookmark.verse}';
-
-            return Dismissible(
-              key: Key('bookmark_dismiss_$keySuffix'),
-              direction: DismissDirection.endToStart,
-              background: Container(
-                color: colorScheme.errorContainer,
-                alignment: Alignment.centerRight,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Icon(Icons.delete, color: colorScheme.onErrorContainer),
-              ),
-              onDismissed: (_) => _deleteWithUndo(bookmark),
-              child: ExpressivePress(
-                pressedScale: ExpressivePress.cardScale,
-                child: ListTile(
-                  key: Key('bookmark_tile_$keySuffix'),
-                  minTileHeight: 48,
-                  leading: const Icon(Icons.bookmark),
-                  title: Text(title),
-                  subtitle: subtitleParts.isNotEmpty
-                      ? Text(
-                          subtitleParts.join(' · '),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      : null,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      IconButton(
-                        key: Key('bookmark_note_button_$keySuffix'),
-                        tooltip: hasNote
-                            ? 'Изменить заметку'
-                            : 'Добавить заметку',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        icon: Icon(
-                          hasNote ? Icons.edit_note : Icons.note_add_outlined,
-                        ),
-                        onPressed: () => _editBookmarkNote(bookmark, book),
+            final keySuffix = _bookmarkSuffix(bookmark);
+            final tile = ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: ListTile(
+                key: Key('bookmark_tile_$keySuffix'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.bookmark),
+                title: Text(title),
+                subtitle: subtitleParts.isNotEmpty
+                    ? Text(
+                        subtitleParts.join(' · '),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      )
+                    : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    IconButton(
+                      key: Key('bookmark_note_button_$keySuffix'),
+                      tooltip: hasNote
+                          ? 'Изменить заметку'
+                          : 'Добавить заметку',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
                       ),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
-                  onTap: () => _openBookmark(bookmark),
+                      icon: Icon(
+                        hasNote ? Icons.edit_note : Icons.note_add_outlined,
+                      ),
+                      onPressed: () => _editBookmarkNote(bookmark, book),
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
                 ),
+                onTap: () => _openBookmark(bookmark),
+              ),
+            );
+
+            return ListEntranceItem(
+              key: ValueKey<String>('bookmark_entry_$keySuffix'),
+              index: index,
+              child: CollapsibleListItem(
+                key: ValueKey<String>('bookmark_collapse_$keySuffix'),
+                collapsing: isGhost,
+                onCollapsed: () => _finishBookmarkCollapse(keySuffix),
+                child: isGhost
+                    ? Opacity(opacity: 0, child: tile)
+                    : Dismissible(
+                        key: Key('bookmark_dismiss_$keySuffix'),
+                        direction: DismissDirection.endToStart,
+                        resizeDuration: null,
+                        background: Container(
+                          color: colorScheme.errorContainer,
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Icon(
+                            Icons.delete,
+                            color: colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        onDismissed: (_) => _startBookmarkCollapse(bookmark),
+                        child: tile,
+                      ),
               ),
             );
           },
@@ -924,36 +1154,39 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 ? BookmarksController.formatReference(display, book)
                 : 'Книга ${display.bookId} ${display.chapter}:${display.verse}';
             final noteText = BookmarksController.normalizeNote(bookmark.note)!;
-            final keySuffix =
-                '${bookmark.bookId}_${bookmark.chapter}_${bookmark.verse}';
+            final keySuffix = _bookmarkSuffix(bookmark);
 
-            return ExpressivePress(
-              pressedScale: ExpressivePress.cardScale,
-              child: ListTile(
-                key: Key('note_tile_$keySuffix'),
-                minTileHeight: 48,
-                leading: const Icon(Icons.sticky_note_2_outlined),
-                title: Text(
-                  book != null ? '$title · ${book.name}' : title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+            return ListEntranceItem(
+              key: ValueKey<String>('note_entry_$keySuffix'),
+              index: index,
+              child: ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: ListTile(
+                  key: Key('note_tile_$keySuffix'),
+                  minTileHeight: 48,
+                  leading: const Icon(Icons.sticky_note_2_outlined),
+                  title: Text(
+                    book != null ? '$title · ${book.name}' : title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(noteText),
-                ),
-                trailing: IconButton(
-                  key: Key('note_edit_button_$keySuffix'),
-                  tooltip: 'Изменить заметку',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(noteText),
                   ),
-                  icon: const Icon(Icons.edit_note),
-                  onPressed: () => _editBookmarkNote(bookmark, book),
+                  trailing: IconButton(
+                    key: Key('note_edit_button_$keySuffix'),
+                    tooltip: 'Изменить заметку',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: const Icon(Icons.edit_note),
+                    onPressed: () => _editBookmarkNote(bookmark, book),
+                  ),
+                  onTap: () => _openBookmark(bookmark),
                 ),
-                onTap: () => _openBookmark(bookmark),
               ),
             );
           },
@@ -1067,9 +1300,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant,
-        ),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
       child: BibleRecordEditor(
@@ -1162,13 +1393,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       valueListenable: _recordsNotifier,
       builder: (context, records, _) {
         if (_recordEditorOpen &&
-            records.every((r) => r.id == _editorRecordId)) {
+            records.every((r) => r.id == _editorRecordId) &&
+            _collapsingRecords.isEmpty) {
           return ListView(
             padding: const EdgeInsets.only(top: 4, bottom: 24),
             children: <Widget>[_buildInlineRecordEditor(theme)],
           );
         }
-        if (records.isEmpty) {
+        if (records.isEmpty && _collapsingRecords.isEmpty) {
           return const EmptyStateView(
             icon: Icons.menu_book_outlined,
             title: 'Записей пока нет',
@@ -1303,17 +1535,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       );
     }
 
-    final source = _recordSearchQuery.isNotEmpty
-        ? (_recordSearchResults ?? const <BibleRecord>[])
-        : records;
-    final visible = organizeBibleRecords(
-      source,
-      filter: _recordFilter,
-      sort: _recordSort,
-    ).where((r) => !_recordEditorOpen || r.id != _editorRecordId).toList();
+    final visible = _visibleRecords(records);
+    final base = <BibleRecord>[
+      for (final record in visible)
+        if (record.id == null || !_collapsingRecords.containsKey(record.id))
+          record,
+    ];
+    final rows = _mergeGhostRows<BibleRecord>(base, _collapsingRecords.values);
     final editorSlots = _recordEditorOpen ? 1 : 0;
 
-    if (visible.isEmpty && !_recordEditorOpen) {
+    if (visible.isEmpty && _collapsingRecords.isEmpty && !_recordEditorOpen) {
       if (_recordSearchQuery.isNotEmpty) {
         return const EmptyStateView(
           icon: Icons.search_off,
@@ -1355,31 +1586,47 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
     return ListView.separated(
       padding: const EdgeInsets.only(top: 4, bottom: 24),
-      itemCount: visible.length + editorSlots,
+      itemCount: rows.length + editorSlots,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         if (index < editorSlots) return _buildInlineRecordEditor(theme);
-        final record = visible[index - editorSlots];
+        final rowIndex = index - editorSlots;
+        final row = rows[rowIndex];
+        final record = row.item;
         final recordId = record.id ?? 0;
-        return Dismissible(
-          key: Key('record_dismiss_$recordId'),
-          direction: DismissDirection.endToStart,
-          confirmDismiss: (_) => _confirmDeleteRecord(record),
-          onDismissed: (_) => _deleteRecordWithUndo(record),
-          background: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            alignment: Alignment.centerRight,
-            decoration: BoxDecoration(
-              color: colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.delete_outline,
-              color: colorScheme.onErrorContainer,
-            ),
+        final isGhost = row.ghost;
+        final card = _buildRecordCard(theme, record, recordId);
+        return ListEntranceItem(
+          key: ValueKey<String>('record_entry_$recordId'),
+          index: rowIndex,
+          child: CollapsibleListItem(
+            key: ValueKey<String>('record_collapse_$recordId'),
+            collapsing: isGhost,
+            onCollapsed: () => _finishRecordCollapse(recordId),
+            child: isGhost
+                ? Opacity(opacity: 0, child: card)
+                : Dismissible(
+                    key: Key('record_dismiss_$recordId'),
+                    direction: DismissDirection.endToStart,
+                    resizeDuration: null,
+                    confirmDismiss: (_) => _confirmDeleteRecord(record),
+                    onDismissed: (_) => _deleteRecordWithUndo(record),
+                    background: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      alignment: Alignment.centerRight,
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.delete_outline,
+                        color: colorScheme.onErrorContainer,
+                      ),
+                    ),
+                    child: card,
+                  ),
           ),
-          child: _buildRecordCard(theme, record, recordId),
         );
       },
     );
@@ -1598,46 +1845,50 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     '';
                 final excerpt = highlight.extractExcerpt(verseText).trim();
 
-                return ExpressivePress(
-                  pressedScale: ExpressivePress.cardScale,
-                  child: ListTile(
-                    key: Key('highlight_list_tile_${highlight.id}'),
-                    minTileHeight: 48,
-                    leading: CircleAvatar(
-                      radius: 12,
-                      backgroundColor: resolveHighlightSwatchColor(
-                        highlight.color,
+                return ListEntranceItem(
+                  key: ValueKey<String>('highlight_entry_${highlight.id}'),
+                  index: index,
+                  child: ExpressivePress(
+                    pressedScale: ExpressivePress.cardScale,
+                    child: ListTile(
+                      key: Key('highlight_list_tile_${highlight.id}'),
+                      minTileHeight: 48,
+                      leading: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: resolveHighlightSwatchColor(
+                          highlight.color,
+                        ),
                       ),
-                    ),
-                    title: Text(
-                      '$refTitle · ${highlight.color.labelRu}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      title: Text(
+                        '$refTitle · ${highlight.color.labelRu}',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    subtitle: excerpt.isNotEmpty
-                        ? Text(
-                            '«$excerpt»',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          )
-                        : null,
-                    trailing: IconButton(
-                      key: Key('highlight_list_delete_${highlight.id}'),
-                      tooltip: 'Удалить выделение',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
+                      subtitle: excerpt.isNotEmpty
+                          ? Text(
+                              '«$excerpt»',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          : null,
+                      trailing: IconButton(
+                        key: Key('highlight_list_delete_${highlight.id}'),
+                        tooltip: 'Удалить выделение',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: highlight.id == null
+                            ? null
+                            : () => _highlightsNotifier.remove(highlight.id!),
                       ),
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: highlight.id == null
-                          ? null
-                          : () => _highlightsNotifier.remove(highlight.id!),
-                    ),
-                    onTap: () => _openPassage(
-                      bookId: highlight.bookId,
-                      chapter: highlight.chapter,
-                      verse: highlight.verse,
+                      onTap: () => _openPassage(
+                        bookId: highlight.bookId,
+                        chapter: highlight.chapter,
+                        verse: highlight.verse,
+                      ),
                     ),
                   ),
                 );
@@ -1648,4 +1899,76 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       },
     );
   }
+}
+
+class _CollapseGhost<T> {
+  _CollapseGhost({
+    required this.item,
+    required this.index,
+    required this.rank,
+    required this.sequence,
+  });
+
+  final T item;
+  int index;
+  int rank;
+  final int sequence;
+  bool finished = false;
+  bool removalFinished = false;
+}
+
+class _RowEntry<T> {
+  const _RowEntry({required this.item, required this.ghost});
+
+  final T item;
+  final bool ghost;
+}
+
+/// Registers a new collapsing row at [index] and shifts positions of older
+/// ghosts so their order relative to the list stays stable.
+int _registerGhost<T>(Iterable<_CollapseGhost<T>> ghosts, int index) {
+  var maxRank = -1;
+  final movedFromNextGap = <_CollapseGhost<T>>[];
+  for (final ghost in ghosts) {
+    if (ghost.index > index) {
+      if (ghost.index == index + 1) movedFromNextGap.add(ghost);
+      ghost.index -= 1;
+    } else if (ghost.index == index && ghost.rank > maxRank) {
+      maxRank = ghost.rank;
+    }
+  }
+  final rank = maxRank + 1;
+  for (final ghost in movedFromNextGap) {
+    ghost.rank += rank + 1;
+  }
+  return rank;
+}
+
+List<_RowEntry<T>> _mergeGhostRows<T>(
+  List<T> base,
+  Iterable<_CollapseGhost<T>> ghosts,
+) {
+  if (ghosts.isEmpty) {
+    return <_RowEntry<T>>[
+      for (final item in base) _RowEntry<T>(item: item, ghost: false),
+    ];
+  }
+  final sorted = ghosts.toList()
+    ..sort((a, b) {
+      final byIndex = a.index.compareTo(b.index);
+      return byIndex != 0 ? byIndex : a.rank.compareTo(b.rank);
+    });
+  final rows = <_RowEntry<T>>[];
+  var ghostCursor = 0;
+  for (var pos = 0; pos <= base.length; pos++) {
+    while (ghostCursor < sorted.length &&
+        (pos == base.length || sorted[ghostCursor].index <= pos)) {
+      rows.add(_RowEntry<T>(item: sorted[ghostCursor].item, ghost: true));
+      ghostCursor++;
+    }
+    if (pos < base.length) {
+      rows.add(_RowEntry<T>(item: base[pos], ghost: false));
+    }
+  }
+  return rows;
 }

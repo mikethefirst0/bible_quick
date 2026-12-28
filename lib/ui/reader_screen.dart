@@ -35,6 +35,7 @@ import 'haptics.dart';
 import 'motion.dart';
 import 'recent_passages_notifier.dart';
 import 'settings_sheet.dart';
+import 'tabular_figures.dart';
 import 'verse_highlights_notifier.dart';
 import 'verse_selection_notifier.dart';
 import 'widgets/add_verses_to_record_sheet.dart';
@@ -838,6 +839,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             ? 'Выбрано: ${selectedVerses.length}'
                             : '${widget.book.name} ${widget.chapter}',
                         overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.withTabularFigures,
                       )
                     : ReaderCollapsingTitle(
                         controller: _scrollController,
@@ -1348,12 +1350,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                         key: Key(
                                           'verse_number_${verse.verse}',
                                         ),
-                                        style: TextStyle(
-                                          fontSize: superscriptSize,
-                                          fontWeight: FontWeight.w700,
-                                          color: colorScheme.onSurfaceVariant,
-                                          height: 1.0,
-                                        ),
+                                        style:
+                                            TextStyle(
+                                              fontSize: superscriptSize,
+                                              fontWeight: FontWeight.w700,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                              height: 1.0,
+                                            ).withTabularFigures,
                                       ),
                                     ),
                                   ),

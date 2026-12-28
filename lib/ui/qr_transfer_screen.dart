@@ -11,6 +11,7 @@ import '../data/local_file_exists.dart';
 import '../domain/qr_transfer_codec.dart';
 import 'epub_import_notifier.dart';
 import 'haptics.dart';
+import 'tabular_figures.dart';
 import 'widgets/expressive_press.dart';
 
 /// Builds the study-data JSON to send.
@@ -256,7 +257,7 @@ class _QrSendScreenState extends State<QrSendScreen> {
               '${_formatDuration(estimate)}',
               key: const Key('qr_send_status'),
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.withTabularFigures,
             ),
             const SizedBox(height: 12),
             HapticPress(
@@ -493,7 +494,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                               '(${(progress.fraction * 100).floor()}%)',
                     key: const Key('qr_receive_status'),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium?.withTabularFigures,
                   ),
                 ],
               ),
