@@ -686,54 +686,149 @@ class BibleRepository {
     return rows.map(Bookmark.fromMap).toList(growable: false);
   }
 
+  static List<String> _normalizeRecordTags(Iterable<String> tags) {
+    return BibleRecord.parseTags(tags.join(','));
+  }
+
+  static String _recordTextNorm({
+    required String title,
+    required String text,
+    required String folder,
+    required List<String> tags,
+  }) {
+    return normalizeSearchText(
+      <String>[title, text, folder, ...tags].join(' '),
+    );
+  }
+
   /// Inserts a personal Bible record and returns the persisted row.
   Future<BibleRecord> addBibleRecord({
     required String text,
+    String title = '',
+    String folder = '',
+    List<String> tags = const <String>[],
+    bool pinned = false,
     int? createdAt,
     int? updatedAt,
   }) async {
     final timestamp = createdAt ?? DateTime.now().millisecondsSinceEpoch;
     final editedAt = updatedAt ?? timestamp;
-    final id = await _db.insert(
-      BibleDatabase.bibleRecordsTable,
-      <String, Object?>{
-        'text': text,
-        'created_at': timestamp,
-        'updated_at': editedAt,
-      },
+    final cleanTitle = title.trim();
+    final cleanFolder = folder.trim();
+    final cleanTags = _normalizeRecordTags(tags);
+    final textNorm = _recordTextNorm(
+      title: cleanTitle,
+      text: text,
+      folder: cleanFolder,
+      tags: cleanTags,
     );
+    final id = await _db.insert(BibleDatabase.bibleRecordsTable, <String, Object?>{
+      'title': cleanTitle,
+      'text': text,
+      'folder': cleanFolder,
+      'tags': cleanTags.join(', '),
+      'pinned': pinned ? 1 : 0,
+      'created_at': timestamp,
+      'updated_at': editedAt,
+      'text_norm': textNorm,
+    });
     return BibleRecord(
       id: id,
+      title: cleanTitle,
       text: text,
+      folder: cleanFolder,
+      tags: cleanTags,
+      pinned: pinned,
       createdAt: timestamp,
       updatedAt: editedAt,
     );
   }
 
-  /// Updates the text and edit timestamp of record [id], or returns `null`
-  /// when no row with that ID exists.
+  /// Updates record [id]; omitted metadata keeps its stored value. Returns
+  /// `null` when no row with that ID exists.
   Future<BibleRecord?> updateBibleRecord({
     required int id,
     required String text,
+    String? title,
+    String? folder,
+    List<String>? tags,
+    bool? pinned,
     int? updatedAt,
   }) async {
-    final editedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
-    final changed = await _db.update(
-      BibleDatabase.bibleRecordsTable,
-      <String, Object?>{'text': text, 'updated_at': editedAt},
-      where: 'id = ?',
-      whereArgs: <Object>[id],
-    );
-    if (changed == 0) {
-      return null;
-    }
     final rows = await _db.query(
       BibleDatabase.bibleRecordsTable,
       where: 'id = ?',
       whereArgs: <Object>[id],
       limit: 1,
     );
-    return rows.isEmpty ? null : BibleRecord.fromMap(rows.first);
+    if (rows.isEmpty) {
+      return null;
+    }
+    final existing = BibleRecord.fromMap(rows.first);
+    final editedAt = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+    final cleanTitle = (title ?? existing.title).trim();
+    final cleanFolder = (folder ?? existing.folder).trim();
+    final cleanTags = tags == null
+        ? existing.tags
+        : _normalizeRecordTags(tags);
+    final nextPinned = pinned ?? existing.pinned;
+    final textNorm = _recordTextNorm(
+      title: cleanTitle,
+      text: text,
+      folder: cleanFolder,
+      tags: cleanTags,
+    );
+    final changed = await _db.update(
+      BibleDatabase.bibleRecordsTable,
+      <String, Object?>{
+        'title': cleanTitle,
+        'text': text,
+        'folder': cleanFolder,
+        'tags': cleanTags.join(', '),
+        'pinned': nextPinned ? 1 : 0,
+        'updated_at': editedAt,
+        'text_norm': textNorm,
+      },
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+    );
+    if (changed == 0) {
+      return null;
+    }
+    return BibleRecord(
+      id: existing.id,
+      title: cleanTitle,
+      text: text,
+      folder: cleanFolder,
+      tags: cleanTags,
+      pinned: nextPinned,
+      createdAt: existing.createdAt,
+      updatedAt: editedAt,
+    );
+  }
+
+  /// Pins or unpins record [id] without changing its last-edit timestamp.
+  Future<BibleRecord?> setBibleRecordPinned({
+    required int id,
+    required bool pinned,
+  }) async {
+    final rows = await _db.query(
+      BibleDatabase.bibleRecordsTable,
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final existing = BibleRecord.fromMap(rows.first);
+    await _db.update(
+      BibleDatabase.bibleRecordsTable,
+      <String, Object?>{'pinned': pinned ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: <Object>[id],
+    );
+    return existing.copyWith(pinned: pinned);
   }
 
   /// Deletes the personal Bible record with [id]; returns `true` if removed.
@@ -746,11 +841,78 @@ class BibleRepository {
     return deletedCount > 0;
   }
 
-  /// Returns all personal Bible records ordered by last edit descending.
+  /// Returns all personal Bible records, pinned first, then by last edit.
   Future<List<BibleRecord>> listBibleRecords() async {
     final rows = await _db.query(
       BibleDatabase.bibleRecordsTable,
-      orderBy: 'updated_at DESC, id DESC',
+      orderBy: 'pinned DESC, updated_at DESC, id DESC',
+    );
+    return rows.map(BibleRecord.fromMap).toList(growable: false);
+  }
+
+  /// Whether the personal-records FTS4 index exists in this database.
+  Future<bool> isRecordsFts4Available() async {
+    final rows = await _db.query(
+      'sqlite_master',
+      columns: const <String>['name'],
+      where: 'type = ? AND name = ?',
+      whereArgs: const <Object>['table', BibleDatabase.bibleRecordsFtsTable],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  /// Join of the personal-records FTS4 index with `bible_records`.
+  ///
+  /// `CROSS JOIN` pins the join order (the index is always the outer loop).
+  /// The FTS table must not be aliased: the `MATCH` operator needs its real
+  /// table name, otherwise SQLite fails with `no such column` and the caller
+  /// silently falls back to the `LIKE` scan.
+  @visibleForTesting
+  static const String recordsFtsJoin =
+      '${BibleDatabase.bibleRecordsFtsTable} '
+      'CROSS JOIN ${BibleDatabase.bibleRecordsTable} r '
+      'ON r.id = ${BibleDatabase.bibleRecordsFtsTable}.docid';
+
+  /// Searches personal records by word prefix over title, text, folder and
+  /// tags; pinned first, then most recently edited. Uses the FTS4 index when
+  /// available and a normalized `LIKE` scan as fallback.
+  Future<List<BibleRecord>> searchBibleRecords(
+    String query, {
+    bool forceLikeFallback = false,
+  }) async {
+    final tokens = tokenizeSearchQuery(query);
+    if (tokens.isEmpty) {
+      return listBibleRecords();
+    }
+
+    if (!forceLikeFallback && await isRecordsFts4Available()) {
+      try {
+        final ftsQuery = tokens.map((token) => '$token*').join(' ');
+        final rows = await _db.rawQuery(
+          '''
+          SELECT r.*
+          FROM $recordsFtsJoin
+          WHERE ${BibleDatabase.bibleRecordsFtsTable}.text_norm MATCH ?
+          ORDER BY r.pinned DESC, r.updated_at DESC, r.id DESC
+          ''',
+          <Object>[ftsQuery],
+        );
+        return rows.map(BibleRecord.fromMap).toList(growable: false);
+      } catch (_) {
+        // Fall through to the LIKE fallback on engines without FTS4.
+      }
+    }
+
+    final conditions = List<String>.filled(
+      tokens.length,
+      "(' ' || text_norm || ' ') LIKE ?",
+    ).join(' AND ');
+    final rows = await _db.query(
+      BibleDatabase.bibleRecordsTable,
+      where: conditions,
+      whereArgs: <Object?>[for (final token in tokens) '% $token%'],
+      orderBy: 'pinned DESC, updated_at DESC, id DESC',
     );
     return rows.map(BibleRecord.fromMap).toList(growable: false);
   }

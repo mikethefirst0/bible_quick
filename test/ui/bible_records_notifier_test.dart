@@ -92,6 +92,52 @@ void main() {
     expect(persisted.any((record) => record.id == firstId), isFalse);
   });
 
+  test('pinned records first, metadata is saved and search delegates', () async {
+    final first = await repository.addBibleRecord(
+      text: 'Первая запись',
+      title: 'Альфа',
+      folder: 'Папка',
+      tags: const <String>['тег'],
+      createdAt: 1000,
+      updatedAt: 3000,
+    );
+    final second = await repository.addBibleRecord(
+      text: 'Вторая запись',
+      title: 'Бета',
+      createdAt: 2000,
+      updatedAt: 2000,
+    );
+
+    final notifier = BibleRecordsNotifier(repository);
+    addTearDown(notifier.dispose);
+    await notifier.load();
+    expect(notifier.value.map((r) => r.id), <int?>[first.id, second.id]);
+
+    await notifier.setPinned(second.id!, true);
+    expect(notifier.value.map((r) => r.id), <int?>[second.id, first.id]);
+    expect(notifier.value.first.pinned, isTrue);
+
+    final saved = await notifier.save(
+      text: 'Обновлённая запись',
+      title: 'Гамма',
+      folder: 'Другая',
+      tags: const <String>['новый'],
+    );
+    expect(saved.title, 'Гамма');
+    expect(saved.folder, 'Другая');
+    expect(saved.tags, <String>['новый']);
+    expect(
+      notifier.value.map((r) => r.id),
+      <int?>[second.id, saved.id, first.id],
+    );
+
+    final results = await notifier.search('гамма');
+    expect(results.map((r) => r.id), <int?>[saved.id]);
+
+    await notifier.setPinned(second.id!, false);
+    expect(notifier.value.map((r) => r.id), <int?>[saved.id, first.id, second.id]);
+  });
+
   test('save of a missing record throws StateError', () async {
     final notifier = BibleRecordsNotifier(repository);
     addTearDown(notifier.dispose);

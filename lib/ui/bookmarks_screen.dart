@@ -6,6 +6,7 @@ import '../data/android_launcher_bridge.dart';
 import '../data/bible_repository.dart';
 import '../domain/book_abbreviations.dart';
 import '../domain/book_catalog_translation.dart';
+import '../domain/bible_record_query.dart';
 import '../domain/bookmarks_controller.dart';
 import '../domain/input_controller.dart';
 import '../domain/models/bible_record.dart';
@@ -26,7 +27,7 @@ import 'verse_highlights_notifier.dart';
 import 'widgets/bible_record_dialog.dart';
 import 'widgets/export_study_sheet.dart';
 import 'widgets/responsive_container.dart';
-import 'widgets/scripture_text.dart';
+import 'widgets/record_formatted_text.dart';
 import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
 
@@ -102,6 +103,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   late BibleTranslation _loadedTranslation;
   bool _recordsLoading = true;
   bool _recordsError = false;
+  final TextEditingController _recordSearchController = TextEditingController();
+  String _recordSearchQuery = '';
+  List<BibleRecord>? _recordSearchResults;
+  bool _recordSearchLoading = false;
+  bool _recordSearchError = false;
+  int _recordSearchGeneration = 0;
+  BibleRecordSort _recordSort = BibleRecordSort.updated;
+  BibleRecordFilter? _recordFilter;
 
   BibleTranslation get _activeTranslation =>
       widget.settingsNotifier?.value.translation ?? BibleTranslation.nwt;
@@ -174,6 +183,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         _recordsLoading = false;
         _recordsError = false;
       });
+      if (_recordSearchQuery.isNotEmpty) {
+        await _retryRecordSearch();
+      }
     } catch (_) {
       if (!mounted) {
         return;
@@ -182,6 +194,93 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         _recordsLoading = false;
         _recordsError = true;
       });
+    }
+  }
+
+  void _handleRecordSearchChanged(String value) {
+    final query = value.trim();
+    final generation = ++_recordSearchGeneration;
+    if (query.isEmpty) {
+      setState(() {
+        _recordSearchQuery = '';
+        _recordSearchResults = null;
+        _recordSearchLoading = false;
+        _recordSearchError = false;
+      });
+      return;
+    }
+    setState(() {
+      _recordSearchQuery = query;
+      _recordSearchLoading = true;
+      _recordSearchError = false;
+    });
+    _executeRecordSearch(query, generation);
+  }
+
+  Future<void> _executeRecordSearch(String query, int generation) async {
+    try {
+      final results = await _recordsNotifier.search(query);
+      if (!mounted || generation != _recordSearchGeneration) {
+        return;
+      }
+      setState(() {
+        _recordSearchResults = results;
+        _recordSearchLoading = false;
+        _recordSearchError = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _recordSearchGeneration) {
+        return;
+      }
+      setState(() {
+        _recordSearchLoading = false;
+        _recordSearchError = true;
+      });
+    }
+  }
+
+  Future<void> _retryRecordSearch() async {
+    final query = _recordSearchQuery;
+    if (query.isEmpty) {
+      return;
+    }
+    final generation = ++_recordSearchGeneration;
+    setState(() {
+      _recordSearchLoading = true;
+      _recordSearchError = false;
+    });
+    await _executeRecordSearch(query, generation);
+  }
+
+  void _refreshRecordListing() {
+    if (_recordSearchQuery.isNotEmpty) {
+      _retryRecordSearch();
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _clearRecordSearch() {
+    _recordSearchController.clear();
+    _handleRecordSearchChanged('');
+  }
+
+  Future<void> _toggleRecordPinned(BibleRecord record) async {
+    final id = record.id;
+    if (id == null) {
+      return;
+    }
+    try {
+      await _recordsNotifier.setPinned(id, !record.pinned);
+      if (!mounted) {
+        return;
+      }
+      _refreshRecordListing();
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      _showRecordMessage('Не удалось изменить закрепление');
     }
   }
 
@@ -218,6 +317,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   @override
   void dispose() {
     widget.settingsNotifier?.removeListener(_handleSettingsChanged);
+    _recordSearchController.dispose();
     _recordsNotifier.dispose();
     _highlightsNotifier.dispose();
     _verseTextsNotifier.dispose();
@@ -302,10 +402,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
 
     try {
-      await _recordsNotifier.save(text: result.text!);
+      await _recordsNotifier.save(
+        text: result.text!,
+        title: result.title,
+        folder: result.folder,
+        tags: result.tags,
+      );
       if (!mounted) {
         return;
       }
+      _refreshRecordListing();
       _showRecordMessage('Запись сохранена');
     } catch (_) {
       if (!mounted) {
@@ -320,6 +426,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       context,
       books: widget.books,
       initialText: record.text,
+      initialTitle: record.title,
+      initialFolder: record.folder,
+      initialTags: record.tags,
     );
     if (!mounted || result == null) {
       return;
@@ -336,6 +445,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         if (!mounted) {
           return;
         }
+        _refreshRecordListing();
         _showRecordMessage('Запись удалена');
         return;
       }
@@ -343,10 +453,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       if (text == null) {
         return;
       }
-      await _recordsNotifier.save(id: id, text: text);
+      await _recordsNotifier.save(
+        id: id,
+        text: text,
+        title: result.title,
+        folder: result.folder,
+        tags: result.tags,
+      );
       if (!mounted) {
         return;
       }
+      _refreshRecordListing();
       _showRecordMessage('Запись сохранена');
     } catch (_) {
       if (!mounted) {
@@ -463,6 +580,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       existingHighlights: await widget.repository.listAllHighlights(
         translation: translation,
       ),
+      existingRecords: _recordsNotifier.value,
     );
     for (final bookmark in plan.bookmarks) {
       await _notifier.add(
@@ -485,18 +603,36 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         createdAt: highlight.createdAt,
       );
     }
+    for (final record in plan.records) {
+      await widget.repository.addBibleRecord(
+        text: record.text,
+        title: record.title,
+        folder: record.folder,
+        tags: record.tags,
+        pinned: record.pinned,
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+      );
+    }
     if (mounted) {
       await _reloadAll();
+      await _loadRecords();
     }
-    final added = plan.bookmarks.length + plan.highlights.length;
+    final added =
+        plan.bookmarks.length + plan.highlights.length + plan.records.length;
     if (added == 0) {
-      return plan.skipped == 0
-          ? 'В файле нет закладок, заметок и выделений'
-          : 'Всё из файла уже есть: ${plan.skipped}';
+      if (plan.skipped == 0) {
+        return backup.records.isEmpty
+            ? 'В файле нет закладок, заметок и выделений'
+            : 'В файле нет закладок, заметок, выделений и записей';
+      }
+      return 'Всё из файла уже есть: ${plan.skipped}';
     }
-    return 'Восстановлено: закладок и заметок ${plan.bookmarks.length}, '
+    final base =
+        'Восстановлено: закладок и заметок ${plan.bookmarks.length}, '
         'выделений ${plan.highlights.length}'
-        '${plan.skipped > 0 ? '. Уже было: ${plan.skipped}' : ''}';
+        '${plan.records.isNotEmpty ? ', записей ${plan.records.length}' : ''}';
+    return '$base${plan.skipped > 0 ? '. Уже было: ${plan.skipped}' : ''}';
   }
 
   Future<void> _openExport() {
@@ -511,6 +647,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       books: exportBooks,
       bookmarks: exportBookmarks,
       highlights: _highlightsNotifier.value,
+      records: _recordsNotifier.value,
       translation: translation,
       launcherBridge: widget.launcherBridge,
       copyToClipboard: widget.copyToClipboard,
@@ -711,23 +848,105 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   Widget _buildRecordsTab(ThemeData theme) {
+    final hasQuery = _recordSearchQuery.isNotEmpty;
     return Column(
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              key: const Key('add_bible_record_button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _createRecord,
-              icon: const Icon(Icons.add),
-              label: const Text('Новая запись'),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.icon(
+                  key: const Key('add_bible_record_button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _createRecord,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Новая запись'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PopupMenuButton<BibleRecordSort>(
+                key: const Key('record_sort_button'),
+                tooltip: 'Сортировка',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(Icons.sort),
+                initialValue: _recordSort,
+                onSelected: (value) => setState(() => _recordSort = value),
+                itemBuilder: (menuContext) => <PopupMenuEntry<BibleRecordSort>>[
+                  _recordSortMenuItem(
+                    sort: BibleRecordSort.updated,
+                    key: 'record_sort_updated',
+                    label: 'По дате изменения',
+                  ),
+                  _recordSortMenuItem(
+                    sort: BibleRecordSort.created,
+                    key: 'record_sort_created',
+                    label: 'По дате создания',
+                  ),
+                  _recordSortMenuItem(
+                    sort: BibleRecordSort.title,
+                    key: 'record_sort_title',
+                    label: 'По названию',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: TextField(
+            key: const Key('record_search_input'),
+            controller: _recordSearchController,
+            textInputAction: TextInputAction.search,
+            onChanged: _handleRecordSearchChanged,
+            decoration: InputDecoration(
+              hintText: 'Поиск по записям',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: hasQuery
+                  ? IconButton(
+                      key: const Key('record_search_clear_button'),
+                      tooltip: 'Очистить поиск',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.close),
+                      onPressed: _clearRecordSearch,
+                    )
+                  : null,
+              border: const OutlineInputBorder(),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
             ),
           ),
         ),
         Expanded(child: _buildRecordsBody(theme)),
       ],
+    );
+  }
+
+  PopupMenuItem<BibleRecordSort> _recordSortMenuItem({
+    required BibleRecordSort sort,
+    required String key,
+    required String label,
+  }) {
+    final selected = _recordSort == sort;
+    return PopupMenuItem<BibleRecordSort>(
+      key: Key(key),
+      value: sort,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            selected ? Icons.check : Icons.sort,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label)),
+        ],
+      ),
     );
   }
 
@@ -796,46 +1015,263 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           );
         }
 
-        return ListView.separated(
-          padding: const EdgeInsets.only(top: 4, bottom: 24),
-          itemCount: records.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (context, index) {
-            final record = records[index];
-            final recordId = record.id ?? 0;
-            return Card(
-              key: Key('record_card_$recordId'),
-              elevation: 0,
-              color: colorScheme.surfaceContainerLow,
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        final folders = bibleRecordFolders(records);
+        final tags = bibleRecordTags(records);
+        final hasFilterChips = folders.isNotEmpty || tags.isNotEmpty;
+
+        return Column(
+          children: <Widget>[
+            if (hasFilterChips)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          ScriptureText(
-                            key: Key('record_text_$recordId'),
-                            text: record.text,
-                            books: widget.books,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              height: 1.35,
-                            ),
-                            referenceKeyPrefix: 'record_ref_$recordId',
-                            onOpenReference: _openRecordReference,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        key: const Key('record_filter_all'),
+                        label: const Text('Все'),
+                        selected: _recordFilter == null,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onSelected: (_) =>
+                            setState(() => _recordFilter = null),
                       ),
+                    ),
+                    for (final folder in folders)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: Key('record_filter_folder_$folder'),
+                          label: Text(folder),
+                          selected:
+                              _recordFilter ==
+                              BibleRecordFilter.folder(folder),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          onSelected: (_) {
+                            final filter = BibleRecordFilter.folder(folder);
+                            setState(() {
+                              _recordFilter = _recordFilter == filter
+                                  ? null
+                                  : filter;
+                            });
+                          },
+                        ),
+                      ),
+                    for (final tag in tags)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: Key('record_filter_tag_$tag'),
+                          label: Text('#$tag'),
+                          selected:
+                              _recordFilter == BibleRecordFilter.tag(tag),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          onSelected: (_) {
+                            final filter = BibleRecordFilter.tag(tag);
+                            setState(() {
+                              _recordFilter = _recordFilter == filter
+                                  ? null
+                                  : filter;
+                            });
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(child: _buildRecordsContent(theme, records)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRecordsContent(ThemeData theme, List<BibleRecord> records) {
+    final colorScheme = theme.colorScheme;
+    if (_recordSearchLoading) {
+      return const Center(
+        child: CircularProgressIndicator(key: Key('records_search_loading')),
+      );
+    }
+    if (_recordSearchError) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.search_off,
+                size: 48,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Не удалось выполнить поиск',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('records_search_retry_button'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: _retryRecordSearch,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Повторить'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final source = _recordSearchQuery.isNotEmpty
+        ? (_recordSearchResults ?? const <BibleRecord>[])
+        : records;
+    final visible = organizeBibleRecords(
+      source,
+      filter: _recordFilter,
+      sort: _recordSort,
+    );
+
+    if (visible.isEmpty) {
+      if (_recordSearchQuery.isNotEmpty) {
+        return const EmptyStateView(
+          icon: Icons.search_off,
+          title: 'Ничего не найдено',
+          titleKey: Key('records_search_empty_text'),
+          message: 'Измените запрос или сбросьте фильтр.',
+        );
+      }
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const EmptyStateView(
+                icon: Icons.filter_alt_off_outlined,
+                title: 'Нет записей по фильтру',
+                titleKey: Key('records_filter_empty_text'),
+                message: 'Выберите другую папку или тег.',
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('records_reset_filter_button'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: () => setState(() => _recordFilter = null),
+                icon: const Icon(Icons.clear),
+                label: const Text('Сбросить фильтр'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.only(top: 4, bottom: 24),
+      itemCount: visible.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final record = visible[index];
+        final recordId = record.id ?? 0;
+        return Card(
+          key: Key('record_card_$recordId'),
+          elevation: 0,
+          color: colorScheme.surfaceContainerLow,
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (record.title.trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            record.title,
+                            key: Key('record_title_$recordId'),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      RecordFormattedText(
+                        key: Key('record_text_$recordId'),
+                        text: record.text,
+                        books: widget.books,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          height: 1.35,
+                        ),
+                        referenceKeyPrefix: 'record_ref_$recordId',
+                        onOpenReference: _openRecordReference,
+                      ),
+                      if (record.folder.trim().isNotEmpty ||
+                          record.tags.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: <Widget>[
+                            if (record.folder.trim().isNotEmpty)
+                              Text(
+                                'Папка: ${record.folder}',
+                                key: Key('record_folder_$recordId'),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            for (final tag in record.tags)
+                              Text(
+                                '#$tag',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Text(
+                        'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    IconButton(
+                      key: Key('record_pin_button_$recordId'),
+                      tooltip: record.pinned ? 'Открепить' : 'Закрепить',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: Icon(
+                        record.pinned
+                            ? Icons.push_pin
+                            : Icons.push_pin_outlined,
+                        color: record.pinned ? colorScheme.primary : null,
+                      ),
+                      onPressed: () => _toggleRecordPinned(record),
                     ),
                     IconButton(
                       key: Key('record_edit_button_$recordId'),
@@ -849,9 +1285,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     ),
                   ],
                 ),
-              ),
-            );
-          },
+              ],
+            ),
+          ),
         );
       },
     );

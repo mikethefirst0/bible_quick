@@ -11,7 +11,7 @@ abstract final class BibleDatabase {
   static const String dbFileName = 'bible_quick.db';
 
   /// Current SQLite schema version.
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
 
   /// Table storing Bible book metadata.
   static const String booksTable = 'books';
@@ -49,6 +49,13 @@ abstract final class BibleDatabase {
 
   /// Table storing free-form personal Bible records (schema v12).
   static const String bibleRecordsTable = 'bible_records';
+
+  /// FTS4 virtual table indexing normalized personal record text (schema v13).
+  static const String bibleRecordsFtsTable = 'bible_records_fts';
+
+  /// Index ordering pinned personal records before recently edited ones.
+  static const String bibleRecordsPinnedUpdatedAtIndex =
+      'idx_bible_records_pinned_updated_at';
 
   /// Composite index covering `(book_id, chapter, verse)` lookups.
   static const String versesLookupIndex = 'idx_verses_book_chapter_verse';
@@ -103,6 +110,7 @@ abstract final class BibleDatabase {
     await _createV10Schema(db);
     await _createV11Schema(db);
     await _createV12Schema(db);
+    await _createV13Schema(db);
     await ensureFts4Schema(db);
   }
 
@@ -288,6 +296,10 @@ abstract final class BibleDatabase {
     if (oldVersion < 12) {
       await _createV12Schema(db);
     }
+
+    if (oldVersion < 13) {
+      await _createV13Schema(db);
+    }
   }
 
   /// Creates the v10 `footnotes` table keyed by
@@ -346,6 +358,125 @@ abstract final class BibleDatabase {
       CREATE INDEX IF NOT EXISTS $bibleRecordsUpdatedAtIndex
       ON $bibleRecordsTable (updated_at DESC)
     ''');
+  }
+
+  /// Upgrades `bible_records` (schema v13) with title, folder, tags, pinning,
+  /// and the normalized search column; creates the optional FTS4 index.
+  static Future<void> _createV13Schema(Database db) async {
+    final columns = await db.rawQuery(
+      'PRAGMA table_info($bibleRecordsTable)',
+    );
+    final names = columns.map((col) => col['name']).whereType<String>().toSet();
+    const additions = <String, String>{
+      'title': "TEXT NOT NULL DEFAULT ''",
+      'folder': "TEXT NOT NULL DEFAULT ''",
+      'tags': "TEXT NOT NULL DEFAULT ''",
+      'pinned': 'INTEGER NOT NULL DEFAULT 0',
+      'text_norm': "TEXT NOT NULL DEFAULT ''",
+    };
+    for (final entry in additions.entries) {
+      if (!names.contains(entry.key)) {
+        await db.execute(
+          'ALTER TABLE $bibleRecordsTable ADD COLUMN '
+          '${entry.key} ${entry.value}',
+        );
+      }
+    }
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS $bibleRecordsPinnedUpdatedAtIndex
+      ON $bibleRecordsTable (pinned DESC, updated_at DESC)
+    ''');
+
+    final rows = await db.query(bibleRecordsTable);
+    final batch = db.batch();
+    var needsBackfill = false;
+    for (final row in rows) {
+      final title = (row['title'] as String?) ?? '';
+      final text = (row['text'] as String?) ?? '';
+      final folder = (row['folder'] as String?) ?? '';
+      final tags = (row['tags'] as String?) ?? '';
+      final normalized = normalizeSearchText(
+        <String>[title, text, folder, tags].join(' '),
+      );
+      if (normalized != row['text_norm']) {
+        needsBackfill = true;
+        batch.update(
+          bibleRecordsTable,
+          <String, Object?>{'text_norm': normalized},
+          where: 'id = ?',
+          whereArgs: <Object?>[row['id']],
+        );
+      }
+    }
+    if (needsBackfill) {
+      await batch.commit(noResult: true);
+    }
+
+    await ensureRecordsFts4Schema(db);
+  }
+
+  /// Creates the `bible_records_fts` FTS4 table and its synchronization
+  /// triggers when the current SQLite engine supports FTS4.
+  static Future<bool> ensureRecordsFts4Schema(Database db) async {
+    final existing = await db.query(
+      'sqlite_master',
+      columns: const <String>['name'],
+      where: 'type = ? AND name = ?',
+      whereArgs: const <Object>['table', bibleRecordsFtsTable],
+      limit: 1,
+    );
+    final created = existing.isEmpty;
+
+    try {
+      if (created) {
+        await db.execute('''
+          CREATE VIRTUAL TABLE IF NOT EXISTS $bibleRecordsFtsTable USING fts4(
+            text_norm
+          )
+        ''');
+      }
+
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS bible_records_ai
+        AFTER INSERT ON $bibleRecordsTable BEGIN
+          INSERT INTO $bibleRecordsFtsTable(docid, text_norm)
+          VALUES (new.rowid, new.text_norm);
+        END
+      ''');
+
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS bible_records_ad
+        AFTER DELETE ON $bibleRecordsTable BEGIN
+          DELETE FROM $bibleRecordsFtsTable WHERE docid = old.rowid;
+        END
+      ''');
+
+      await db.execute('''
+        CREATE TRIGGER IF NOT EXISTS bible_records_au
+        AFTER UPDATE OF text_norm ON $bibleRecordsTable BEGIN
+          DELETE FROM $bibleRecordsFtsTable WHERE docid = old.rowid;
+          INSERT INTO $bibleRecordsFtsTable(docid, text_norm)
+          VALUES (new.rowid, new.text_norm);
+        END
+      ''');
+
+      if (created) {
+        await db.execute('''
+          INSERT INTO $bibleRecordsFtsTable(docid, text_norm)
+          SELECT rowid, text_norm FROM $bibleRecordsTable
+        ''');
+      }
+      return true;
+    } catch (_) {
+      await db.execute('DROP TRIGGER IF EXISTS bible_records_ai');
+      await db.execute('DROP TRIGGER IF EXISTS bible_records_ad');
+      await db.execute('DROP TRIGGER IF EXISTS bible_records_au');
+      if (created) {
+        await db.execute('DROP TABLE IF EXISTS $bibleRecordsFtsTable');
+      }
+      return false;
+    }
   }
 
   /// Drops verse indexes that duplicate the PRIMARY KEY or cannot serve

@@ -8,13 +8,14 @@ enum VerseMenuAction {
   highlightText,
   parallelPassages,
   crossReferences,
+  addToRecord,
   pinChapterShortcut,
 }
 
 /// Displays a modal action sheet for a verse or selected verse range.
 ///
 /// Order: copy | other translations, cross-references |
-/// note, highlight | bookmark, home-screen shortcut.
+/// note, highlight, record | bookmark, home-screen shortcut.
 Future<VerseMenuAction?> showVerseActionMenu(
   BuildContext context, {
   required String referenceTitle,
@@ -23,6 +24,7 @@ Future<VerseMenuAction?> showVerseActionMenu(
   bool showNoteAction = false,
   bool hasNote = false,
   bool showHighlightAction = false,
+  bool showRecordAction = false,
   bool showParallelAction = false,
   int parallelCount = 0,
   bool showCrossReferencesAction = false,
@@ -91,6 +93,13 @@ Future<VerseMenuAction?> showVerseActionMenu(
             icon: Icons.border_color_outlined,
             title: 'Выделить текст',
             action: VerseMenuAction.highlightText,
+          ),
+        if (showRecordAction)
+          tile(
+            key: 'verse_menu_record',
+            icon: Icons.bookmarks_outlined,
+            title: 'В запись',
+            action: VerseMenuAction.addToRecord,
           ),
       ];
 

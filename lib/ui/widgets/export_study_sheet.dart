@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/android_launcher_bridge.dart';
 import '../../data/bible_repository.dart';
 import '../../domain/bookmarks_controller.dart';
+import '../../domain/models/bible_record.dart';
 import '../../domain/models/bible_translation.dart';
 import '../../domain/models/book.dart';
 import '../../domain/models/bookmark.dart';
@@ -25,6 +26,7 @@ Future<void> showExportStudySheet(
   required List<Book> books,
   required List<Bookmark> bookmarks,
   required List<VerseHighlight> highlights,
+  List<BibleRecord> records = const <BibleRecord>[],
   BibleTranslation translation = BibleTranslation.nwt,
   AndroidLauncherBridge? launcherBridge,
   Future<void> Function(String text)? copyToClipboard,
@@ -42,6 +44,7 @@ Future<void> showExportStudySheet(
       books: books,
       bookmarks: bookmarks,
       highlights: highlights,
+      records: records,
       translation: translation,
       launcherBridge: launcherBridge,
       copyToClipboard: copyToClipboard,
@@ -55,6 +58,7 @@ class _ExportStudySheet extends StatefulWidget {
     required this.books,
     required this.bookmarks,
     required this.highlights,
+    this.records = const <BibleRecord>[],
     this.translation = BibleTranslation.nwt,
     this.launcherBridge,
     this.copyToClipboard,
@@ -68,6 +72,7 @@ class _ExportStudySheet extends StatefulWidget {
   final List<Book> books;
   final List<Bookmark> bookmarks;
   final List<VerseHighlight> highlights;
+  final List<BibleRecord> records;
   final BibleTranslation translation;
   final AndroidLauncherBridge? launcherBridge;
   final Future<void> Function(String text)? copyToClipboard;
@@ -103,6 +108,7 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
       verseTextsByKey: verseTexts,
       exportedAt: now,
       translation: widget.translation,
+      records: widget.records,
     );
 
     final content = switch (_format) {
@@ -241,6 +247,7 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
         .length;
     final highlightsCount = widget.highlights.length;
     final bookmarksCount = widget.bookmarks.length;
+    final recordsCount = widget.records.length;
 
     return SafeArea(
       child: Padding(
@@ -257,7 +264,8 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Заметок: $notesCount · Выделений: $highlightsCount · Закладок: $bookmarksCount',
+              'Заметок: $notesCount · Выделений: $highlightsCount · '
+              'Закладок: $bookmarksCount · Записей: $recordsCount',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -314,8 +322,8 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
               const Divider(height: 24),
               Text(
                 'Файл JSON, сохранённый этим приложением, можно вернуть '
-                'обратно. Уже имеющиеся закладки, заметки и выделения не '
-                'изменятся.',
+                'обратно. Уже имеющиеся закладки, заметки, выделения и '
+                'записи не изменятся.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
