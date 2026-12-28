@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'widgets/metallic_shimmer.dart';
+import 'widgets/expressive_press.dart';
 import 'extended_mode_notifier.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/bible_translation.dart';
+import 'haptics.dart';
 import 'app_settings_notifier.dart';
+import 'widgets/app_surface_motion.dart';
 
 /// Opens a modal bottom sheet to configure translation, theme, typography,
 /// wakelock, auto-open behavior, and left-handed keypad layout.
@@ -21,7 +23,7 @@ Future<void> showReaderSettingsSheet(
         BibleTranslation.synodal,
         if (hasNwtImported) BibleTranslation.nwt,
       };
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -43,9 +45,7 @@ Future<void> showReaderSettingsSheet(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const MetallicOrnament(width: 200),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Text('Перевод Библии', style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   Wrap(
@@ -53,27 +53,29 @@ Future<void> showReaderSettingsSheet(
                     runSpacing: 8,
                     children: <Widget>[
                       for (final translation in visibleTranslations())
-                        ChoiceChip(
-                          key: Key('settings_translation_${translation.id}'),
-                          label: Text(
-                            translation.requiresEpubImport &&
-                                    !effectiveImported.contains(translation)
-                                ? '${translation.shortLabel} (импорт EPUB)'
-                                : translation.displayName,
+                        HapticPress(
+                          child: ChoiceChip(
+                            key: Key('settings_translation_${translation.id}'),
+                            label: Text(
+                              translation.requiresEpubImport &&
+                                      !effectiveImported.contains(translation)
+                                  ? '${translation.shortLabel} (импорт EPUB)'
+                                  : translation.displayName,
+                            ),
+                            selected: settings.translation == translation,
+                            onSelected: (_) async {
+                              if (settings.translation == translation) {
+                                return;
+                              }
+                              if (onSelectTranslation != null) {
+                                await onSelectTranslation(translation);
+                              } else {
+                                await notifier.update(
+                                  settings.copyWith(translation: translation),
+                                );
+                              }
+                            },
                           ),
-                          selected: settings.translation == translation,
-                          onSelected: (_) async {
-                            if (settings.translation == translation) {
-                              return;
-                            }
-                            if (onSelectTranslation != null) {
-                              await onSelectTranslation(translation);
-                            } else {
-                              await notifier.update(
-                                settings.copyWith(translation: translation),
-                              );
-                            }
-                          },
                         ),
                     ],
                   ),
@@ -85,15 +87,17 @@ Future<void> showReaderSettingsSheet(
                     runSpacing: 8,
                     children: <Widget>[
                       for (final palette in ThemePalette.values)
-                        ChoiceChip(
-                          key: Key('settings_palette_${palette.name}'),
-                          label: Text(_paletteLabel(palette)),
-                          selected: settings.themeMode.palette == palette,
-                          onSelected: (_) => notifier.update(
-                            settings.copyWith(
-                              themeMode: AppThemeModeParts.compose(
-                                palette,
-                                settings.themeMode.brightness,
+                        HapticPress(
+                          child: ChoiceChip(
+                            key: Key('settings_palette_${palette.name}'),
+                            label: Text(_paletteLabel(palette)),
+                            selected: settings.themeMode.palette == palette,
+                            onSelected: (_) => notifier.update(
+                              settings.copyWith(
+                                themeMode: AppThemeModeParts.compose(
+                                  palette,
+                                  settings.themeMode.brightness,
+                                ),
                               ),
                             ),
                           ),
@@ -105,26 +109,28 @@ Future<void> showReaderSettingsSheet(
                       ).length >
                       1) ...<Widget>[
                     const SizedBox(height: 8),
-                    SegmentedButton<ThemeBrightness>(
-                      key: const Key('settings_brightness'),
-                      showSelectedIcon: false,
-                      segments: <ButtonSegment<ThemeBrightness>>[
-                        for (final b in AppThemeModeParts.brightnessesFor(
-                          settings.themeMode.palette,
-                        ))
-                          ButtonSegment<ThemeBrightness>(
-                            value: b,
-                            label: Text(_brightnessLabel(b)),
-                          ),
-                      ],
-                      selected: <ThemeBrightness>{
-                        settings.themeMode.brightness,
-                      },
-                      onSelectionChanged: (s) => notifier.update(
-                        settings.copyWith(
-                          themeMode: AppThemeModeParts.compose(
+                    HapticPress(
+                      child: SegmentedButton<ThemeBrightness>(
+                        key: const Key('settings_brightness'),
+                        showSelectedIcon: false,
+                        segments: <ButtonSegment<ThemeBrightness>>[
+                          for (final b in AppThemeModeParts.brightnessesFor(
                             settings.themeMode.palette,
-                            s.first,
+                          ))
+                            ButtonSegment<ThemeBrightness>(
+                              value: b,
+                              label: Text(_brightnessLabel(b)),
+                            ),
+                        ],
+                        selected: <ThemeBrightness>{
+                          settings.themeMode.brightness,
+                        },
+                        onSelectionChanged: (s) => notifier.update(
+                          settings.copyWith(
+                            themeMode: AppThemeModeParts.compose(
+                              settings.themeMode.palette,
+                              s.first,
+                            ),
                           ),
                         ),
                       ),
@@ -280,41 +286,51 @@ Future<void> showReaderSettingsSheet(
                   Wrap(
                     spacing: 8,
                     children: <Widget>[
-                      ChoiceChip(
-                        key: const Key('settings_font_roboto'),
-                        label: const Text('Roboto'),
-                        selected:
-                            settings.fontFamily == ReaderFontFamily.roboto,
-                        onSelected: (_) => notifier.update(
-                          settings.copyWith(
-                            fontFamily: ReaderFontFamily.roboto,
+                      HapticPress(
+                        child: ChoiceChip(
+                          key: const Key('settings_font_roboto'),
+                          label: const Text('Roboto'),
+                          selected:
+                              settings.fontFamily == ReaderFontFamily.roboto,
+                          onSelected: (_) => notifier.update(
+                            settings.copyWith(
+                              fontFamily: ReaderFontFamily.roboto,
+                            ),
                           ),
                         ),
                       ),
-                      ChoiceChip(
-                        key: const Key('settings_font_serif'),
-                        label: const Text('Serif'),
-                        selected: settings.fontFamily == ReaderFontFamily.serif,
-                        onSelected: (_) => notifier.update(
-                          settings.copyWith(fontFamily: ReaderFontFamily.serif),
+                      HapticPress(
+                        child: ChoiceChip(
+                          key: const Key('settings_font_serif'),
+                          label: const Text('Serif'),
+                          selected:
+                              settings.fontFamily == ReaderFontFamily.serif,
+                          onSelected: (_) => notifier.update(
+                            settings.copyWith(
+                              fontFamily: ReaderFontFamily.serif,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    key: const Key('settings_reset_appearance_button'),
-                    onPressed:
-                        settings.withDefaultReadingAppearance() == settings &&
-                            settings.themeMode == AppSettings.defaultThemeMode
-                        ? null
-                        : () => notifier.update(
-                            settings.withDefaultReadingAppearance().copyWith(
-                              themeMode: AppSettings.defaultThemeMode,
+                  ExpressivePress(
+                    pressedScale: ExpressivePress.cardScale,
+                    child: OutlinedButton.icon(
+                      key: const Key('settings_reset_appearance_button'),
+                      onPressed:
+                          settings.withDefaultReadingAppearance() == settings &&
+                              settings.themeMode == AppSettings.defaultThemeMode
+                          ? null
+                          : () => notifier.update(
+                              settings.withDefaultReadingAppearance().copyWith(
+                                themeMode: AppSettings.defaultThemeMode,
+                              ),
                             ),
-                          ),
-                    icon: const Icon(Icons.restart_alt),
-                    label: const Text('Вернуть исходное оформление'),
+                      icon: const Icon(Icons.restart_alt),
+                      label: const Text('Вернуть исходное оформление'),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   const Divider(),
@@ -340,15 +356,24 @@ Future<void> showReaderSettingsSheet(
                     onChanged: (v) =>
                         notifier.update(settings.copyWith(leftHandedMode: v)),
                   ),
+                  SwitchListTile(
+                    key: const Key('settings_haptics_switch'),
+                    title: const Text('Тактильный отклик'),
+                    subtitle: const Text(
+                      'Короткие вибрации при нажатиях и действиях',
+                    ),
+                    value: settings.hapticsEnabled,
+                    onChanged: (v) =>
+                        notifier.update(settings.copyWith(hapticsEnabled: v)),
+                  ),
                   const SizedBox(height: 24),
                   const Divider(),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Text(
-                      'ДЛЯ ОПЫТНЫХ',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.6,
-                        fontWeight: FontWeight.w700,
+                      'Для опытных',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),

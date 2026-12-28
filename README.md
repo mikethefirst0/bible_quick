@@ -1,5 +1,21 @@
 # Bible Quick
 
+## Скачать / Download
+
+| Платформа / Platform | Файл / File |
+|---|---|
+| **Android** (любой телефон / any phone) | [⬇ bible_quick-universal.apk](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bible_quick-universal.apk) |
+| Android, только новые телефоны (arm64) / modern phones only, smaller | [⬇ bible_quick-arm64-v8a.apk](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bible_quick-arm64-v8a.apk) |
+| **Windows** — установщик / installer | [⬇ bib_go-Setup.exe](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-Setup.exe) |
+| Windows — без установки / portable | [⬇ bib_go-portable-x64.zip](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-portable-x64.zip) |
+| Веб-версия / Web | [⬇ bib_go-web.zip](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-web.zip) |
+
+Ссылки всегда ведут на последнюю версию. Все версии: [страница релизов](https://github.com/mikethefirst0/bible_quick/releases/latest).
+Links always point to the latest version. All versions: [releases page](https://github.com/mikethefirst0/bible_quick/releases/latest).
+
+**Как установить на Android:** скачайте APK на телефон, откройте файл и разрешите установку из этого источника. Если не знаете, какой файл выбрать, берите первый.
+**Android install:** download the APK on your phone, open it and allow installs from this source. If unsure, pick the first file.
+
 Android-приложение для мгновенного перехода к любому стиху Библии. Вводите код книги, главу и стих со своей клавиатуры, и через пару касаний открывается нужное место. Всё работает офлайн.
 
 <p>

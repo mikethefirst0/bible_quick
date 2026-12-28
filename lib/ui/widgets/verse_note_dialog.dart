@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/bookmarks_controller.dart';
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
 
 /// Explicit wrapper returned by [showVerseNoteDialog] so clearing a note
 /// (`VerseNoteResult(null)`) is distinct from cancelling (`null`).
@@ -19,7 +21,7 @@ Future<VerseNoteResult?> showVerseNoteDialog(
   required String referenceTitle,
   String? initialNote,
 }) {
-  return showDialog<VerseNoteResult>(
+  return showAppDialog<VerseNoteResult>(
     context: context,
     builder: (dialogContext) => _VerseNoteDialog(
       referenceTitle: referenceTitle,
@@ -75,28 +77,37 @@ class _VerseNoteDialogState extends State<_VerseNoteDialog> {
       ),
       actions: <Widget>[
         if (hasInitialNote)
-          TextButton(
-            key: const Key('verse_note_delete_button'),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () =>
-                Navigator.of(context).pop(const VerseNoteResult(null)),
-            child: const Text('Удалить'),
-          ),
-        TextButton(
-          key: const Key('verse_note_cancel_button'),
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Отмена'),
-        ),
-        FilledButton(
-          key: const Key('verse_note_save_button'),
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: () => Navigator.of(context).pop(
-            VerseNoteResult(
-              BookmarksController.normalizeNote(_controller.text),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: TextButton(
+              key: const Key('verse_note_delete_button'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () =>
+                  Navigator.of(context).pop(const VerseNoteResult(null)),
+              child: const Text('Удалить'),
             ),
           ),
-          child: const Text('Сохранить'),
+        ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: TextButton(
+            key: const Key('verse_note_cancel_button'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+        ),
+        ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: FilledButton(
+            key: const Key('verse_note_save_button'),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(context).pop(
+              VerseNoteResult(
+                BookmarksController.normalizeNote(_controller.text),
+              ),
+            ),
+            child: const Text('Сохранить'),
+          ),
         ),
       ],
     );

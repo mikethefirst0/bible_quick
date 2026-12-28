@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_theme.dart';
 import '../extended_mode_notifier.dart';
 import '../../data/bible_repository.dart';
 import '../../domain/book_abbreviations.dart';
@@ -8,6 +9,9 @@ import '../../domain/models/bible_translation.dart';
 import '../../domain/models/book.dart';
 import '../../domain/study_notes_exporter.dart';
 import '../../domain/versification_mapper.dart';
+import '../haptics.dart';
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
 
 /// User selection returned by [showParallelPassagesSheet].
 sealed class ParallelPassagesAction {
@@ -74,7 +78,7 @@ Future<ParallelPassagesAction?> showParallelPassagesSheet(
   required BibleTranslation translation,
   ParallelSheetMode mode = ParallelSheetMode.translations,
 }) {
-  return showModalBottomSheet<ParallelPassagesAction>(
+  return showAppBottomSheet<ParallelPassagesAction>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -224,7 +228,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
                     widget.translation.displayName,
                     style: theme.textTheme.bodySmall?.copyWith(
@@ -269,7 +273,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: AppRadii.smallAll,
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -308,7 +312,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 10,
+                              vertical: 12,
                             ),
                             child: Text(
                               'Другие переводы ещё не загружены.',
@@ -320,53 +324,60 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                           )
                         else
                           for (final entry in translationEntries)
-                            ListTile(
-                              key: Key(
-                                'parallel_translation_${entry.translation.id}',
-                              ),
-                              minTileHeight: 48,
-                              leading: Container(
-                                width: 48,
-                                height: 28,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
+                            ExpressivePress(
+                              pressedScale: ExpressivePress.cardScale,
+                              child: ListTile(
+                                key: Key(
+                                  'parallel_translation_${entry.translation.id}',
                                 ),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: colorScheme.secondaryContainer,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    entry.translation.shortLabel,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: colorScheme.onSecondaryContainer,
+                                minTileHeight: 48,
+                                leading: Container(
+                                  width: 48,
+                                  height: 28,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.surfaceContainerHigh,
+                                    borderRadius: AppRadii.smallAll,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      entry.translation.shortLabel,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: colorScheme.onSurface,
+                                          ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              title: Text(
-                                '${entry.referenceLabel} · ${entry.translation.displayName}',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                title: Text(
+                                  '${entry.referenceLabel} · ${entry.translation.displayName}',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              subtitle:
-                                  entry.verseText != null &&
-                                      entry.verseText!.isNotEmpty
-                                  // Full text: a cut verse cannot be compared.
-                                  ? Text(entry.verseText!)
-                                  : const Text(
-                                      'Стих отсутствует в этом переводе',
+                                subtitle:
+                                    entry.verseText != null &&
+                                        entry.verseText!.isNotEmpty
+                                    // Full text: a cut verse cannot be compared.
+                                    ? Text(entry.verseText!)
+                                    : const Text(
+                                        'Стих отсутствует в этом переводе',
+                                      ),
+                                trailing: const Icon(Icons.swap_horiz),
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  Navigator.of(context).pop(
+                                    SwitchParallelTranslationAction(
+                                      translation: entry.translation,
+                                      ref: entry.ref,
                                     ),
-                              trailing: const Icon(Icons.swap_horiz),
-                              onTap: () => Navigator.of(context).pop(
-                                SwitchParallelTranslationAction(
-                                  translation: entry.translation,
-                                  ref: entry.ref,
-                                ),
+                                  );
+                                },
                               ),
                             ),
                       ],
@@ -380,7 +391,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                           Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 10,
+                              vertical: 12,
                             ),
                             child: Text(
                               'Перекрёстные ссылки для этого стиха не добавлены.',
@@ -406,34 +417,39 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                     verse: item.verse,
                                   )];
 
-                              return ListTile(
-                                key: Key(
-                                  'parallel_passage_${item.bookId}_${item.chapter}_${item.verse}',
-                                ),
-                                minTileHeight: 48,
-                                leading: const Icon(Icons.compare_arrows),
-                                title: Text(
-                                  book != null
-                                      ? '$refLabel · ${book.name}'
-                                      : refLabel,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
+                              return ExpressivePress(
+                                pressedScale: ExpressivePress.cardScale,
+                                child: ListTile(
+                                  key: Key(
+                                    'parallel_passage_${item.bookId}_${item.chapter}_${item.verse}',
                                   ),
-                                ),
-                                subtitle:
-                                    verseText != null && verseText.isNotEmpty
-                                    ? Text(
-                                        verseText,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                      )
-                                    : isWaiting
-                                    ? const Text('Загрузка стиха...')
-                                    : null,
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () =>
+                                  minTileHeight: 48,
+                                  leading: const Icon(Icons.compare_arrows),
+                                  title: Text(
+                                    book != null
+                                        ? '$refLabel · ${book.name}'
+                                        : refLabel,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle:
+                                      verseText != null && verseText.isNotEmpty
+                                      ? Text(
+                                          verseText,
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                        )
+                                      : isWaiting
+                                      ? const Text('Загрузка стиха...')
+                                      : null,
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    AppHaptics.tap();
                                     Navigator.of(context)
-                                        .pop(OpenParallelReferenceAction(item)),
+                                        .pop(OpenParallelReferenceAction(item));
+                                  },
+                                ),
                               );
                             }(),
                         Padding(
@@ -473,12 +489,12 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Text(
         title,
         style: theme.textTheme.labelMedium?.copyWith(
-          color: colorScheme.primary,
-          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

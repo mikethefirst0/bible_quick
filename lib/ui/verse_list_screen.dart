@@ -1,9 +1,11 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/verse_list.dart';
 import 'fast_page_route.dart';
+import 'haptics.dart';
 import 'verse_list_notifier.dart';
+import 'widgets/expressive_press.dart';
+import 'widgets/app_surface_motion.dart';
 
 /// Builds the reader for one list entry.
 typedef VerseListReaderBuilder = Widget Function(
@@ -33,7 +35,7 @@ class VerseListScreen extends StatelessWidget {
   final VerseListReaderBuilder readerBuilder;
 
   void _play(BuildContext context, int index) {
-    HapticFeedback.selectionClick();
+    AppHaptics.tap();
     Navigator.of(context).push<void>(
       FastPageRoute<void>(
         builder: (_) => VerseListPlayerPage(
@@ -47,20 +49,26 @@ class VerseListScreen extends StatelessWidget {
   }
 
   Future<void> _confirmClear(BuildContext context) async {
-    final ok = await showDialog<bool>(
+    final ok = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Очистить список?'),
         content: const Text('Все стихи будут убраны из списка.'),
         actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отмена'),
+            ),
           ),
-          FilledButton(
-            key: const Key('verse_list_clear_confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Очистить'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: FilledButton(
+              key: const Key('verse_list_clear_confirm'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Очистить'),
+            ),
           ),
         ],
       ),
@@ -120,44 +128,47 @@ class VerseListScreen extends StatelessWidget {
                           onReorderItem: notifier.move,
                           itemBuilder: (context, index) {
                             final target = resolve(items[index]);
-                            return ListTile(
+                            return ExpressivePress(
                               key: ValueKey<String>('${items[index]}#$index'),
-                              contentPadding: const EdgeInsets.only(
-                                left: 16,
-                                right: 4,
-                              ),
-                              leading: CircleAvatar(
-                                radius: 16,
-                                child: Text('${index + 1}'),
-                              ),
-                              title: Text(
-                                target == null
-                                    ? 'Нет в этом переводе'
-                                    : verseListLabel(target, fullName: true),
-                                key: Key('verse_list_item_$index'),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: target == null
-                                  ? null
-                                  : () => _play(context, index),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  IconButton(
-                                    key: Key('verse_list_remove_$index'),
-                                    tooltip: 'Убрать из списка',
-                                    icon: const Icon(Icons.close),
-                                    onPressed: () => notifier.removeAt(index),
-                                  ),
-                                  ReorderableDragStartListener(
-                                    index: index,
-                                    child: const Padding(
-                                      padding: EdgeInsets.all(12),
-                                      child: Icon(Icons.drag_handle),
+                              pressedScale: ExpressivePress.cardScale,
+                              child: ListTile(
+                                contentPadding: const EdgeInsets.only(
+                                  left: 16,
+                                  right: 4,
+                                ),
+                                leading: CircleAvatar(
+                                  radius: 16,
+                                  child: Text('${index + 1}'),
+                                ),
+                                title: Text(
+                                  target == null
+                                      ? 'Нет в этом переводе'
+                                      : verseListLabel(target, fullName: true),
+                                  key: Key('verse_list_item_$index'),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: target == null
+                                    ? null
+                                    : () => _play(context, index),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    IconButton(
+                                      key: Key('verse_list_remove_$index'),
+                                      tooltip: 'Убрать из списка',
+                                      icon: const Icon(Icons.close),
+                                      onPressed: () => notifier.removeAt(index),
                                     ),
-                                  ),
-                                ],
+                                    ReorderableDragStartListener(
+                                      index: index,
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: Icon(Icons.drag_handle),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -168,21 +179,27 @@ class VerseListScreen extends StatelessWidget {
                   child: Row(
                     children: <Widget>[
                       Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('verse_list_add_button'),
-                          onPressed: () => Navigator.of(context).pop(true),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Добавить'),
+                        child: ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: OutlinedButton.icon(
+                            key: const Key('verse_list_add_button'),
+                            onPressed: () => Navigator.of(context).pop(true),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Добавить'),
+                          ),
                         ),
                       ),
                       if (items.isNotEmpty) ...<Widget>[
                         const SizedBox(width: 12),
                         Expanded(
-                          child: FilledButton.icon(
-                            key: const Key('verse_list_start_button'),
-                            onPressed: () => _play(context, 0),
-                            icon: const Icon(Icons.play_arrow),
-                            label: const Text('Начать'),
+                          child: ExpressivePress(
+                            pressedScale: ExpressivePress.cardScale,
+                            child: FilledButton.icon(
+                              key: const Key('verse_list_start_button'),
+                              onPressed: () => _play(context, 0),
+                              icon: const Icon(Icons.play_arrow),
+                              label: const Text('Начать'),
+                            ),
                           ),
                         ),
                       ],
@@ -237,7 +254,7 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
   }
 
   void _go(int index) {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     _index.value = index;
   }
 
@@ -261,18 +278,21 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 6, 12, 6),
+                padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
                 child: Row(
                   children: <Widget>[
-                    IconButton(
-                      key: const Key('verse_list_prev_button'),
-                      tooltip: 'Предыдущий стих списка',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
+                    ExpressivePress(
+                      pressedScale: ExpressivePress.cardScale,
+                      child: IconButton(
+                        key: const Key('verse_list_prev_button'),
+                        tooltip: 'Предыдущий стих списка',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: index == 0 ? null : () => _go(index - 1),
+                        icon: const Icon(Icons.chevron_left),
                       ),
-                      onPressed: index == 0 ? null : () => _go(index - 1),
-                      icon: const Icon(Icons.chevron_left),
                     ),
                     Text(
                       '${index + 1} из $total',
@@ -289,19 +309,22 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
                         alignment: Alignment.centerRight,
                         // Without it the bar grows to the whole screen.
                         heightFactor: 1,
-                        child: FilledButton(
-                          key: const Key('verse_list_next_button'),
-                          onPressed: isLast
-                              ? () => Navigator.of(context).pop()
-                              : () => _go(index + 1),
-                          child: Text(
-                            isLast
-                                ? 'Готово'
-                                : next == null
-                                ? 'Дальше'
-                                : 'Дальше: ${verseListLabel(next)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        child: ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: FilledButton(
+                            key: const Key('verse_list_next_button'),
+                            onPressed: isLast
+                                ? () => Navigator.of(context).pop()
+                                : () => _go(index + 1),
+                            child: Text(
+                              isLast
+                                  ? 'Готово'
+                                  : next == null
+                                  ? 'Дальше'
+                                  : 'Дальше: ${verseListLabel(next)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ),

@@ -4,7 +4,10 @@ import '../../data/bible_repository.dart';
 import '../../domain/models/bible_record.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../haptics.dart';
 import 'bible_record_dialog.dart';
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
 
 /// Opens a bottom sheet allowing the user to append [versesText] to an
 /// existing personal record or create a new record with these verses.
@@ -15,7 +18,7 @@ Future<String?> showAddVersesToRecordSheet(
   required List<Book> books,
   required String versesText,
 }) {
-  return showModalBottomSheet<String>(
+  return showAppBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -107,17 +110,20 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
         return;
       }
       if (updated == null) {
+        AppHaptics.reject();
         setState(() {
           _saving = false;
           _saveError = 'Запись больше не существует';
         });
         return;
       }
+      AppHaptics.confirm();
       Navigator.of(context).pop('Стихи добавлены в запись');
     } catch (_) {
       if (!mounted) {
         return;
       }
+      AppHaptics.reject();
       setState(() {
         _saving = false;
         _saveError = 'Не удалось сохранить запись. Попробуйте ещё раз.';
@@ -155,11 +161,13 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       if (!mounted) {
         return;
       }
+      AppHaptics.confirm();
       Navigator.of(context).pop('Запись создана');
     } catch (_) {
       if (!mounted) {
         return;
       }
+      AppHaptics.reject();
       setState(() {
         _saving = false;
         _saveError = 'Не удалось сохранить запись. Попробуйте ещё раз.';
@@ -220,12 +228,17 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
                 ),
                 const SizedBox(height: 8),
               ],
-              FilledButton.icon(
-                key: const Key('add_to_record_new_button'),
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _saving ? null : _createNew,
-                icon: const Icon(Icons.note_add_outlined),
-                label: const Text('Новая запись'),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: FilledButton.icon(
+                  key: const Key('add_to_record_new_button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _saving ? null : _createNew,
+                  icon: const Icon(Icons.note_add_outlined),
+                  label: const Text('Новая запись'),
+                ),
               ),
               const SizedBox(height: 12),
               Flexible(child: _buildBody(theme)),
@@ -256,11 +269,16 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 8),
-            OutlinedButton(
-              key: const Key('add_to_record_retry_button'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _load,
-              child: const Text('Повторить'),
+            ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: OutlinedButton(
+                key: const Key('add_to_record_retry_button'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: _load,
+                child: const Text('Повторить'),
+              ),
             ),
           ],
         ),
@@ -284,27 +302,30 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       itemBuilder: (context, index) {
         final record = records[index];
         final title = record.sortTitle;
-        return ListTile(
-          key: Key('add_to_record_pick_${record.id}'),
-          minTileHeight: 48,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: Icon(
-            record.pinned ? Icons.push_pin : Icons.sticky_note_2_outlined,
+        return ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: ListTile(
+            key: Key('add_to_record_pick_${record.id}'),
+            minTileHeight: 48,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: Icon(
+              record.pinned ? Icons.push_pin : Icons.sticky_note_2_outlined,
+            ),
+            title: Text(
+              title.isEmpty ? 'Запись без названия' : title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: record.folder.trim().isEmpty
+                ? null
+                : Text(
+                    record.folder,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            trailing: const Icon(Icons.add),
+            onTap: _saving ? null : () => _addToExisting(record),
           ),
-          title: Text(
-            title.isEmpty ? 'Запись без названия' : title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: record.folder.trim().isEmpty
-              ? null
-              : Text(
-                  record.folder,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-          trailing: const Icon(Icons.add),
-          onTap: _saving ? null : () => _addToExisting(record),
         );
       },
     );

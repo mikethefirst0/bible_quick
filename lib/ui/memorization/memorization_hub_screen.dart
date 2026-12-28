@@ -11,14 +11,17 @@ import '../../domain/memorization/memorization_engine.dart';
 import '../../domain/models/bible_translation.dart';
 import '../../domain/models/book.dart';
 import '../app_settings_notifier.dart';
+import '../app_theme.dart';
 import '../bookmarks_notifier.dart';
 import '../fast_page_route.dart';
+import '../haptics.dart';
 import '../recent_passages_notifier.dart';
+import '../widgets/expressive_press.dart';
 import '../widgets/responsive_container.dart';
-import '../widgets/metallic_shimmer.dart';
 import 'memorization_game_screen.dart';
 import 'memorization_notifier.dart';
 import 'memorization_truths_screen.dart';
+import '../widgets/app_surface_motion.dart';
 
 enum _HubMenuAction { resetProgress }
 
@@ -191,7 +194,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
   }
 
   Future<void> _confirmResetProgress() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Сбросить прогресс?'),
@@ -199,16 +202,22 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
           'Статистика запоминания и интервалы повторения по всем стихам будут очищены.',
         ),
         actions: <Widget>[
-          TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Отмена'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отмена'),
+            ),
           ),
-          FilledButton(
-            key: const Key('memory_confirm_reset_button'),
-            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Сбросить'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: FilledButton(
+              key: const Key('memory_confirm_reset_button'),
+              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Сбросить'),
+            ),
           ),
         ],
       ),
@@ -237,8 +246,8 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            MetallicIcon(Icons.workspace_premium, size: 26),
-            SizedBox(width: 10),
+            Icon(Icons.workspace_premium_outlined, size: 24),
+            SizedBox(width: 8),
             Flexible(child: Text('Тренажёр стихов')),
           ],
         ),
@@ -291,7 +300,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
               );
 
               return ListView(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: <Widget>[
                   _buildSummaryCard(
                     overallStats,
@@ -304,7 +313,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                       key: const Key('memory_no_verses_banner'),
                       color: colorScheme.errorContainer,
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(16),
                         child: Text(
                           'Стихи из списка пока не найдены в импортированной базе Библии.',
                           style: theme.textTheme.bodyMedium?.copyWith(
@@ -325,74 +334,89 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: ChoiceChip(
-                          key: const Key('memory_mode_choice'),
-                          label: const Center(child: Text('Выбор из 4')),
-                          selected: state.mode == MemoryGameMode.multipleChoice,
-                          onSelected: (_) => _hubNotifier.setMode(
-                            MemoryGameMode.multipleChoice,
+                        child: HapticPress(
+                          child: ChoiceChip(
+                            key: const Key('memory_mode_choice'),
+                            label: const Center(child: Text('Выбор из 4')),
+                            selected:
+                                state.mode == MemoryGameMode.multipleChoice,
+                            onSelected: (_) => _hubNotifier.setMode(
+                              MemoryGameMode.multipleChoice,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: ChoiceChip(
-                          key: const Key('memory_mode_keypad'),
-                          label: const Center(child: Text('Ввод ссылки')),
-                          selected: state.mode == MemoryGameMode.keypadInput,
-                          onSelected: (_) =>
-                              _hubNotifier.setMode(MemoryGameMode.keypadInput),
+                        child: HapticPress(
+                          child: ChoiceChip(
+                            key: const Key('memory_mode_keypad'),
+                            label: const Center(child: Text('Ввод ссылки')),
+                            selected: state.mode == MemoryGameMode.keypadInput,
+                            onSelected: (_) => _hubNotifier.setMode(
+                              MemoryGameMode.keypadInput,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    key: const Key('memory_start_round_button'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 52),
-                    ),
-                    onPressed: selectedStats.total > 0
-                        ? () => _startRound(onlyMistakes: false)
-                        : null,
-                    icon: const Icon(Icons.play_arrow),
-                    label: Text(
-                      state.selectedTopic == null
-                          ? 'Начать тренировку'
-                          : 'Тренировать: ${memoryTopicById(state.selectedTopic!).title}',
+                  const SizedBox(height: 16),
+                  ExpressivePress(
+                    pressedScale: ExpressivePress.cardScale,
+                    child: FilledButton.icon(
+                      key: const Key('memory_start_round_button'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 52),
+                      ),
+                      onPressed: selectedStats.total > 0
+                          ? () => _startRound(onlyMistakes: false)
+                          : null,
+                      icon: const Icon(Icons.play_arrow),
+                      label: Text(
+                        state.selectedTopic == null
+                            ? 'Начать тренировку'
+                            : 'Тренировать: ${memoryTopicById(state.selectedTopic!).title}',
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('memory_mistakes_button'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(48, 48),
+                        child: ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: OutlinedButton.icon(
+                            key: const Key('memory_mistakes_button'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: selectedStats.mistakes > 0
+                                ? () => _startRound(onlyMistakes: true)
+                                : null,
+                            icon: const Icon(Icons.error_outline),
+                            label: Text('Ошибки (${selectedStats.mistakes})'),
                           ),
-                          onPressed: selectedStats.mistakes > 0
-                              ? () => _startRound(onlyMistakes: true)
-                              : null,
-                          icon: const Icon(Icons.error_outline),
-                          label: Text('Ошибки (${selectedStats.mistakes})'),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('memory_truths_guide_button'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(48, 48),
+                        child: ExpressivePress(
+                          pressedScale: ExpressivePress.cardScale,
+                          child: OutlinedButton.icon(
+                            key: const Key('memory_truths_guide_button'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: _openTruthsGuide,
+                            icon: const Icon(Icons.menu_book_outlined),
+                            label: const Text('34 истины'),
                           ),
-                          onPressed: _openTruthsGuide,
-                          icon: const Icon(Icons.menu_book_outlined),
-                          label: const Text('34 истины'),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 20),
                   Text(
                     'Темы',
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -477,46 +501,60 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
   }) {
     final fraction = stats.total > 0 ? stats.mastered / stats.total : 0.0;
 
-    return Card(
-      color: selected ? colorScheme.primaryContainer : null,
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
+    return HapticPress(
+      child: ExpressivePress(
+        pressedScale: ExpressivePress.cardScale,
+        child: Card(
+          color: selected ? colorScheme.primaryContainer : null,
+          child: InkWell(
+            key: key,
+            borderRadius: AppRadii.mediumAll,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: selected
-                              ? colorScheme.onPrimaryContainer
-                              : colorScheme.onSurface,
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: selected
+                                  ? colorScheme.onPrimaryContainer
+                                  : colorScheme.onSurface,
+                            ),
+                          ),
                         ),
-                      ),
+                        Text(
+                          '${stats.mastered} / ${stats.total}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? colorScheme.onPrimaryContainer
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      '${stats.mastered} / ${stats.total}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: selected
-                            ? colorScheme.onPrimaryContainer
-                            : colorScheme.primary,
-                      ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: fraction,
+                      color: selected
+                          ? colorScheme.primary
+                          : colorScheme.outline,
+                      backgroundColor: colorScheme.surfaceContainerHighest,
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                LinearProgressIndicator(value: fraction),
-              ],
+              ),
             ),
           ),
         ),

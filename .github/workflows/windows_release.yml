@@ -130,6 +130,11 @@ jobs:
           $tag = '${{ github.ref_name }}'
           gh release view $tag *> $null
           if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Bible Quick $($tag.TrimStart('v'))" --notes 'CI build.' }
+          # Version-less copies keep README links (releases/latest/download/...) stable.
+          $inst = 'build\windows\installer'
+          Get-ChildItem $inst -Filter 'bib_go-Setup-*.exe' | Select-Object -First 1 | Copy-Item -Destination "$inst\bib_go-Setup.exe"
+          Get-ChildItem $inst -Filter '*portable-x64.zip' | Select-Object -First 1 | Copy-Item -Destination "$inst\bib_go-portable-x64.zip"
+          Get-ChildItem $inst -Filter '*-web.zip' | Select-Object -First 1 | Copy-Item -Destination "$inst\bib_go-web.zip"
           $files = @(Get-ChildItem build\windows\installer\* -Include *.exe,*.msi,*.zip) + @(Get-ChildItem build\windows -Recurse -Filter *.msix)
           gh release upload $tag @($files.FullName) --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

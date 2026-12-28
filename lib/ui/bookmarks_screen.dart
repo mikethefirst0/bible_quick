@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'widgets/empty_state_view.dart';
+import 'widgets/expressive_press.dart';
 
 import '../data/android_launcher_bridge.dart';
 import '../data/bible_repository.dart';
@@ -22,6 +23,7 @@ import 'app_settings_notifier.dart';
 import 'bible_records_notifier.dart';
 import 'bookmarks_notifier.dart';
 import 'fast_page_route.dart';
+import 'haptics.dart';
 import 'reader_screen.dart';
 import 'recent_passages_notifier.dart';
 import 'verse_highlights_notifier.dart';
@@ -31,6 +33,7 @@ import 'widgets/responsive_container.dart';
 import 'widgets/record_formatted_text.dart';
 import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
+import 'widgets/app_surface_motion.dart';
 
 /// Four-tab screen displaying saved bookmarks, personal notes, free-form
 /// Bible records, and in-verse text highlights, with export to Markdown/JSON.
@@ -342,6 +345,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     if (!mounted || rawBook == null) {
       return;
     }
+    AppHaptics.tap();
     final translation = _activeTranslation;
     final book = localizeBookForTranslation(rawBook, translation);
     final canonical = convertVerseReference(
@@ -389,6 +393,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
 
     if (widget.onOpenBookmark != null) {
+      AppHaptics.tap();
       widget.onOpenBookmark!(mapped, book);
       return;
     }
@@ -496,15 +501,19 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         folder: record.folder,
         tags: record.tags,
       );
-      if (mounted) _showRecordMessage('Создана копия записи');
+      if (mounted) {
+        AppHaptics.confirm();
+        _showRecordMessage('Создана копия записи');
+      }
     } catch (_) {
+      AppHaptics.reject();
       if (mounted) _showRecordMessage('Не удалось создать копию');
     }
   }
 
   Future<bool> _confirmDeleteRecord(BibleRecord record) async {
     final title = record.title.trim();
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const Key('record_delete_dialog'),
@@ -516,14 +525,20 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               : '«$title» будет удалена. Отменить можно сразу после удаления.',
         ),
         actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Оставить'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Оставить'),
+            ),
           ),
-          FilledButton.tonal(
-            key: const Key('record_delete_confirm_button'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Удалить'),
+          ExpressivePress(
+            pressedScale: ExpressivePress.cardScale,
+            child: FilledButton.tonal(
+              key: const Key('record_delete_confirm_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Удалить'),
+            ),
           ),
         ],
       ),
@@ -838,39 +853,42 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 child: Icon(Icons.delete, color: colorScheme.onErrorContainer),
               ),
               onDismissed: (_) => _deleteWithUndo(bookmark),
-              child: ListTile(
-                key: Key('bookmark_tile_$keySuffix'),
-                minTileHeight: 48,
-                leading: const Icon(Icons.bookmark),
-                title: Text(title),
-                subtitle: subtitleParts.isNotEmpty
-                    ? Text(
-                        subtitleParts.join(' · '),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      )
-                    : null,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    IconButton(
-                      key: Key('bookmark_note_button_$keySuffix'),
-                      tooltip: hasNote
-                          ? 'Изменить заметку'
-                          : 'Добавить заметку',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
+              child: ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: ListTile(
+                  key: Key('bookmark_tile_$keySuffix'),
+                  minTileHeight: 48,
+                  leading: const Icon(Icons.bookmark),
+                  title: Text(title),
+                  subtitle: subtitleParts.isNotEmpty
+                      ? Text(
+                          subtitleParts.join(' · '),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        )
+                      : null,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      IconButton(
+                        key: Key('bookmark_note_button_$keySuffix'),
+                        tooltip: hasNote
+                            ? 'Изменить заметку'
+                            : 'Добавить заметку',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        icon: Icon(
+                          hasNote ? Icons.edit_note : Icons.note_add_outlined,
+                        ),
+                        onPressed: () => _editBookmarkNote(bookmark, book),
                       ),
-                      icon: Icon(
-                        hasNote ? Icons.edit_note : Icons.note_add_outlined,
-                      ),
-                      onPressed: () => _editBookmarkNote(bookmark, book),
-                    ),
-                    const Icon(Icons.chevron_right),
-                  ],
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
+                  onTap: () => _openBookmark(bookmark),
                 ),
-                onTap: () => _openBookmark(bookmark),
               ),
             );
           },
@@ -909,28 +927,34 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             final keySuffix =
                 '${bookmark.bookId}_${bookmark.chapter}_${bookmark.verse}';
 
-            return ListTile(
-              key: Key('note_tile_$keySuffix'),
-              minTileHeight: 48,
-              leading: const Icon(Icons.sticky_note_2_outlined),
-              title: Text(
-                book != null ? '$title · ${book.name}' : title,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+            return ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: ListTile(
+                key: Key('note_tile_$keySuffix'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.sticky_note_2_outlined),
+                title: Text(
+                  book != null ? '$title · ${book.name}' : title,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(noteText),
+                ),
+                trailing: IconButton(
+                  key: Key('note_edit_button_$keySuffix'),
+                  tooltip: 'Изменить заметку',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: const Icon(Icons.edit_note),
+                  onPressed: () => _editBookmarkNote(bookmark, book),
+                ),
+                onTap: () => _openBookmark(bookmark),
               ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(noteText),
-              ),
-              trailing: IconButton(
-                key: Key('note_edit_button_$keySuffix'),
-                tooltip: 'Изменить заметку',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const Icon(Icons.edit_note),
-                onPressed: () => _editBookmarkNote(bookmark, book),
-              ),
-              onTap: () => _openBookmark(bookmark),
             );
           },
         );
@@ -962,7 +986,6 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   onPressed: _clearRecordSearch,
                 )
               : null,
-          border: const OutlineInputBorder(),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
         ),
@@ -976,16 +999,19 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           child: Row(
             children: <Widget>[
               Expanded(
-                child: FilledButton.icon(
-                  key: const Key('add_bible_record_button'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
+                child: ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: FilledButton.icon(
+                    key: const Key('add_bible_record_button'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: _recordEditorOpen && _editingRecord == null
+                        ? null
+                        : _createRecord,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Новая запись'),
                   ),
-                  onPressed: _recordEditorOpen && _editingRecord == null
-                      ? null
-                      : _createRecord,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Новая запись'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1042,7 +1068,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+          color: theme.colorScheme.outlineVariant,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1105,7 +1131,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 'Попробуйте ещё раз.',
                 textAlign: TextAlign.center,
@@ -1114,14 +1140,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              OutlinedButton.icon(
-                key: const Key('bible_records_retry_button'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: OutlinedButton.icon(
+                  key: const Key('bible_records_retry_button'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: () => _loadRecords(showLoading: true),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Повторить'),
                 ),
-                onPressed: () => _loadRecords(showLoading: true),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Повторить'),
               ),
             ],
           ),
@@ -1164,49 +1193,58 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   children: <Widget>[
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        key: const Key('record_filter_all'),
-                        label: const Text('Все'),
-                        selected: _recordFilter == null,
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        onSelected: (_) => setState(() => _recordFilter = null),
+                      child: HapticPress(
+                        child: ChoiceChip(
+                          key: const Key('record_filter_all'),
+                          label: const Text('Все'),
+                          selected: _recordFilter == null,
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          onSelected: (_) =>
+                              setState(() => _recordFilter = null),
+                        ),
                       ),
                     ),
                     for (final folder in folders)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          key: Key('record_filter_folder_$folder'),
-                          label: Text(folder),
-                          selected:
-                              _recordFilter == BibleRecordFilter.folder(folder),
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          onSelected: (_) {
-                            final filter = BibleRecordFilter.folder(folder);
-                            setState(() {
-                              _recordFilter = _recordFilter == filter
-                                  ? null
-                                  : filter;
-                            });
-                          },
+                        child: HapticPress(
+                          child: ChoiceChip(
+                            key: Key('record_filter_folder_$folder'),
+                            label: Text(folder),
+                            selected:
+                                _recordFilter ==
+                                BibleRecordFilter.folder(folder),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (_) {
+                              final filter = BibleRecordFilter.folder(folder);
+                              setState(() {
+                                _recordFilter = _recordFilter == filter
+                                    ? null
+                                    : filter;
+                              });
+                            },
+                          ),
                         ),
                       ),
                     for (final tag in tags)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          key: Key('record_filter_tag_$tag'),
-                          label: Text('#$tag'),
-                          selected: _recordFilter == BibleRecordFilter.tag(tag),
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          onSelected: (_) {
-                            final filter = BibleRecordFilter.tag(tag);
-                            setState(() {
-                              _recordFilter = _recordFilter == filter
-                                  ? null
-                                  : filter;
-                            });
-                          },
+                        child: HapticPress(
+                          child: ChoiceChip(
+                            key: Key('record_filter_tag_$tag'),
+                            label: Text('#$tag'),
+                            selected:
+                                _recordFilter == BibleRecordFilter.tag(tag),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            onSelected: (_) {
+                              final filter = BibleRecordFilter.tag(tag);
+                              setState(() {
+                                _recordFilter = _recordFilter == filter
+                                    ? null
+                                    : filter;
+                              });
+                            },
+                          ),
                         ),
                       ),
                   ],
@@ -1247,14 +1285,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              OutlinedButton.icon(
-                key: const Key('records_search_retry_button'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: OutlinedButton.icon(
+                  key: const Key('records_search_retry_button'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _retryRecordSearch,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Повторить'),
                 ),
-                onPressed: _retryRecordSearch,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Повторить'),
               ),
             ],
           ),
@@ -1294,14 +1335,17 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 message: 'Выберите другую папку или тег.',
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                key: const Key('records_reset_filter_button'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: OutlinedButton.icon(
+                  key: const Key('records_reset_filter_button'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: () => setState(() => _recordFilter = null),
+                  icon: const Icon(Icons.clear),
+                  label: const Text('Сбросить фильтр'),
                 ),
-                onPressed: () => setState(() => _recordFilter = null),
-                icon: const Icon(Icons.clear),
-                label: const Text('Сбросить фильтр'),
               ),
             ],
           ),
@@ -1343,166 +1387,169 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
   Widget _buildRecordCard(ThemeData theme, BibleRecord record, int recordId) {
     final colorScheme = theme.colorScheme;
-    return Card(
-      key: Key('record_card_$recordId'),
-      elevation: 0,
-      color: colorScheme.surfaceContainerLow,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (record.title.trim().isNotEmpty &&
-                      !(bibleRecordTitleIsFirstLine(
-                            record.title,
-                            record.text,
-                          ) &&
-                          !record.text.trim().contains('\n')))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        record.title,
-                        key: Key('record_title_$recordId'),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+    return ExpressivePress(
+      pressedScale: ExpressivePress.cardScale,
+      child: Card(
+        key: Key('record_card_$recordId'),
+        elevation: 0,
+        color: colorScheme.surfaceContainerLow,
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (record.title.trim().isNotEmpty &&
+                        !(bibleRecordTitleIsFirstLine(
+                              record.title,
+                              record.text,
+                            ) &&
+                            !record.text.trim().contains('\n')))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          record.title,
+                          key: Key('record_title_$recordId'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
+                    RecordFormattedText(
+                      key: Key('record_text_$recordId'),
+                      text: bibleRecordBodyWithoutTitle(
+                        record.title,
+                        record.text,
+                      ),
+                      books: widget.books,
+                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
+                      referenceKeyPrefix: 'record_ref_$recordId',
+                      onOpenReference: _openRecordReference,
                     ),
-                  RecordFormattedText(
-                    key: Key('record_text_$recordId'),
-                    text: bibleRecordBodyWithoutTitle(
-                      record.title,
-                      record.text,
-                    ),
-                    books: widget.books,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
-                    referenceKeyPrefix: 'record_ref_$recordId',
-                    onOpenReference: _openRecordReference,
-                  ),
-                  if (record.folder.trim().isNotEmpty ||
-                      record.tags.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: <Widget>[
-                        if (record.folder.trim().isNotEmpty)
-                          Text(
-                            'Папка: ${record.folder}',
-                            key: Key('record_folder_$recordId'),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                    if (record.folder.trim().isNotEmpty ||
+                        record.tags.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (record.folder.trim().isNotEmpty)
+                            Text(
+                              'Папка: ${record.folder}',
+                              key: Key('record_folder_$recordId'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        for (final tag in record.tags)
-                          Text(
-                            '#$tag',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.w600,
+                          for (final tag in record.tags)
+                            Text(
+                              '#$tag',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  IconButton(
+                    key: Key('record_pin_button_$recordId'),
+                    tooltip: record.pinned ? 'Открепить' : 'Закрепить',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
                     ),
+                    icon: Icon(
+                      record.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                      color: record.pinned ? colorScheme.primary : null,
+                    ),
+                    onPressed: () => _toggleRecordPinned(record),
+                  ),
+                  IconButton(
+                    key: Key('record_edit_button_$recordId'),
+                    tooltip: 'Редактировать запись',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _editRecord(record),
+                  ),
+                  PopupMenuButton<String>(
+                    key: Key('record_menu_button_$recordId'),
+                    tooltip: 'Ещё',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (action) async {
+                      switch (action) {
+                        case 'copy':
+                          await _copyRecord(record);
+                        case 'duplicate':
+                          await _duplicateRecord(record);
+                        case 'delete':
+                          if (await _confirmDeleteRecord(record)) {
+                            await _deleteRecordWithUndo(record);
+                          }
+                      }
+                    },
+                    itemBuilder: (_) => <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        key: Key('record_copy_item_$recordId'),
+                        value: 'copy',
+                        child: const ListTile(
+                          leading: Icon(Icons.copy_all_outlined),
+                          title: Text('Копировать'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      PopupMenuItem<String>(
+                        key: Key('record_duplicate_item_$recordId'),
+                        value: 'duplicate',
+                        child: const ListTile(
+                          leading: Icon(Icons.library_add_outlined),
+                          title: Text('Дублировать'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      const PopupMenuDivider(),
+                      PopupMenuItem<String>(
+                        key: Key('record_delete_item_$recordId'),
+                        value: 'delete',
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.delete_outline,
+                            color: colorScheme.error,
+                          ),
+                          title: Text(
+                            'Удалить',
+                            style: TextStyle(color: colorScheme.error),
+                          ),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                IconButton(
-                  key: Key('record_pin_button_$recordId'),
-                  tooltip: record.pinned ? 'Открепить' : 'Закрепить',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  icon: Icon(
-                    record.pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                    color: record.pinned ? colorScheme.primary : null,
-                  ),
-                  onPressed: () => _toggleRecordPinned(record),
-                ),
-                IconButton(
-                  key: Key('record_edit_button_$recordId'),
-                  tooltip: 'Редактировать запись',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () => _editRecord(record),
-                ),
-                PopupMenuButton<String>(
-                  key: Key('record_menu_button_$recordId'),
-                  tooltip: 'Ещё',
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (action) async {
-                    switch (action) {
-                      case 'copy':
-                        await _copyRecord(record);
-                      case 'duplicate':
-                        await _duplicateRecord(record);
-                      case 'delete':
-                        if (await _confirmDeleteRecord(record)) {
-                          await _deleteRecordWithUndo(record);
-                        }
-                    }
-                  },
-                  itemBuilder: (_) => <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(
-                      key: Key('record_copy_item_$recordId'),
-                      value: 'copy',
-                      child: const ListTile(
-                        leading: Icon(Icons.copy_all_outlined),
-                        title: Text('Копировать'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    PopupMenuItem<String>(
-                      key: Key('record_duplicate_item_$recordId'),
-                      value: 'duplicate',
-                      child: const ListTile(
-                        leading: Icon(Icons.library_add_outlined),
-                        title: Text('Дублировать'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    const PopupMenuDivider(),
-                    PopupMenuItem<String>(
-                      key: Key('record_delete_item_$recordId'),
-                      value: 'delete',
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.delete_outline,
-                          color: colorScheme.error,
-                        ),
-                        title: Text(
-                          'Удалить',
-                          style: TextStyle(color: colorScheme.error),
-                        ),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1551,44 +1598,47 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     '';
                 final excerpt = highlight.extractExcerpt(verseText).trim();
 
-                return ListTile(
-                  key: Key('highlight_list_tile_${highlight.id}'),
-                  minTileHeight: 48,
-                  leading: CircleAvatar(
-                    radius: 12,
-                    backgroundColor: resolveHighlightSwatchColor(
-                      highlight.color,
+                return ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: ListTile(
+                    key: Key('highlight_list_tile_${highlight.id}'),
+                    minTileHeight: 48,
+                    leading: CircleAvatar(
+                      radius: 12,
+                      backgroundColor: resolveHighlightSwatchColor(
+                        highlight.color,
+                      ),
                     ),
-                  ),
-                  title: Text(
-                    '$refTitle · ${highlight.color.labelRu}',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    title: Text(
+                      '$refTitle · ${highlight.color.labelRu}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  subtitle: excerpt.isNotEmpty
-                      ? Text(
-                          '«$excerpt»',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      : null,
-                  trailing: IconButton(
-                    key: Key('highlight_list_delete_${highlight.id}'),
-                    tooltip: 'Удалить выделение',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
+                    subtitle: excerpt.isNotEmpty
+                        ? Text(
+                            '«$excerpt»',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : null,
+                    trailing: IconButton(
+                      key: Key('highlight_list_delete_${highlight.id}'),
+                      tooltip: 'Удалить выделение',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: highlight.id == null
+                          ? null
+                          : () => _highlightsNotifier.remove(highlight.id!),
                     ),
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: highlight.id == null
-                        ? null
-                        : () => _highlightsNotifier.remove(highlight.id!),
-                  ),
-                  onTap: () => _openPassage(
-                    bookId: highlight.bookId,
-                    chapter: highlight.chapter,
-                    verse: highlight.verse,
+                    onTap: () => _openPassage(
+                      bookId: highlight.bookId,
+                      chapter: highlight.chapter,
+                      verse: highlight.verse,
+                    ),
                   ),
                 );
               },

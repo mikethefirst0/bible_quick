@@ -1,6 +1,7 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
+import '../motion.dart';
 
 /// Paints [child] (an icon or text) with a polished-metal gradient from the
 /// theme's [MetalPalette] and sweeps a specular glint across it, like light
@@ -13,7 +14,7 @@ class MetallicShimmer extends StatefulWidget {
   const MetallicShimmer({
     super.key,
     required this.child,
-    this.period = const Duration(milliseconds: 3600),
+    this.period = AppMotion.shimmerLoop,
     this.phase = 0,
   });
 
@@ -65,7 +66,7 @@ class _MetallicShimmerState extends State<MetallicShimmer>
   }
 
   void _update() {
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduce = AppMotion.reduceMotionOf(context);
     if (MetallicShimmer.enabled && !reduce) {
       if (!_controller.isAnimating) {
         _controller.repeat();
@@ -95,7 +96,8 @@ class _MetallicShimmerState extends State<MetallicShimmer>
         builder: (context, child) {
           // Glint travels during the first 40% of the cycle, then rests.
           final t = (_controller.value / 0.4).clamp(0.0, 1.0);
-          final glintCenter = -0.4 + 1.8 * Curves.easeInOut.transform(t);
+          final glintCenter =
+              -0.4 + 1.8 * AppMotion.defaultEffectsCurve.transform(t);
           return ShaderMask(
             blendMode: BlendMode.srcIn,
             shaderCallback: (bounds) {

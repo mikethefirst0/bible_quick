@@ -5,6 +5,7 @@ import '../data/epub_importer.dart';
 import '../data/epub_parse_runner.dart';
 import '../data/local_file_exists.dart';
 import '../domain/models/bible_translation.dart';
+import 'haptics.dart';
 
 /// Selected EPUB source backed by either a local file [path] or raw [bytes].
 class PickedEpubFile {
@@ -182,6 +183,7 @@ class EpubImportNotifier extends ValueNotifier<EpubImportUiState> {
     try {
       picked = await (picker ?? _filePicker)();
     } catch (error) {
+      AppHaptics.reject();
       if (!_disposed) {
         value = EpubImportUiState(
           isImporting: false,
@@ -235,9 +237,11 @@ class EpubImportNotifier extends ValueNotifier<EpubImportUiState> {
           selectedFileName: picked.name,
           report: report,
         );
+        AppHaptics.confirm();
       }
       return report;
     } on EpubValidationException catch (error) {
+      AppHaptics.reject();
       if (!_disposed) {
         value = EpubImportUiState(
           isImporting: false,
@@ -247,6 +251,7 @@ class EpubImportNotifier extends ValueNotifier<EpubImportUiState> {
       }
       return null;
     } catch (error) {
+      AppHaptics.reject();
       if (!_disposed) {
         value = EpubImportUiState(
           isImporting: false,
@@ -271,6 +276,7 @@ class EpubImportNotifier extends ValueNotifier<EpubImportUiState> {
     try {
       files = await (picker ?? defaultPickEpubFiles)();
     } catch (error) {
+      AppHaptics.reject();
       if (!_disposed) {
         value = EpubImportUiState(
           isImporting: false,
@@ -376,7 +382,14 @@ class EpubImportNotifier extends ValueNotifier<EpubImportUiState> {
         );
       }
     }
-    if (!_disposed) value = const EpubImportUiState(isImporting: false);
+    if (!_disposed) {
+      value = const EpubImportUiState(isImporting: false);
+      if (results.any((r) => r.status == EpubBatchItemStatus.imported)) {
+        AppHaptics.confirm();
+      } else if (results.any((r) => r.status == EpubBatchItemStatus.failed)) {
+        AppHaptics.reject();
+      }
+    }
     return results;
   }
 

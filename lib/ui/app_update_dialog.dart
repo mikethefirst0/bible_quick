@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/app_updater.dart';
 import '../domain/app_update.dart';
+import 'widgets/expressive_press.dart';
+import 'widgets/app_surface_motion.dart';
 
 /// Checks for an update. With [silent] nothing is shown when the app is up
 /// to date or offline; otherwise the result is reported in a snack bar.
@@ -56,7 +58,7 @@ Future<void> showAppUpdateDialog(
   AppUpdater updater,
   AppRelease release,
 ) {
-  return showDialog<void>(
+  return showAppDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _AppUpdateDialog(updater: updater, release: release),
@@ -148,7 +150,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                   value: _progress,
                   minHeight: 6,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   _progress == null
                       ? 'Подготовка…'
@@ -165,14 +167,17 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const Key('app_update_permission_button'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
+                ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: OutlinedButton.icon(
+                    key: const Key('app_update_permission_button'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: widget.updater.openInstallPermissionSettings,
+                    icon: const Icon(Icons.settings),
+                    label: const Text('Открыть настройки'),
                   ),
-                  onPressed: widget.updater.openInstallPermissionSettings,
-                  icon: const Icon(Icons.settings),
-                  label: const Text('Открыть настройки'),
                 ),
               ],
               if (_error != null) ...<Widget>[
@@ -189,16 +194,22 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
         ),
       ),
       actions: <Widget>[
-        TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('Позже'),
+        ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('Позже'),
+          ),
         ),
-        FilledButton(
-          key: const Key('app_update_install_button'),
-          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed: _busy ? null : _update,
-          child: Text(_error == null ? 'Обновить' : 'Повторить'),
+        ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: FilledButton(
+            key: const Key('app_update_install_button'),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: _busy ? null : _update,
+            child: Text(_error == null ? 'Обновить' : 'Повторить'),
+          ),
         ),
       ],
     );

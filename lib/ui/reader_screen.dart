@@ -28,20 +28,24 @@ import '../domain/verse_copy_formatter.dart';
 import '../domain/verse_highlight_spans.dart';
 import '../domain/versification_mapper.dart';
 import 'app_settings_notifier.dart';
+import 'app_theme.dart';
 import 'bookmarks_notifier.dart';
 import 'fast_page_route.dart';
+import 'haptics.dart';
+import 'motion.dart';
 import 'recent_passages_notifier.dart';
 import 'settings_sheet.dart';
 import 'verse_highlights_notifier.dart';
 import 'verse_selection_notifier.dart';
 import 'widgets/add_verses_to_record_sheet.dart';
+import 'widgets/expressive_press.dart';
 import 'widgets/parallel_passages_sheet.dart';
 import 'widgets/reader_chrome.dart';
 import 'widgets/responsive_container.dart';
-import 'widgets/metallic_shimmer.dart';
 import 'widgets/verse_action_menu.dart';
 import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
+import 'widgets/app_surface_motion.dart';
 
 /// Chapter reader screen with superscript verse numbers, typography settings,
 /// fading verse highlight, chapter swipe + top/bottom navigation, wakelock,
@@ -328,7 +332,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final heading = footnote.label.isEmpty
         ? reference
         : '$reference · ${footnote.label}';
-    await showModalBottomSheet<void>(
+    await showAppBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -389,7 +393,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         }
         return a.noteNumber.compareTo(b.noteNumber);
       });
-    await showModalBottomSheet<void>(
+    await showAppBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -430,13 +434,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           : '$reference · ${footnote.label}';
                       return InkWell(
                         key: Key('chapter_footnote_${footnote.noteNumber}'),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: AppRadii.smallAll,
                         onTap: () {
                           Navigator.of(sheetContext).pop();
                           unawaited(_openFootnote(footnote));
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
@@ -469,6 +473,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   Future<void> _handleVerseLongPress(Verse verse) async {
+    AppHaptics.longPress();
     if (!_selectionNotifier.isSelected(verse.verse)) {
       _selectionNotifier.toggle(verse.verse);
     }
@@ -636,7 +641,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     _twoFingerAnchorVerse = anchorVerse;
     _twoFingerHoveredVerse = anchorVerse;
     _twoFingerBaseSelection = baseSelection;
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     _selectionNotifier.replaceWith(<int>{...baseSelection, anchorVerse});
     if (mounted) {
       setState(() {});
@@ -674,7 +679,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         nextSelection.add(verse.verse);
       }
     }
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     _selectionNotifier.replaceWith(nextSelection);
   }
 
@@ -740,12 +745,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final velocity = details.primaryVelocity ?? 0;
     if (velocity < -250 || _horizontalDragDx < -72) {
       if (widget.onNextChapter != null) {
-        HapticFeedback.selectionClick();
+        AppHaptics.selection();
         widget.onNextChapter!();
       }
     } else if (velocity > 250 || _horizontalDragDx > 72) {
       if (widget.onPreviousChapter != null) {
-        HapticFeedback.selectionClick();
+        AppHaptics.selection();
         widget.onPreviousChapter!();
       }
     }
@@ -874,20 +879,23 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             widget.onToggleTranslation != null)
                           Tooltip(
                             message: 'Переключить перевод',
-                            child: TextButton(
-                              key: const Key('reader_translation_toggle'),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
+                            child: ExpressivePress(
+                              pressedScale: ExpressivePress.cardScale,
+                              child: TextButton(
+                                key: const Key('reader_translation_toggle'),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
                                 ),
-                              ),
-                              onPressed: widget.onToggleTranslation,
-                              child: Text(
-                                widget.activeTranslation!.shortLabel,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.primary,
+                                onPressed: widget.onToggleTranslation,
+                                child: Text(
+                                  widget.activeTranslation!.shortLabel,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
@@ -936,7 +944,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 8),
                                     Text(
                                       'В выбранном переводе эта глава пока отсутствует.',
                                       textAlign: TextAlign.center,
@@ -948,17 +956,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     if (widget.onToggleTranslation !=
                                         null) ...<Widget>[
                                       const SizedBox(height: 16),
-                                      FilledButton.tonalIcon(
-                                        key: const Key(
-                                          'empty_chapter_switch_translation_button',
-                                        ),
-                                        style: FilledButton.styleFrom(
-                                          minimumSize: const Size(48, 48),
-                                        ),
-                                        onPressed: widget.onToggleTranslation,
-                                        icon: const Icon(Icons.translate),
-                                        label: const Text(
-                                          'Переключить перевод',
+                                      ExpressivePress(
+                                        pressedScale: ExpressivePress.cardScale,
+                                        child: FilledButton.tonalIcon(
+                                          key: const Key(
+                                            'empty_chapter_switch_translation_button',
+                                          ),
+                                          style: FilledButton.styleFrom(
+                                            minimumSize: const Size(48, 48),
+                                          ),
+                                          onPressed: widget.onToggleTranslation,
+                                          icon: const Icon(Icons.translate),
+                                          label: const Text(
+                                            'Переключить перевод',
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -1029,7 +1040,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           behavior: HitTestBehavior.opaque,
           onTap: () => unawaited(_openFootnote(footnote)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Transform.translate(
               offset: const Offset(0, -3),
               child: Text(
@@ -1037,7 +1048,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 style: TextStyle(
                   fontSize: markerSize,
                   fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
+                  color: colorScheme.onSurfaceVariant,
                   height: 1.0,
                 ),
               ),
@@ -1069,12 +1080,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
           );
     final matchStyle = (baseStyle ?? const TextStyle()).copyWith(
       fontWeight: FontWeight.w700,
-      color: colorScheme.onTertiaryContainer,
+      color: colorScheme.onPrimaryContainer,
       backgroundColor: segment.color == null
-          ? colorScheme.tertiaryContainer
+          ? colorScheme.primaryContainer
           : baseStyle!.backgroundColor,
       decoration: TextDecoration.underline,
-      decorationColor: colorScheme.tertiary,
+      decorationColor: colorScheme.primary,
     );
 
     final markersByOffset = <int, List<Footnote>>{};
@@ -1204,17 +1215,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
           height: 1.35,
           color: colorScheme.onSurfaceVariant,
         );
-        padding = const EdgeInsets.fromLTRB(10, 0, 10, 8);
+        padding = const EdgeInsets.fromLTRB(12, 0, 12, 8);
       case HeadingKind.section:
         fontSize = (baseSize * 0.85).clamp(12.0, 22.0);
         style = TextStyle(
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.8,
           height: 1.3,
-          color: colorScheme.primary,
+          color: colorScheme.onSurface,
         );
-        padding = const EdgeInsets.fromLTRB(10, 12, 10, 4);
+        padding = const EdgeInsets.fromLTRB(12, 12, 12, 4);
       case HeadingKind.note:
         fontSize = (baseSize * 0.8).clamp(12.0, 20.0);
         style = TextStyle(
@@ -1223,7 +1233,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           height: 1.35,
           color: colorScheme.onSurfaceVariant,
         );
-        padding = const EdgeInsets.fromLTRB(10, 12, 10, 4);
+        padding = const EdgeInsets.fromLTRB(12, 12, 12, 4);
     }
     return Padding(
       key: Key(
@@ -1268,7 +1278,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (isSelected) {
       backgroundColor = colorScheme.primaryContainer;
     } else if (isTarget && highlightActive) {
-      backgroundColor = colorScheme.secondaryContainer.withValues(alpha: 0.65);
+      backgroundColor = colorScheme.secondaryContainer;
     } else {
       backgroundColor = Colors.transparent;
     }
@@ -1278,25 +1288,29 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
     return Padding(
       key: isTarget ? _highlightedVerseKey : null,
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: AnimatedContainer(
         key: verseKey,
-        duration: const Duration(milliseconds: 600),
-        curve: Curves.easeOut,
+        duration: AppMotion.defaultEffectsDuration,
+        curve: AppMotion.defaultEffectsCurve,
         decoration: BoxDecoration(
           color: backgroundColor,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppRadii.smallAll,
         ),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppRadii.smallAll,
           child: InkWell(
             key: Key('verse_tile_${verse.verse}'),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppRadii.smallAll,
+            // The long press has its own AppHaptics.longPress(); Material's
+            // Feedback.forLongPress vibration would duplicate it.
+            enableFeedback: false,
             onTap: () {
               if (_suppressTileGestures) {
                 return;
               }
+              AppHaptics.selection();
               _selectionNotifier.toggle(verse.verse);
             },
             onLongPress: () {
@@ -1309,7 +1323,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
+                  horizontal: 12,
                   vertical: 8,
                 ),
                 child: Row(
@@ -1329,18 +1343,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     offset: const Offset(0, -3),
                                     child: Padding(
                                       padding: const EdgeInsets.only(right: 4),
-                                      child: MetallicStatic(
-                                        child: Text(
-                                          '${verse.verse}',
-                                          key: Key(
-                                            'verse_number_${verse.verse}',
-                                          ),
-                                          style: TextStyle(
-                                            fontSize: superscriptSize,
-                                            fontWeight: FontWeight.w700,
-                                            color: colorScheme.primary,
-                                            height: 1.0,
-                                          ),
+                                      child: Text(
+                                        '${verse.verse}',
+                                        key: Key(
+                                          'verse_number_${verse.verse}',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: superscriptSize,
+                                          fontWeight: FontWeight.w700,
+                                          color: colorScheme.onSurfaceVariant,
+                                          height: 1.0,
                                         ),
                                       ),
                                     ),
@@ -1360,23 +1372,23 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           ),
                           if (verseNote != null)
                             Padding(
-                              padding: const EdgeInsets.only(top: 6),
+                              padding: const EdgeInsets.only(top: 8),
                               child: InkWell(
                                 key: Key('verse_note_preview_${verse.verse}'),
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: AppRadii.smallAll,
                                 onTap: widget.onEditNote == null
                                     ? null
                                     : () => widget.onEditNote!(verse),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    vertical: 2,
+                                    vertical: 4,
                                   ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: <Widget>[
                                       Padding(
-                                        padding: const EdgeInsets.only(top: 2),
+                                        padding: const EdgeInsets.only(top: 4),
                                         child: Icon(
                                           Icons.sticky_note_2_outlined,
                                           size: 14,
@@ -1411,7 +1423,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           Icons.bookmark,
                           key: Key('verse_bookmarked_icon_${verse.verse}'),
                           size: 16,
-                          color: colorScheme.primary,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                   ],
@@ -1749,7 +1761,7 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
       return;
     }
 
-    await showModalBottomSheet<void>(
+    await showAppBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -1766,24 +1778,28 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
                 ),
               ),
               for (final t in visibleTranslations())
-                ListTile(
-                  key: Key('reader_translation_option_${t.id}'),
-                  minTileHeight: 48,
-                  leading: Icon(
-                    t == activeTranslation
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
+                ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: ListTile(
+                    key: Key('reader_translation_option_${t.id}'),
+                    minTileHeight: 48,
+                    leading: Icon(
+                      t == activeTranslation
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                    ),
+                    title: Text(t.displayName),
+                    subtitle: t.requiresEpubImport && !imported.contains(t)
+                        ? const Text('Требуется импорт EPUB')
+                        : null,
+                    onTap: () {
+                      AppHaptics.selection();
+                      Navigator.of(sheetContext).pop();
+                      if (t != activeTranslation) {
+                        _switchTranslationRequested(t);
+                      }
+                    },
                   ),
-                  title: Text(t.displayName),
-                  subtitle: t.requiresEpubImport && !imported.contains(t)
-                      ? const Text('Требуется импорт EPUB')
-                      : null,
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    if (t != activeTranslation) {
-                      _switchTranslationRequested(t);
-                    }
-                  },
                 ),
               const SizedBox(height: 8),
             ],
@@ -1811,6 +1827,7 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
     if (!mounted) {
       return;
     }
+    AppHaptics.tap();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(

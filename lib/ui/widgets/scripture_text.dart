@@ -76,12 +76,12 @@ class ScriptureText extends StatelessWidget {
             excludeSemantics: true,
             child: InkWell(
               key: key,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(8),
               onTap: () => onOpenReference(reference),
               child: Container(
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Text(token.text, style: effectiveLinkStyle),
               ),
             ),

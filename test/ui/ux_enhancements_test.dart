@@ -12,6 +12,7 @@ import 'package:bib_go/ui/about_screen.dart';
 import 'package:bib_go/ui/app_settings_notifier.dart';
 import 'package:bib_go/ui/app_theme.dart';
 import 'package:bib_go/ui/fast_page_route.dart';
+import 'package:bib_go/ui/motion.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
 import 'package:bib_go/ui/reader_screen.dart';
 import 'package:bib_go/ui/settings_sheet.dart';
@@ -270,11 +271,16 @@ void main() {
         setPhoneViewport(tester);
 
         expect(AppTheme.amoledTheme().scaffoldBackgroundColor, Colors.black);
+        // F15: FastPageRoute uses the shared AppMotion page transition timings.
         expect(
           FastPageRoute<void>(builder: (_) => const SizedBox())
-              .transitionDuration
-              .inMilliseconds,
-          lessThanOrEqualTo(200),
+              .transitionDuration,
+          AppMotion.pageTransitionDuration,
+        );
+        expect(
+          FastPageRoute<void>(builder: (_) => const SizedBox())
+              .reverseTransitionDuration,
+          AppMotion.pageReverseTransitionDuration,
         );
 
         final db = (await tester.runAsync(

@@ -2,9 +2,10 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/models/app_settings.dart';
+import 'app_page_transition.dart';
 
 /// Gradient stops describing a polished metal surface used by
-/// `MetallicShimmer` icons and titles.
+/// selected states, the primary action, and the current verse.
 @immutable
 class MetalPalette extends ThemeExtension<MetalPalette> {
   /// Creates a [MetalPalette].
@@ -69,6 +70,32 @@ class MetalPalette extends ThemeExtension<MetalPalette> {
   }
 }
 
+/// Shared corner-radius scale for quiet chrome.
+abstract final class AppRadii {
+  static const double small = 8;
+  static const double medium = 12;
+  static const double large = 16;
+  static const double extraLarge = 20;
+  static const double sheet = 28;
+
+  static const BorderRadius smallAll = BorderRadius.all(Radius.circular(small));
+  static const BorderRadius mediumAll = BorderRadius.all(
+    Radius.circular(medium),
+  );
+  static const BorderRadius largeAll = BorderRadius.all(
+    Radius.circular(large),
+  );
+  static const BorderRadius extraLargeAll = BorderRadius.all(
+    Radius.circular(extraLarge),
+  );
+  static const BorderRadius sheetAll = BorderRadius.all(
+    Radius.circular(sheet),
+  );
+  static const BorderRadius sheetTop = BorderRadius.vertical(
+    top: Radius.circular(sheet),
+  );
+}
+
 /// Material 3 themes: Light, Dark, AMOLED, Gold and Silver.
 abstract final class AppTheme {
   static const Color _seedColor = Colors.indigo;
@@ -78,7 +105,7 @@ abstract final class AppTheme {
     MetalPalette? metal,
     Color? scaffold,
   }) {
-    final radius = BorderRadius.circular(18);
+    const radius = AppRadii.largeAll;
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
@@ -93,7 +120,7 @@ abstract final class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: scaffold ?? scheme.surface,
         surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 2,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontFamily: 'Roboto',
@@ -110,7 +137,7 @@ abstract final class AppTheme {
         clipBehavior: Clip.antiAlias,
       ),
       chipTheme: ChipThemeData(
-        shape: const StadiumBorder(),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.largeAll),
         side: BorderSide(color: scheme.outlineVariant),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -136,25 +163,19 @@ abstract final class AppTheme {
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
         backgroundColor: scheme.surfaceContainerLow,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.sheetTop),
       ),
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
       dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant.withValues(alpha: 0.5),
+        color: scheme.outlineVariant,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: <TargetPlatform, PageTransitionsBuilder>{
-          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-        },
-      ),
+      pageTransitionsTheme: appPageTransitionsTheme,
     );
   }
 
@@ -190,7 +211,7 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         color: const Color(0xFF121212),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.largeAll),
       ),
     );
   }

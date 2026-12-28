@@ -12,11 +12,11 @@ import '../../domain/models/verse.dart';
 import '../../domain/versification_mapper.dart';
 import '../app_settings_notifier.dart';
 import '../bookmarks_notifier.dart';
+import '../haptics.dart';
 import '../fast_page_route.dart';
 import '../reader_screen.dart';
 import '../recent_passages_notifier.dart';
 import '../widgets/responsive_container.dart';
-import '../widgets/metallic_shimmer.dart';
 import 'memorization_notifier.dart';
 
 /// Reference guide listing all 9 Appendix A topics, 34 truths, and clickable
@@ -117,8 +117,8 @@ class MemorizationTruthsScreen extends StatelessWidget {
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            MetallicIcon(Icons.auto_awesome, size: 24),
-            SizedBox(width: 10),
+            Icon(Icons.auto_awesome, size: 24),
+            SizedBox(width: 8),
             Flexible(child: Text('34 библейские истины')),
           ],
         ),
@@ -142,7 +142,7 @@ class MemorizationTruthsScreen extends StatelessWidget {
                     key: Key('truths_topic_card_${topic.id.name}'),
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
@@ -150,10 +150,10 @@ class MemorizationTruthsScreen extends StatelessWidget {
                             topic.title,
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
-                              color: colorScheme.primary,
+                              color: colorScheme.onSurface,
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           for (var i = 0; i < truths.length; i++) ...<Widget>[
                             _buildTruthBlock(
                               context,
@@ -203,7 +203,7 @@ class MemorizationTruthsScreen extends StatelessWidget {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          runSpacing: 6,
+          runSpacing: 8,
           children: <Widget>[
             for (final rawCard in cards)
               if (localizeMemoryCardForTranslation(
@@ -235,16 +235,22 @@ class MemorizationTruthsScreen extends StatelessWidget {
     required ColorScheme colorScheme,
   }) {
     final label = card.formatReference(book);
-    return ActionChip(
-      key: Key('truth_card_chip_${card.id}'),
-      avatar: isMastered
-          ? Icon(Icons.check_circle, size: 18, color: colorScheme.primary)
-          : hasImportedText
-          ? const Icon(Icons.menu_book_outlined, size: 18)
-          : null,
-      label: Text(label),
-      materialTapTargetSize: MaterialTapTargetSize.padded,
-      onPressed: () => _openCardInReader(context, book, card),
+    return HapticPress(
+      child: ActionChip(
+        key: Key('truth_card_chip_${card.id}'),
+        avatar: isMastered
+            ? Icon(
+                Icons.check_circle,
+                size: 18,
+                color: colorScheme.onSurfaceVariant,
+              )
+            : hasImportedText
+            ? const Icon(Icons.menu_book_outlined, size: 18)
+            : null,
+        label: Text(label),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        onPressed: () => _openCardInReader(context, book, card),
+      ),
     );
   }
 }

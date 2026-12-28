@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
+
 /// Actions available from the reader verse long-press menu.
 enum VerseMenuAction {
   copy,
@@ -31,7 +34,7 @@ Future<VerseMenuAction?> showVerseActionMenu(
   int crossReferenceCount = 0,
   bool showPinShortcutAction = false,
 }) {
-  return showModalBottomSheet<VerseMenuAction>(
+  return showAppBottomSheet<VerseMenuAction>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -46,12 +49,15 @@ Future<VerseMenuAction?> showVerseActionMenu(
         required String title,
         required VerseMenuAction action,
       }) {
-        return ListTile(
-          key: Key(key),
-          minTileHeight: 48,
-          leading: Icon(icon),
-          title: Text(title),
-          onTap: () => pop(action),
+        return ExpressivePress(
+          pressedScale: ExpressivePress.cardScale,
+          child: ListTile(
+            key: Key(key),
+            minTileHeight: 48,
+            leading: Icon(icon),
+            title: Text(title),
+            onTap: () => pop(action),
+          ),
         );
       }
 

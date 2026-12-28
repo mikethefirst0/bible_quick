@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/bible_record.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../haptics.dart';
+import 'expressive_press.dart';
 import 'record_formatted_text.dart';
 
 /// Explicit result of [showBibleRecordDialog]: either save normalized text or
@@ -127,6 +129,7 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
   void _save() {
     final trimmed = _controller.text.trim();
     if (trimmed.isEmpty) {
+      AppHaptics.reject();
       setState(() => _errorText = 'Введите текст записи');
       return;
     }
@@ -254,11 +257,14 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
             ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: FilledButton(
-              key: const Key('bible_record_save_button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 40)),
-              onPressed: _save,
-              child: const Text('Сохранить'),
+            child: ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: FilledButton(
+                key: const Key('bible_record_save_button'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 40)),
+                onPressed: _save,
+                child: const Text('Сохранить'),
+              ),
             ),
           ),
         ],
@@ -359,7 +365,6 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
                     'и будут открывать стих.',
                 helperMaxLines: 3,
                 errorText: _errorText,
-                border: const OutlineInputBorder(),
               ),
             ),
             if (preview != null) ...<Widget>[
@@ -367,11 +372,11 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
               Text(
                 'Предпросмотр',
                 style: theme.textTheme.labelLarge?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Container(
                 key: const Key('bible_record_preview'),
                 width: double.infinity,

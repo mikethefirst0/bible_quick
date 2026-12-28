@@ -92,3 +92,17 @@ Rules (Android principles: less is more, consistent, strength follows importance
 2. No overflow at 360 dp width and at text scale 2.0.
 3. `dart analyze`, `flutter test`, `flutter build apk --debug --target-platform android-arm64` green.
 4. Record in memory.md: what changed, files, rejected alternatives.
+
+## 8. Platform polish (added 2026-12-29)
+
+- Edge-to-edge: backgrounds and scrolling content draw under transparent system bars; tappable UI stays inside insets; never place drag targets in system gesture areas. Source: https://developer.android.com/design/ui/mobile/guides/layout-and-content/edge-to-edge
+- Predictive back: opt in on Android, use PopScope and the predictive back page transition so the back swipe previews the destination. Source: https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture
+- Loading: research is mixed on skeletons vs spinners (Viget 2017 found skeletons felt slower; Mejtoft et al. 2018 found no significant difference: https://dl.acm.org/citation.cfm?id=3232086). Rule: no indicator for waits under ~1 s (delay 400 ms before showing), skeletons only where the real layout is known and must match it exactly (no layout shift), inline progress for one-off actions, percent progress for long imports.
+- Gestures: thresholds give one selection haptic when crossed; release hands velocity to the settle spring; always undoable.
+
+## 9. Releases (user rules, 2026-12-29)
+
+- Releases are automatic via tools/release.ps1 (patch bump, PR, merge, tag). Agents never commit, tag or release themselves.
+- Release notes: Russian section first, then English.
+- README starts with the "Скачать / Download" table; links use releases/latest/download/<version-less file>.
+- Phones get the arm64 build only; the universal APK is only for GitHub releases.

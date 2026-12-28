@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'metallic_shimmer.dart';
+import '../motion.dart';
 
-/// Illustrated empty state (Google Tasks style): metallic glyph in a soft
-/// halo, a title and a hint.
+/// Quiet empty state: neutral glyph on a tonal surface, a title and a hint.
 class EmptyStateView extends StatelessWidget {
   /// Creates an [EmptyStateView].
   const EmptyStateView({
@@ -30,13 +29,20 @@ class EmptyStateView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final reduceMotion = AppMotion.reduceMotionOf(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: 0.85, end: 1),
-          duration: const Duration(milliseconds: 520),
-          curve: Curves.easeOutBack,
+          tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.85, end: 1),
+          duration: AppMotion.resolveDuration(
+            AppMotion.defaultSpatialDuration,
+            reduceMotion: reduceMotion,
+          ),
+          curve: AppMotion.resolveCurve(
+            AppMotion.defaultSpatialCurve,
+            reduceMotion: reduceMotion,
+          ),
           builder: (context, scale, child) =>
               Transform.scale(scale: scale, child: child),
           child: Column(
@@ -46,16 +52,11 @@ class EmptyStateView extends StatelessWidget {
                 width: 112,
                 height: 112,
                 decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh,
                   shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: <Color>[
-                      scheme.primaryContainer,
-                      scheme.primaryContainer.withValues(alpha: 0),
-                    ],
-                  ),
                 ),
                 alignment: Alignment.center,
-                child: MetallicIcon(icon, size: 56),
+                child: Icon(icon, size: 56, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
               Text(
@@ -67,7 +68,7 @@ class EmptyStateView extends StatelessWidget {
                 ),
               ),
               if (message != null) ...<Widget>[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   message!,
                   textAlign: TextAlign.center,

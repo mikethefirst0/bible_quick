@@ -13,7 +13,10 @@ import '../../domain/models/book.dart';
 import '../../domain/models/bookmark.dart';
 import '../../domain/models/verse_highlight.dart';
 import '../../domain/study_notes_exporter.dart';
+import '../haptics.dart';
 import '../qr_transfer_screen.dart';
+import 'expressive_press.dart';
+import 'app_surface_motion.dart';
 
 /// Opens a modal sheet to export personal notes, highlights, and bookmarks as
 /// Markdown or JSON via Clipboard, Android Share Sheet, or SAF document save.
@@ -34,7 +37,7 @@ Future<void> showExportStudySheet(
   Future<String> Function(String json)? onRestore,
   Future<String?> Function()? pickBackupText,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
@@ -289,57 +292,75 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: ChoiceChip(
-                    key: const Key('export_format_markdown'),
-                    label: const Center(child: Text('Markdown (.md)')),
-                    selected: _format == StudyExportFormat.markdown,
-                    onSelected: (_) =>
-                        setState(() => _format = StudyExportFormat.markdown),
+                  child: HapticPress(
+                    child: ChoiceChip(
+                      key: const Key('export_format_markdown'),
+                      label: const Center(child: Text('Markdown (.md)')),
+                      selected: _format == StudyExportFormat.markdown,
+                      onSelected: (_) =>
+                          setState(() => _format = StudyExportFormat.markdown),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: ChoiceChip(
-                    key: const Key('export_format_json'),
-                    label: const Center(child: Text('JSON (.json)')),
-                    selected: _format == StudyExportFormat.json,
-                    onSelected: (_) =>
-                        setState(() => _format = StudyExportFormat.json),
+                  child: HapticPress(
+                    child: ChoiceChip(
+                      key: const Key('export_format_json'),
+                      label: const Center(child: Text('JSON (.json)')),
+                      selected: _format == StudyExportFormat.json,
+                      onSelected: (_) =>
+                          setState(() => _format = StudyExportFormat.json),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              key: const Key('export_copy_button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _isBusy ? null : _handleCopy,
-              icon: const Icon(Icons.copy),
-              label: const Text('Скопировать в буфер'),
+            const SizedBox(height: 16),
+            ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: FilledButton.icon(
+                key: const Key('export_copy_button'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _isBusy ? null : _handleCopy,
+                icon: const Icon(Icons.copy),
+                label: const Text('Скопировать в буфер'),
+              ),
             ),
             const SizedBox(height: 8),
-            FilledButton.tonalIcon(
-              key: const Key('export_share_button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _isBusy ? null : _handleShare,
-              icon: const Icon(Icons.share),
-              label: const Text('Поделиться'),
+            ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: FilledButton.tonalIcon(
+                key: const Key('export_share_button'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _isBusy ? null : _handleShare,
+                icon: const Icon(Icons.share),
+                label: const Text('Поделиться'),
+              ),
             ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const Key('export_save_file_button'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _isBusy ? null : _handleSaveFile,
-              icon: const Icon(Icons.save_alt),
-              label: const Text('Сохранить в файл'),
+            ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: OutlinedButton.icon(
+                key: const Key('export_save_file_button'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: _isBusy ? null : _handleSaveFile,
+                icon: const Icon(Icons.save_alt),
+                label: const Text('Сохранить в файл'),
+              ),
             ),
             const SizedBox(height: 8),
-            FilledButton.icon(
-              key: const Key('export_qr_button'),
-              style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _isBusy ? null : _openQrTransfer,
-              icon: const Icon(Icons.qr_code_2),
-              label: const Text('Перенести через QR-код'),
+            ExpressivePress(
+              pressedScale: ExpressivePress.cardScale,
+              child: FilledButton.icon(
+                key: const Key('export_qr_button'),
+                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: _isBusy ? null : _openQrTransfer,
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text('Перенести через QR-код'),
+              ),
             ),
             if (widget.onRestore != null) ...<Widget>[
               const Divider(height: 24),
@@ -352,14 +373,17 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
                 ),
               ),
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('restore_study_button'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+              ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                child: OutlinedButton.icon(
+                  key: const Key('restore_study_button'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                  ),
+                  onPressed: _isBusy ? null : _handleRestore,
+                  icon: const Icon(Icons.settings_backup_restore),
+                  label: const Text('Восстановить из файла'),
                 ),
-                onPressed: _isBusy ? null : _handleRestore,
-                icon: const Icon(Icons.settings_backup_restore),
-                label: const Text('Восстановить из файла'),
               ),
             ],
           ],
