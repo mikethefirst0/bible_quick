@@ -41,6 +41,8 @@ class LetterKeypad extends StatelessWidget {
   static const int _compactColumns = 6;
   static const double _compactMinWidth = 318.0;
   static const List<String> _bookDigits = <String>['1', '2', '3'];
+  static const String _backspaceCell = '\u232B';
+  static const int _letterSlots = 20;
 
   @override
   Widget build(BuildContext context) {
@@ -49,19 +51,58 @@ class LetterKeypad extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Six compact columns whenever the width allows: 20 first letters
-        // take four rows with spare cells for letters that appear later, so
-        // the keypad keeps its height while typing.
+        // Six compact columns whenever the width allows.
         final useSixColumns = constraints.maxWidth >= _compactMinWidth;
         final columns = useSixColumns ? _compactColumns : _columns;
         final horizontalGap = useSixColumns ? 6.0 : 8.0;
-        final verticalGap = useSixColumns ? 4.0 : 8.0;
-        final keyHeight = useSixColumns ? 48.0 : 52.0;
+        final verticalGap = 6.0;
+        const keyHeight = 56.0;
+        final letterStyle = theme.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        );
 
+        // Fixed grid of [_letterSlots] letter cells, then backspace right after
+        // the letters, then three tail cells. The tail shows the book digits
+        // 1-3 while nothing is typed (digits only start a code); once a prefix
+        // exists it shows continuation-only letters (У, Х, Ц…) instead. With
+        // 20 letters and six columns this is exactly four full rows, and no
+        // key moves while typing.
+        final List<String> cells;
+        final overflow = letters.length > _letterSlots
+            ? letters.sublist(_letterSlots)
+            : const <String>[];
+        if (overflow.length <= _bookDigits.length) {
+          final tail = hasPrefix || overflow.isNotEmpty
+              ? <String>[
+                  ...overflow,
+                  for (var i = overflow.length; i < _bookDigits.length; i++)
+                    hasPrefix ? '' : _bookDigits[i],
+                ]
+              : _bookDigits;
+          cells = <String>[
+            for (var i = 0; i < _letterSlots; i++)
+              i < letters.length ? letters[i] : '',
+            _backspaceCell,
+            ...tail,
+          ];
+        } else {
+          // Larger alphabets: letters flow, fixed keys pinned at the end.
+          var letterCells = letters.length;
+          final remainder = (letterCells + 1 + _bookDigits.length) % columns;
+          if (remainder != 0) {
+            letterCells += columns - remainder;
+          }
+          cells = <String>[
+            ...letters,
+            for (var i = letters.length; i < letterCells; i++) '',
+            _backspaceCell,
+            ..._bookDigits,
+          ];
+        }
         final rows = <List<String>>[];
-        for (var i = 0; i < letters.length; i += columns) {
-          final end = (i + columns).clamp(0, letters.length);
-          rows.add(letters.sublist(i, end));
+        for (var i = 0; i < cells.length; i += columns) {
+          final end = (i + columns).clamp(0, cells.length);
+          rows.add(cells.sublist(i, end));
         }
 
         return Column(
@@ -99,82 +140,67 @@ class LetterKeypad extends StatelessWidget {
                   for (var c = 0; c < columns; c++) ...<Widget>[
                     if (c > 0) SizedBox(width: horizontalGap),
                     Expanded(
-                      child: c < rows[r].length
-                          ? _buildCodeButton(
+                      child: c >= rows[r].length || rows[r][c].isEmpty
+                          ? const SizedBox(height: keyHeight)
+                          : rows[r][c] == _backspaceCell
+                          ? _buildBackspace(hasPrefix, keyHeight)
+                          : _buildCodeButton(
                               context,
                               label: rows[r][c],
                               enabled: state.allowedCodeKeys.contains(
                                 rows[r][c],
                               ),
                               height: keyHeight,
-                              textStyle: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            )
-                          : SizedBox(height: keyHeight),
+                              textStyle: letterStyle,
+                            ),
                     ),
                   ],
                 ],
               ),
-              SizedBox(height: verticalGap),
+              if (r < rows.length - 1) SizedBox(height: verticalGap),
             ],
-            Row(
-              children: <Widget>[
-                for (final d in _bookDigits) ...<Widget>[
-                  Expanded(
-                    child: _buildCodeButton(
-                      context,
-                      label: d,
-                      enabled: state.allowedCodeKeys.contains(d),
-                      height: keyHeight,
-                    ),
-                  ),
-                  SizedBox(width: horizontalGap),
-                ],
-                Expanded(
-                  flex: columns - _bookDigits.length,
-                  child: SizedBox(
-                    height: keyHeight,
-                    child: Semantics(
-                      button: true,
-                      label: 'Стереть символ, удержание очищает ввод',
-                      child: OutlinedButton(
-                        key: const Key('code_backspace_key'),
-                        onPressed: hasPrefix
-                            ? () {
-                                HapticFeedback.selectionClick();
-                                onBackspace();
-                              }
-                            : null,
-                        onLongPress: hasPrefix && onClearAll != null
-                            ? () {
-                                HapticFeedback.mediumImpact();
-                                onClearAll!();
-                              }
-                            : null,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: Size(48, keyHeight),
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: hasPrefix
-                            ? const MetallicIcon(
-                                Icons.backspace_outlined,
-                                size: 22,
-                                phase: 0.3,
-                              )
-                            : const Icon(Icons.backspace_outlined, size: 22),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildBackspace(bool hasPrefix, double keyHeight) {
+    return SizedBox(
+      height: keyHeight,
+      child: Semantics(
+        button: true,
+        label: 'Стереть символ, удержание очищает ввод',
+        child: OutlinedButton(
+          key: const Key('code_backspace_key'),
+          onPressed: hasPrefix
+              ? () {
+                  HapticFeedback.selectionClick();
+                  onBackspace();
+                }
+              : null,
+          onLongPress: hasPrefix && onClearAll != null
+              ? () {
+                  HapticFeedback.mediumImpact();
+                  onClearAll!();
+                }
+              : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: Size(48, keyHeight),
+            padding: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: hasPrefix
+              ? const MetallicIcon(
+                  Icons.backspace_outlined,
+                  size: 24,
+                  phase: 0.3,
+                )
+              : const Icon(Icons.backspace_outlined, size: 24),
+        ),
+      ),
     );
   }
 
