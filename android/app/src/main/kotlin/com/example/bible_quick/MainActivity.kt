@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL_NAME = "com.example.bible_quick/android_launcher"
         private const val MAX_DYNAMIC_SHORTCUTS = 4
         private const val REQUEST_CODE_CREATE_DOCUMENT = 4102
+        private const val ACTION_INSTALL_STATUS = "com.example.bible_quick.INSTALL_STATUS"
     }
 
     private var launcherChannel: MethodChannel? = null
@@ -32,8 +33,56 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            packageManager.canRequestPackageInstalls()
+
+    /** Streams [apk] into a PackageInstaller session; Android then asks the
+     *  user to confirm the update (see [onNewIntent]). */
+    private fun installApk(apk: java.io.File) {
+        val installer = packageManager.packageInstaller
+        val params = android.content.pm.PackageInstaller.SessionParams(
+            android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL,
+        )
+        params.setAppPackageName(packageName)
+        val sessionId = installer.createSession(params)
+        installer.openSession(sessionId).use { session ->
+            apk.inputStream().use { input ->
+                session.openWrite("update.apk", 0, apk.length()).use { out ->
+                    input.copyTo(out)
+                    session.fsync(out)
+                }
+            }
+            val callback = Intent(this, MainActivity::class.java).apply {
+                action = ACTION_INSTALL_STATUS
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+            val pending = android.app.PendingIntent.getActivity(this, sessionId, callback, flags)
+            session.commit(pending.intentSender)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == ACTION_INSTALL_STATUS) {
+            val status = intent.getIntExtra(
+                android.content.pm.PackageInstaller.EXTRA_STATUS,
+                android.content.pm.PackageInstaller.STATUS_FAILURE,
+            )
+            if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm != null) startActivity(confirm)
+            } else if (status != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                val message = intent.getStringExtra(
+                    android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE,
+                ) ?: "status $status"
+                launcherChannel?.invokeMethod("onUpdateInstallFailed", message)
+            }
+            return
+        }
         setIntent(intent)
         val passage = extractPassageFromIntent(intent) ?: return
         val channel = launcherChannel
@@ -153,6 +202,50 @@ class MainActivity : FlutterActivity() {
                         pendingSaveContent = null
                         pendingSaveResult = null
                         result.success(false)
+                    }
+                }
+
+                "appUpdateInfo" -> {
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    @Suppress("DEPRECATION")
+                    val code = if (Build.VERSION.SDK_INT >= 28) {
+                        info.longVersionCode
+                    } else {
+                        info.versionCode.toLong()
+                    }
+                    result.success(
+                        mapOf(
+                            "versionName" to (info.versionName ?: ""),
+                            "versionCode" to code,
+                            "abis" to Build.SUPPORTED_ABIS.toList(),
+                            "canInstall" to canInstallPackages(),
+                        ),
+                    )
+                }
+
+                "openInstallPermissionSettings" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startActivity(
+                            Intent(
+                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                android.net.Uri.parse("package:$packageName"),
+                            ),
+                        )
+                    }
+                    result.success(true)
+                }
+
+                "installApk" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "Missing APK path", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        installApk(java.io.File(path))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("INSTALL_FAILED", e.message, null)
                     }
                 }
 

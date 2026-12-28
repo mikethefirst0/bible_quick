@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +7,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../data/local_file_exists.dart';
 import '../domain/qr_transfer_codec.dart';
 import 'epub_import_notifier.dart';
 
@@ -65,7 +65,9 @@ class QrTransferScreen extends StatelessWidget {
     if (file == null) return;
     final bytes =
         file.bytes ??
-        (file.path == null ? null : await File(file.path!).readAsBytes());
+        (file.path == null
+            ? null
+            : Uint8List.fromList(await readLocalFileBytes(file.path!)));
     if (bytes == null || !context.mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(

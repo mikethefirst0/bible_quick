@@ -1,9 +1,11 @@
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'data/android_launcher_bridge.dart';
+import 'data/app_updater.dart';
 import 'data/bible_database.dart';
 import 'data/bible_repository.dart';
 import 'data/cross_reference_loader.dart';
@@ -22,6 +24,7 @@ import 'domain/verse_copy_formatter.dart';
 import 'domain/verse_list.dart';
 import 'domain/versification_mapper.dart';
 import 'ui/about_screen.dart';
+import 'ui/app_update_dialog.dart';
 import 'ui/app_settings_notifier.dart';
 import 'ui/app_theme.dart';
 import 'ui/book_usage_notifier.dart';
@@ -183,6 +186,29 @@ class _AppRoot extends StatefulWidget {
 }
 
 class _AppRootState extends State<_AppRoot> {
+  final AppUpdater _appUpdater = AppUpdater();
+  bool _startupUpdateCheckScheduled = false;
+
+  /// Once per app start, quietly asks GitHub for a newer release and offers
+  /// it in a snack bar (Android only; offline and errors stay silent).
+  void _scheduleStartupUpdateCheck(BuildContext context) {
+    if (_startupUpdateCheckScheduled ||
+        kIsWeb ||
+        // Widget tests run on a test binding: never hit the network there.
+        WidgetsBinding.instance is! WidgetsFlutterBinding ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    _startupUpdateCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(seconds: 3), () {
+        if (context.mounted) {
+          checkForAppUpdate(context, _appUpdater, silent: true);
+        }
+      });
+    });
+  }
+
   static const String _backgroundAssetPath = 'assets/branding/bg_pattern.png';
 
   final ValueNotifier<_AppState> _stateNotifier = ValueNotifier<_AppState>(
@@ -1192,79 +1218,88 @@ class _AppRootState extends State<_AppRoot> {
                     bookUsage,
                     _collectingVerseList,
                   ]),
-                  builder: (context, _) => QuickInputScreen(
-                    books: localizedBooks,
-                    maxVersesByChapter: state.maxVersesByChapter,
-                    recentPassages: recentPassages,
-                    autoOpenVerse: settings.autoOpenVerse,
-                    bookNumberInput: settings.bookNumberInput,
-                    bookGridInput: settings.bookGridInput,
-                    onToggleBookGrid: () => _settingsNotifier!.update(
-                      settings.copyWith(
-                        bookGridInput: !settings.bookGridInput,
-                        bookNumberInput: settings.bookGridInput ? null : false,
+                  builder: (context, _) {
+                    _scheduleStartupUpdateCheck(context);
+                    return QuickInputScreen(
+                      books: localizedBooks,
+                      maxVersesByChapter: state.maxVersesByChapter,
+                      recentPassages: recentPassages,
+                      autoOpenVerse: settings.autoOpenVerse,
+                      bookNumberInput: settings.bookNumberInput,
+                      bookGridInput: settings.bookGridInput,
+                      onToggleBookGrid: () => _settingsNotifier!.update(
+                        settings.copyWith(
+                          bookGridInput: !settings.bookGridInput,
+                          bookNumberInput: settings.bookGridInput
+                              ? null
+                              : false,
+                        ),
                       ),
-                    ),
-                    leftHandedMode: settings.leftHandedMode,
-                    backgroundAssetPath: _backgroundAssetPath,
-                    activeTranslation: settings.translation,
-                    importedTranslations: state.importedTranslations,
-                    onToggleTranslation: () =>
-                        _switchTranslation(settings.translation.toggled),
-                    onSelectTranslation: _switchTranslation,
-                    onPrefetchChapter: (book, chapter) =>
-                        _repository?.prefetchChapter(
-                          book.id,
-                          chapter,
-                          translation: settings.translation,
-                        ),
-                    frequentBookIds: frequentBookIds(bookUsage.value),
-                    collectingVerseList: _collectingVerseList.value,
-                    verseListCount: verseList.value.length,
-                    onOpenVerseList: () => _openVerseList(context, state.books),
-                    onFinishCollecting: () =>
-                        _openVerseList(context, state.books),
-                    onOpenReference: (reference) => _collectingVerseList.value
-                        ? _addToVerseList(context, state.books, reference)
-                        : _openReaderForReference(context, reference),
-                    onOpenRecent: (passage) =>
-                        _openRecent(context, state.books, passage),
-                    onOpenSearch: () => _openSearch(context, state.books),
-                    onOpenBookmarks: () => _openBookmarks(context, state.books),
-                    onOpenNotebook: () => _openBookmarks(
-                      context,
-                      state.books,
-                      initialTabIndex: 2,
-                    ),
-                    onOpenMemorization: () =>
-                        _openMemorization(context, state.books),
-                    onAddBookmark: (reference) async {
-                      final canonical = convertVerseReference(
-                        VerseRef(
-                          bookId: reference.book.id,
-                          chapter: reference.chapter,
-                          verse: reference.verse ?? 1,
-                        ),
-                        from: settings.translation,
-                        to: BibleTranslation.nwt,
-                      );
-                      await _bookmarksNotifier?.add(
-                        bookId: canonical.bookId,
-                        chapter: canonical.chapter,
-                        verse: canonical.verse,
-                      );
-                    },
-                    onImportEpub: () => _openReimport(context),
-                    onSecretGesture: () => _toggleExtendedMode(context),
-                    onOpenSettings: () => showReaderSettingsSheet(
-                      context,
-                      _settingsNotifier!,
-                      onSelectTranslation: _switchTranslation,
-                      hasNwtImported: state.hasNwtVerses,
+                      leftHandedMode: settings.leftHandedMode,
+                      backgroundAssetPath: _backgroundAssetPath,
+                      activeTranslation: settings.translation,
                       importedTranslations: state.importedTranslations,
-                    ),
-                    onOpenAbout: () => _openAbout(context),
-                  ),
+                      onToggleTranslation: () =>
+                          _switchTranslation(settings.translation.toggled),
+                      onSelectTranslation: _switchTranslation,
+                      onPrefetchChapter: (book, chapter) =>
+                          _repository?.prefetchChapter(
+                            book.id,
+                            chapter,
+                            translation: settings.translation,
+                          ),
+                      frequentBookIds: frequentBookIds(bookUsage.value),
+                      collectingVerseList: _collectingVerseList.value,
+                      verseListCount: verseList.value.length,
+                      onOpenVerseList: () =>
+                          _openVerseList(context, state.books),
+                      onFinishCollecting: () =>
+                          _openVerseList(context, state.books),
+                      onOpenReference: (reference) => _collectingVerseList.value
+                          ? _addToVerseList(context, state.books, reference)
+                          : _openReaderForReference(context, reference),
+                      onOpenRecent: (passage) =>
+                          _openRecent(context, state.books, passage),
+                      onOpenSearch: () => _openSearch(context, state.books),
+                      onOpenBookmarks: () =>
+                          _openBookmarks(context, state.books),
+                      onOpenNotebook: () => _openBookmarks(
+                        context,
+                        state.books,
+                        initialTabIndex: 2,
+                      ),
+                      onOpenMemorization: () =>
+                          _openMemorization(context, state.books),
+                      onAddBookmark: (reference) async {
+                        final canonical = convertVerseReference(
+                          VerseRef(
+                            bookId: reference.book.id,
+                            chapter: reference.chapter,
+                            verse: reference.verse ?? 1,
+                          ),
+                          from: settings.translation,
+                          to: BibleTranslation.nwt,
+                        );
+                        await _bookmarksNotifier?.add(
+                          bookId: canonical.bookId,
+                          chapter: canonical.chapter,
+                          verse: canonical.verse,
+                        );
+                      },
+                      onImportEpub: () => _openReimport(context),
+                      onSecretGesture: () => _toggleExtendedMode(context),
+                      onOpenSettings: () => showReaderSettingsSheet(
+                        context,
+                        _settingsNotifier!,
+                        onSelectTranslation: _switchTranslation,
+                        hasNwtImported: state.hasNwtVerses,
+                        importedTranslations: state.importedTranslations,
+                      ),
+                      onCheckUpdates: () =>
+                          checkForAppUpdate(context, _appUpdater),
+                      onOpenAbout: () => _openAbout(context),
+                    );
+                  },
                 );
               },
             );

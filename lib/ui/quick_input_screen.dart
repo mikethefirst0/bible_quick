@@ -38,6 +38,7 @@ enum _MoreMenuAction {
   memorization,
   settings,
   reimport,
+  checkUpdates,
   about,
 }
 
@@ -69,6 +70,7 @@ class QuickInputScreen extends StatefulWidget {
     this.onOpenRecent,
     this.onOpenBookmarks,
     this.onOpenNotebook,
+    this.onCheckUpdates,
     this.onAddBookmark,
     this.onOpenSearch,
     this.onOpenMemorization,
@@ -149,6 +151,9 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Opens the notebook (Bible records tab of the bookmarks screen).
   final VoidCallback? onOpenNotebook;
+
+  /// Checks GitHub Releases for a newer app version.
+  final VoidCallback? onCheckUpdates;
 
   /// Optional callback invoked when bookmarking the current valid input without
   /// leaving [QuickInputScreen].
@@ -573,6 +578,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         widget.onOpenMemorization != null ||
         widget.onOpenVerseList != null ||
         widget.onOpenSettings != null ||
+        widget.onCheckUpdates != null ||
         widget.onOpenAbout != null;
     final showBackgroundImage =
         widget.backgroundAssetPath != null &&
@@ -808,6 +814,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                 widget.onOpenSettings?.call();
               case _MoreMenuAction.reimport:
                 widget.onImportEpub?.call();
+              case _MoreMenuAction.checkUpdates:
+                widget.onCheckUpdates?.call();
               case _MoreMenuAction.about:
                 widget.onOpenAbout?.call();
             }
@@ -847,6 +855,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                 key: Key('menu_item_reimport'),
                 value: _MoreMenuAction.reimport,
                 child: Text('Импорт EPUB'),
+              ),
+            if (widget.onCheckUpdates != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_check_updates'),
+                value: _MoreMenuAction.checkUpdates,
+                child: Text('Проверить обновления'),
               ),
             if (widget.onOpenAbout != null)
               const PopupMenuItem<_MoreMenuAction>(
