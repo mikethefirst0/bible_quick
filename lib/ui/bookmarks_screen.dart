@@ -931,8 +931,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     return Card(
       key: const Key('inline_record_editor_card'),
       elevation: 0,
-      color: theme.colorScheme.surfaceContainerHigh,
+      color: theme.colorScheme.surfaceContainerLow,
       margin: const EdgeInsets.symmetric(horizontal: 16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: BibleRecordEditor(
         key: ValueKey<int?>(_editingRecord?.id),

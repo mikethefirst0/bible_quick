@@ -298,13 +298,46 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
         ? null
         : normalizeScriptureText(_body.text.trim(), widget.books);
 
+    final tagList = _tags.text
+        .split(',')
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final isError = _status == _SaveStatus.error;
+    final fieldFill = colorScheme.surfaceContainerHighest.withValues(
+      alpha: 0.6,
+    );
+
+    InputDecoration pill(String hint, IconData icon) => InputDecoration(
+      hintText: hint,
+      isDense: true,
+      filled: true,
+      fillColor: fieldFill,
+      prefixIcon: Icon(icon, size: 18, color: colorScheme.primary),
+      prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      counterText: '',
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+      ),
+    );
+
+    final statusFg = isError
+        ? colorScheme.onErrorContainer
+        : colorScheme.onSecondaryContainer;
+
     return Column(
       key: const Key('bible_record_editor'),
       mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
           child: Row(
             children: <Widget>[
               IconButton(
@@ -317,31 +350,51 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 onPressed: _close,
               ),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      widget.record == null && _id == null
-                          ? 'Новая запись'
-                          : 'Запись',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                child: Text(
+                  widget.record == null && _id == null
+                      ? 'Новая запись'
+                      : 'Запись',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (_statusText.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isError
+                        ? colorScheme.errorContainer
+                        : colorScheme.secondaryContainer.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        switch (_status) {
+                          _SaveStatus.saving => Icons.sync,
+                          _SaveStatus.saved => Icons.cloud_done_outlined,
+                          _SaveStatus.error => Icons.error_outline,
+                          _SaveStatus.idle => Icons.edit_outlined,
+                        },
+                        size: 14,
+                        color: statusFg,
                       ),
-                    ),
-                    if (_statusText.isNotEmpty)
+                      const SizedBox(width: 4),
                       Text(
                         _statusText,
                         key: const Key('bible_record_save_status'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: _status == _SaveStatus.error
-                              ? colorScheme.error
-                              : colorScheme.onSurfaceVariant,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: statusFg,
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
               if (_id != null && widget.onDelete != null)
                 IconButton(
                   key: const Key('bible_record_delete_button'),
@@ -369,11 +422,22 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
             controller: _title,
             maxLength: 200,
             textInputAction: TextInputAction.next,
+            textCapitalization: TextCapitalization.sentences,
             onChanged: _handleChanged,
-            decoration: const InputDecoration(
-              labelText: 'Заголовок',
-              hintText: 'Необязательно',
-              border: OutlineInputBorder(),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Заголовок',
+              hintStyle: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+              ),
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: 8,
+              ),
               counterText: '',
             ),
           ),
@@ -388,11 +452,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                   maxLength: 100,
                   textInputAction: TextInputAction.next,
                   onChanged: _handleChanged,
-                  decoration: const InputDecoration(
-                    labelText: 'Папка',
-                    border: OutlineInputBorder(),
-                    counterText: '',
-                  ),
+                  decoration: pill('Папка', Icons.folder_outlined),
                 ),
               ),
               const SizedBox(width: 8),
@@ -402,90 +462,164 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                   controller: _tags,
                   maxLength: 200,
                   textInputAction: TextInputAction.next,
-                  onChanged: _handleChanged,
-                  decoration: const InputDecoration(
-                    labelText: 'Теги',
-                    hintText: 'через запятую',
-                    border: OutlineInputBorder(),
-                    counterText: '',
-                  ),
+                  onChanged: (value) {
+                    setState(() {});
+                    _handleChanged(value);
+                  },
+                  decoration: pill('Теги', Icons.sell_outlined),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 4,
-            children: <Widget>[
-              _formatButton(
-                const Key('record_format_heading'),
-                Icons.title,
-                'Заголовок строки',
-                () => _toggleLinePrefix('# '),
-              ),
-              _formatButton(
-                const Key('record_format_bold'),
-                Icons.format_bold,
-                'Жирный',
-                () => _wrapSelection('**'),
-              ),
-              _formatButton(
-                const Key('record_format_italic'),
-                Icons.format_italic,
-                'Курсив',
-                () => _wrapSelection('*'),
-              ),
-              _formatButton(
-                const Key('record_format_list'),
-                Icons.format_list_bulleted,
-                'Список',
-                () => _toggleLinePrefix('- '),
-              ),
-            ],
+          if (tagList.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            Wrap(
+              key: const Key('bible_record_tag_chips'),
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                for (final tag in tagList)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.tertiaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '#$tag',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onTertiaryContainer,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
+          Container(
+            decoration: BoxDecoration(
+              color: fieldFill,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Wrap(
+                    children: <Widget>[
+                      _formatButton(
+                        const Key('record_format_heading'),
+                        Icons.title,
+                        'Заголовок строки',
+                        () => _toggleLinePrefix('# '),
+                      ),
+                      _formatButton(
+                        const Key('record_format_bold'),
+                        Icons.format_bold,
+                        'Жирный',
+                        () => _wrapSelection('**'),
+                      ),
+                      _formatButton(
+                        const Key('record_format_italic'),
+                        Icons.format_italic,
+                        'Курсив',
+                        () => _wrapSelection('*'),
+                      ),
+                      _formatButton(
+                        const Key('record_format_list'),
+                        Icons.format_list_bulleted,
+                        'Список',
+                        () => _toggleLinePrefix('- '),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+                TextField(
+                  key: const Key('bible_record_input'),
+                  controller: _body,
+                  focusNode: _bodyFocus,
+                  minLines: widget.embedded ? 6 : 12,
+                  maxLines: null,
+                  maxLength: 5000,
+                  textInputAction: TextInputAction.newline,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: _handleChanged,
+                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                  decoration: InputDecoration(
+                    hintText: 'Мысли, выписки, ссылки — например, MF 6 33',
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    counterStyle: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          TextField(
-            key: const Key('bible_record_input'),
-            controller: _body,
-            focusNode: _bodyFocus,
-            minLines: widget.embedded ? 6 : 12,
-            maxLines: null,
-            maxLength: 5000,
-            textInputAction: TextInputAction.newline,
-            onChanged: _handleChanged,
-            decoration: const InputDecoration(
-              hintText: 'Например: MF 6 33',
-              helperText:
-                  'Сохраняется автоматически. Ссылки вида «MF 6 33» '
-                  'станут «Матфея 6:33» и будут открывать стих.',
-              helperMaxLines: 3,
-              border: OutlineInputBorder(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(
+                  Icons.auto_awesome_outlined,
+                  size: 14,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Сохраняется автоматически. Ссылки вида «MF 6 33» '
+                    'станут «Матфея 6:33» и будут открывать стих.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           if (preview != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Text(
-              'Предпросмотр',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 16),
             Container(
               key: const Key('bible_record_preview'),
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
               decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
+                color: colorScheme.primaryContainer.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(16),
               ),
-              child: RecordFormattedText(
-                key: const Key('bible_record_preview_text'),
-                text: preview,
-                books: widget.books,
-                onOpenReference: (_) {},
-                interactiveLinks: false,
-                style: theme.textTheme.bodyMedium,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Предпросмотр',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  RecordFormattedText(
+                    key: const Key('bible_record_preview_text'),
+                    text: preview,
+                    books: widget.books,
+                    onOpenReference: (_) {},
+                    interactiveLinks: false,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
               ),
             ),
           ],
@@ -499,7 +633,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   Widget _content(List<Widget> children) {
     if (widget.embedded) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,
