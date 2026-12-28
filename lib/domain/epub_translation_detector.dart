@@ -41,6 +41,7 @@ BibleTranslation? detectTranslationFromPackage(EpubPackageInfo info) {
   if (info.creator.toUpperCase().contains('WATCHTOWER')) {
     if (title.contains('(nwt-U)')) return BibleTranslation.nwt;
     if (title.contains('(nwt-E)')) return BibleTranslation.nwtEn;
+    if (title.contains('(nwt-CU)')) return BibleTranslation.nwtCv;
     return null;
   }
   if (title.contains('(CARS)')) return BibleTranslation.vostochniy;

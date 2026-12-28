@@ -103,7 +103,7 @@ void main() {
     test('maps translations to jw.org language codes', () {
       expect(BibleTranslation.nwt.jwLanguageCode, 'U');
       expect(BibleTranslation.nwtEn.jwLanguageCode, 'E');
-      expect(BibleTranslation.nwtCv.jwLanguageCode, 'CV');
+      expect(BibleTranslation.nwtCv.jwLanguageCode, 'CU');
       expect(BibleTranslation.synodal.jwLanguageCode, isNull);
     });
   });

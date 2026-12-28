@@ -69,6 +69,16 @@ void main() {
       expect(
         detectEpubTranslation(
           _epub(
+            title: '«Ҫӗнӗ тӗнче» куҫару (nwt-CU)',
+            language: 'cv',
+            creator: 'WATCHTOWER',
+          ),
+        ),
+        BibleTranslation.nwtCv,
+      );
+      expect(
+        detectEpubTranslation(
+          _epub(
             opfPath: 'content.opf',
             title: 'Священное писание. Современный перевод (CARS)',
           ),
@@ -121,6 +131,7 @@ void main() {
         'tool/jw/nwt_U.epub': BibleTranslation.nwt,
         'tool/jw/nwt_E.epub': BibleTranslation.nwtEn,
         'tool/jw/nwt_CV.epub': null,
+        'tool/jw/nwt_CU.epub': BibleTranslation.nwtCv,
         'tools/vostochniy.epub': BibleTranslation.vostochniy,
         'tools/sovremennyy.epub': BibleTranslation.srp,
         'tool/Чув.Библия.epub': BibleTranslation.chuvash,

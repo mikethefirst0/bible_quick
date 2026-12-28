@@ -363,6 +363,7 @@ Read only `META-INF/container.xml` -> `content.opf` metadata. Values below were 
 | nwt (U) | `Перевод «Новый мир» (2021) (nwt-U)` | `ru` | `WATCHTOWER` | `nwt` |
 | nwt (E) | `New World Translation (nwt-E)` | `en` | `WATCHTOWER` | `nwtEn` |
 | nwt (CV) | `Bag-ong Kalibotang Hubad (nwt-CV)` | `ceb` (Cebuano, not Chuvash) | `WATCHTOWER` | not recognized |
+| nwt (CU) | `«Ҫӗнӗ тӗнче» куҫару (nwt-CU)` | `cv` | `WATCHTOWER` | `nwtCv` (jw.org code `CU`) |
 | vostochniy.epub | `Священное писание. Современный перевод (CARS)` | `ru` | `Восточный перевод. Biblica` | `vostochniy` |
 | sovremennyy.epub | `Библия. Современный русский перевод (РБО)` | `ru` | `Российское Библейское Общество` | `srp` |
 | Чув.Библия.epub | `БИБЛИ` | `cv` | `РАҪҪЕЙ БИБЛИ ПӖРЛӖХӖ`; entry `OEBPS/Text/MAT.xhtml` | `chuvash` |

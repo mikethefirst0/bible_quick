@@ -88,7 +88,7 @@ enum BibleTranslation {
   String? get jwLanguageCode => switch (this) {
     BibleTranslation.nwt => 'U',
     BibleTranslation.nwtEn => 'E',
-    BibleTranslation.nwtCv => 'CV',
+    BibleTranslation.nwtCv => 'CU',
     BibleTranslation.synodal ||
     BibleTranslation.vostochniy ||
     BibleTranslation.srp ||
