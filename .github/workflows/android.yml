@@ -52,6 +52,8 @@ jobs:
           fi
           mkdir -p ~/.android
           echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          # Gradle signs release APKs with this exact file (see build.gradle.kts).
+          echo "BQ_KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
       - name: Build per-ABI and universal APKs
         run: |
           flutter build apk --release --split-per-abi
@@ -64,6 +66,22 @@ jobs:
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/bible_quick-$v-armeabi-v7a.apk"
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk "dist/bible_quick-$v-x86_64.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/bible_quick-$v-universal.apk"
+      - name: Verify every APK has the release certificate
+        env:
+          # SHA-256 of the signing certificate used by installed builds.
+          EXPECTED_CERT_SHA256: 7ead3bd5343e5a1b4b77a741ee8ad04536ad133abea7732d740f6e861f321ca1
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
+          status=0
+          for apk in dist/*.apk; do
+            digest=$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1)
+            echo "$apk -> $digest"
+            if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "::error file=$apk::unexpected signing certificate $digest"
+              status=1
+            fi
+          done
+          exit $status
       - name: Attach APKs to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
