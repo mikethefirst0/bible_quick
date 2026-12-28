@@ -231,4 +231,230 @@ void main() {
     final saved = await tester.runAsync(() => repository.listBibleRecords());
     expect(saved, isEmpty);
   });
+
+  testWidgets(
+    'Bible records pin, filter, search and sort persisted notes',
+    (WidgetTester tester) async {
+      setPhoneViewport(tester);
+
+      await tester.runAsync(() async {
+        await repository.addBibleRecord(
+          text: 'Текст про яблоко',
+          title: 'Яблоко',
+          folder: 'Личное',
+          tags: const <String>['молитва'],
+          createdAt: 1000,
+          updatedAt: 3000,
+        );
+        await repository.addBibleRecord(
+          text: 'Текст про букву',
+          title: 'Буква',
+          folder: 'Учёба',
+          tags: const <String>['молитва', 'план'],
+          createdAt: 2000,
+          updatedAt: 2000,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BookmarksScreen(repository: repository, books: allBooks),
+        ),
+      );
+      await flushFfiAndSettle(tester);
+
+      await tester.tap(find.byKey(const Key('tab_records')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('record_card_1')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_2')), findsOneWidget);
+      expect(find.text('Яблоко'), findsOneWidget);
+      expect(find.text('Буква'), findsOneWidget);
+      expect(find.byKey(const Key('record_folder_1')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record_card_2')),
+          matching: find.text('#план'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('record_card_1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('record_card_2'))).dy),
+      );
+
+      await tester.tap(find.byKey(const Key('record_pin_button_1')));
+      await flushFfiAndSettle(tester);
+      var stored = await tester.runAsync(() => repository.listBibleRecords());
+      expect(stored!.firstWhere((r) => r.id == 1).pinned, isTrue);
+
+      await tester.ensureVisible(find.byKey(const Key('record_filter_tag_план')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('record_filter_tag_план')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('record_card_2')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_1')), findsNothing);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('record_filter_folder_Личное')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('record_filter_folder_Личное')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('record_card_1')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_2')), findsNothing);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('record_filter_folder_Учёба')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('record_filter_folder_Учёба')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('record_card_2')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_1')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('record_filter_all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('record_filter_all')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('record_card_1')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_2')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('record_search_input')),
+        'буква',
+      );
+      await flushFfiAndSettle(tester);
+      expect(find.byKey(const Key('record_card_2')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_1')), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('record_search_input')),
+        'неттакого',
+      );
+      await flushFfiAndSettle(tester);
+      expect(find.byKey(const Key('records_search_empty_text')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('record_search_clear_button')));
+      await flushFfiAndSettle(tester);
+      expect(find.byKey(const Key('record_card_1')), findsOneWidget);
+      expect(find.byKey(const Key('record_card_2')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('record_pin_button_1')));
+      await flushFfiAndSettle(tester);
+      stored = await tester.runAsync(() => repository.listBibleRecords());
+      expect(stored!.firstWhere((r) => r.id == 1).pinned, isFalse);
+
+      await tester.tap(find.byKey(const Key('record_sort_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('record_sort_title')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.byKey(const Key('record_card_2'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('record_card_1'))).dy),
+      );
+    },
+  );
+
+  testWidgets('Bible records dialog saves metadata and formatting toolbar', (
+    WidgetTester tester,
+  ) async {
+    setPhoneViewport(tester);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BookmarksScreen(repository: repository, books: allBooks),
+      ),
+    );
+    await flushFfiAndSettle(tester);
+
+    await tester.tap(find.byKey(const Key('tab_records')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_bible_record_button')));
+    await tester.pumpAndSettle();
+
+    for (final key in <String>[
+      'record_format_heading',
+      'record_format_bold',
+      'record_format_italic',
+      'record_format_list',
+    ]) {
+      expect(find.byKey(Key(key)), findsOneWidget);
+      final size = tester.getSize(find.byKey(Key(key)));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+
+    await tester.enterText(
+      find.byKey(const Key('bible_record_title_input')),
+      'Утреннее',
+    );
+    await tester.enterText(
+      find.byKey(const Key('bible_record_folder_input')),
+      'Личное',
+    );
+    await tester.enterText(
+      find.byKey(const Key('bible_record_tags_input')),
+      'молитва, план, молитва',
+    );
+    await tester.enterText(
+      find.byKey(const Key('bible_record_input')),
+      'Молитва MF 6 33',
+    );
+    await tester.pump();
+
+    final bodyField = tester.widget<TextField>(
+      find.byKey(const Key('bible_record_input')),
+    );
+    bodyField.controller!.selection = const TextSelection(
+      baseOffset: 0,
+      extentOffset: 7,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('record_format_bold')));
+    await tester.pump();
+    expect(bodyField.controller!.text, '**Молитва** MF 6 33');
+
+    await tester.tap(find.byKey(const Key('record_format_heading')));
+    await tester.pump();
+    expect(bodyField.controller!.text, '# **Молитва** MF 6 33');
+    await tester.tap(find.byKey(const Key('record_format_heading')));
+    await tester.pump();
+    expect(bodyField.controller!.text, '**Молитва** MF 6 33');
+
+    expect(find.byKey(const Key('bible_record_preview_text')), findsOneWidget);
+    expect(
+      find.textContaining('Матфея 6:33', findRichText: true),
+      findsWidgets,
+    );
+
+    await tester.tap(find.byKey(const Key('bible_record_save_button')));
+    await flushFfiAndSettle(tester);
+
+    expect(find.text('Запись сохранена'), findsOneWidget);
+    expect(find.byKey(const Key('record_title_1')), findsOneWidget);
+    expect(find.text('Утреннее'), findsOneWidget);
+    expect(find.byKey(const Key('record_folder_1')), findsOneWidget);
+    expect(find.text('Папка: Личное'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('record_card_1')),
+        matching: find.text('#молитва'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('record_card_1')),
+        matching: find.text('#план'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('record_ref_1_40_6_33_0')), findsOneWidget);
+
+    final stored = await tester.runAsync(() => repository.listBibleRecords());
+    expect(stored!.single.title, 'Утреннее');
+    expect(stored.single.folder, 'Личное');
+    expect(stored.single.tags, <String>['молитва', 'план']);
+    expect(stored.single.text, '**Молитва** Матфея 6:33');
+  });
 }

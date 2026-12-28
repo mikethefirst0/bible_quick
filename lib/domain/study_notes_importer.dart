@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'bookmarks_controller.dart';
+import 'models/bible_record.dart';
 import 'models/bible_translation.dart';
 import 'models/bookmark.dart';
 import 'models/verse_highlight.dart';
@@ -13,6 +14,7 @@ class StudyBackup {
     required this.bookmarks,
     required this.highlights,
     this.translationId,
+    this.records = const <BibleRecord>[],
   });
 
   /// Bookmarks and notes, in the verse numbering of the export translation.
@@ -24,12 +26,16 @@ class StudyBackup {
   /// `BibleTranslation.id` the export was made in; `null` in files written
   /// before the field existed.
   final String? translationId;
+
+  /// Free-form personal records included in the backup.
+  final List<BibleRecord> records;
 }
 
 /// What a restore is going to write.
 typedef StudyRestorePlan = ({
   List<Bookmark> bookmarks,
   List<VerseHighlight> highlights,
+  List<BibleRecord> records,
   int skipped,
 });
 
@@ -48,7 +54,8 @@ StudyBackup parseStudyBackupJson(String raw) {
       _int(decoded['version']) != 1 ||
       (decoded['notes'] is! List &&
           decoded['bookmarks'] is! List &&
-          decoded['highlights'] is! List)) {
+          decoded['highlights'] is! List &&
+          decoded['records'] is! List)) {
     throw const FormatException(
       'В файле нет закладок, заметок и выделений этого приложения',
     );
@@ -111,11 +118,46 @@ StudyBackup parseStudyBackupJson(String raw) {
     }
   }
 
+  final records = <BibleRecord>[];
+  final rawRecords = decoded['records'];
+  if (rawRecords is List) {
+    for (final entry in rawRecords) {
+      if (entry is! Map) continue;
+      final rawText = entry['text'];
+      if (rawText is! String || rawText.trim().isEmpty) continue;
+      final rawTags = entry['tags'];
+      final tags = <String>[];
+      if (rawTags is List) {
+        for (final tag in rawTags) {
+          if (tag is String) tags.add(tag);
+        }
+      } else if (rawTags is String) {
+        tags.addAll(rawTags.split(','));
+      }
+      final rawPinned = entry['pinned'];
+      final createdAt = _int(entry['createdAt']) ?? now;
+      records.add(
+        BibleRecord(
+          title: entry['title'] is String ? (entry['title']! as String).trim() : '',
+          text: rawText.trim(),
+          folder: entry['folder'] is String
+              ? (entry['folder']! as String).trim()
+              : '',
+          tags: BibleRecord.parseTags(tags.join(',')),
+          pinned: rawPinned is bool ? rawPinned : rawPinned == 1,
+          createdAt: createdAt,
+          updatedAt: _int(entry['updatedAt']) ?? createdAt,
+        ),
+      );
+    }
+  }
+
   final translation = decoded['translation'];
   return StudyBackup(
     bookmarks: bookmarks,
     highlights: highlights,
     translationId: translation is String ? translation : null,
+    records: records,
   );
 }
 
@@ -131,6 +173,7 @@ StudyRestorePlan planStudyRestore(
   required BibleTranslation translation,
   required Iterable<Bookmark> existingBookmarks,
   required Iterable<VerseHighlight> existingHighlights,
+  Iterable<BibleRecord> existingRecords = const <BibleRecord>[],
 }) {
   var skipped = 0;
   final byKey = <(int, int, int), Bookmark>{
@@ -186,9 +229,24 @@ StudyRestorePlan planStudyRestore(
     highlights.add(entry);
   }
 
+  String recordKey(BibleRecord record) =>
+      '${record.createdAt}|${record.text.trim()}';
+  final seenRecords = <String>{
+    for (final record in existingRecords) recordKey(record),
+  };
+  final records = <BibleRecord>[];
+  for (final entry in backup.records) {
+    if (!seenRecords.add(recordKey(entry))) {
+      skipped++;
+      continue;
+    }
+    records.add(entry);
+  }
+
   return (
     bookmarks: bookmarks.values.toList(growable: false),
     highlights: highlights,
+    records: records,
     skipped: skipped,
   );
 }

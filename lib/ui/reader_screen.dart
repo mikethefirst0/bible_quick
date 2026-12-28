@@ -34,6 +34,7 @@ import 'recent_passages_notifier.dart';
 import 'settings_sheet.dart';
 import 'verse_highlights_notifier.dart';
 import 'verse_selection_notifier.dart';
+import 'widgets/add_verses_to_record_sheet.dart';
 import 'widgets/parallel_passages_sheet.dart';
 import 'widgets/reader_chrome.dart';
 import 'widgets/responsive_container.dart';
@@ -73,6 +74,7 @@ class ReaderScreen extends StatefulWidget {
     this.parallelCountForVerse,
     this.onOpenParallelPassages,
     this.onOpenCrossReferences,
+    this.onAddVersesToRecord,
     this.copyToClipboard,
     this.onSetWakelock,
     super.key,
@@ -155,6 +157,9 @@ class ReaderScreen extends StatefulWidget {
 
   /// Opens cross-references for a verse.
   final Future<void> Function(Verse verse)? onOpenCrossReferences;
+
+  /// Appends selected verses to a personal record from the verse menu.
+  final Future<void> Function(List<Verse> verses)? onAddVersesToRecord;
 
   /// Optional clipboard writer; defaults to [Clipboard.setData].
   final Future<void> Function(String text)? copyToClipboard;
@@ -494,6 +499,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       showNoteAction: singleVerse && widget.onEditNote != null,
       hasNote: existingNote != null,
       showHighlightAction: singleVerse && widget.onHighlightVerse != null,
+      showRecordAction: widget.onAddVersesToRecord != null,
       showParallelAction: singleVerse && widget.onOpenParallelPassages != null,
       showCrossReferencesAction:
           singleVerse && widget.onOpenCrossReferences != null,
@@ -525,6 +531,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         await widget.onOpenParallelPassages?.call(primaryVerse);
       case VerseMenuAction.crossReferences:
         await widget.onOpenCrossReferences?.call(primaryVerse);
+      case VerseMenuAction.addToRecord:
+        await widget.onAddVersesToRecord?.call(targetVerses);
       case VerseMenuAction.pinChapterShortcut:
         widget.onPinChapterShortcut?.call();
     }
@@ -1812,6 +1820,50 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
       );
   }
 
+  Future<void> _addVersesToRecord(List<Verse> verses) async {
+    if (verses.isEmpty) {
+      return;
+    }
+    final localizedBook = localizeBookForTranslation(
+      widget.book,
+      _loadedTranslation,
+    );
+    final versesText = formatVerseForCopy(
+      bookAbbr: bookAbbreviationFor(localizedBook),
+      chapter: _chapterState.value.chapter,
+      verses: verses,
+    );
+    final List<Book> books;
+    try {
+      books = await widget.repository.getAllBooks();
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Не удалось загрузить список книг')),
+        );
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final message = await showAddVersesToRecordSheet(
+      context,
+      repository: widget.repository,
+      books: books,
+      versesText: versesText,
+    );
+    if (!mounted || message == null) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _handleEditNote(Verse verse) async {
     final localizedBook = localizeBookForTranslation(
       widget.book,
@@ -2096,6 +2148,7 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
                         );
                       },
                       onEditNote: _handleEditNote,
+                      onAddVersesToRecord: _addVersesToRecord,
                       highlightsForVerse: (verse) =>
                           _highlightsNotifier.highlightsForVerse(
                             bookId: verse.bookId,

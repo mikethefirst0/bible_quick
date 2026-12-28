@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'book_abbreviations.dart';
 import 'bookmarks_controller.dart';
 import 'models/bible_translation.dart';
+import 'models/bible_record.dart';
 import 'models/book.dart';
 import 'models/bookmark.dart';
 import 'models/verse_highlight.dart';
@@ -23,6 +24,7 @@ class StudyExportData {
     required this.verseTextsByKey,
     required this.exportedAt,
     this.translation,
+    this.records = const <BibleRecord>[],
   });
 
   /// Canonical books catalog indexed by ID.
@@ -43,6 +45,9 @@ class StudyExportData {
   /// Translation whose verse numbering the entries use. Written to JSON so
   /// that a restore can map them back (Synodal psalms are numbered apart).
   final BibleTranslation? translation;
+
+  /// Free-form personal records (advanced notebook).
+  final List<BibleRecord> records;
 }
 
 /// Formats [data] as a structured UTF-8 Markdown document.
@@ -65,7 +70,8 @@ String formatStudyExportMarkdown(StudyExportData data) {
 
   if (noteBookmarks.isEmpty &&
       data.highlights.isEmpty &&
-      plainBookmarks.isEmpty) {
+      plainBookmarks.isEmpty &&
+      data.records.isEmpty) {
     buffer
       ..writeln()
       ..writeln('Заметок, выделений и закладок пока нет.');
@@ -97,6 +103,30 @@ String formatStudyExportMarkdown(StudyExportData data) {
         buffer.writeln('> ${verseText.trim()}');
       }
       buffer.writeln(bookmark.note!);
+    }
+  }
+
+  if (data.records.isNotEmpty) {
+    buffer
+      ..writeln()
+      ..writeln('## Записи');
+    for (final record in data.records) {
+      final title = record.title.trim().isEmpty
+          ? 'Без названия'
+          : record.title.trim();
+      buffer
+        ..writeln()
+        ..writeln('### $title${record.pinned ? ' (закреплено)' : ''}');
+      final meta = <String>[
+        if (record.folder.trim().isNotEmpty) 'Папка: ${record.folder.trim()}',
+        if (record.tags.isNotEmpty) 'Теги: ${record.tags.join(', ')}',
+      ];
+      if (meta.isNotEmpty) {
+        buffer.writeln(meta.join(' · '));
+      }
+      buffer
+        ..writeln()
+        ..writeln(record.text);
     }
   }
 
@@ -215,6 +245,19 @@ String formatStudyExportJson(StudyExportData data) {
     });
   }
 
+  final recordsList = <Map<String, Object?>>[
+    for (final record in data.records)
+      <String, Object?>{
+        'title': record.title,
+        'text': record.text,
+        'folder': record.folder,
+        'tags': record.tags,
+        'pinned': record.pinned,
+        'createdAt': record.createdAt,
+        'updatedAt': record.updatedAt,
+      },
+  ];
+
   final payload = <String, Object?>{
     'version': 1,
     'exportedAt': data.exportedAt.toUtc().toIso8601String(),
@@ -222,6 +265,7 @@ String formatStudyExportJson(StudyExportData data) {
     'notes': notesList,
     'highlights': highlightsList,
     'bookmarks': bookmarksList,
+    'records': recordsList,
   };
 
   return const JsonEncoder.withIndent('  ').convert(payload);
