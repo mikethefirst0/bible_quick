@@ -61,7 +61,7 @@ Remove-Item $StopFile -EA SilentlyContinue
 & perplexity computer status | Out-Null
 if ($LASTEXITCODE -ne 0) { Log "Not logged in: run perplexity login"; exit 1 }
 
-$Rules = "Строго соблюдай AGENTS.md, docs/SPEC.md, docs/EPUB_SPEC.md и skills/ui-ux-excellence/SKILL.md. " +
+$Rules = "Строго соблюдай AGENTS.md, docs/SPEC.md, docs/EPUB_SPEC.md, skills/ui-ux-excellence/SKILL.md и skills/tactile-premium-ui/SKILL.md (для любых задач UI). " +
          "Не придумывай структуру EPUB; при неясности запиши блокер в memory.md и переходи к следующей задаче. " +
          "Бери задачи только из очереди memory.md. Никогда не выполняй git commit, git push, git tag и gh release: изменения остаются только в рабочей копии."
 

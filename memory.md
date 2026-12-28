@@ -85,6 +85,15 @@
   - Проверка на реальном `tool/Чув.Библия.epub` (27.12.2026, временными тестами, затем удалены): 66 книг, 1189 глав, 30987 стихов, 249 отсутствующих стихов, 107 сносок, 83 надписания; DAN — главы 1–12, стихи 3:1–23 и 91–100; PSA — 150 глав; 2CH — 36 глав; PSA 151 и 2CH 37 отброшены; EST 10:3 без греческой вставки; `#` в тексте и пустых стихов нет, смещения сносок в границах текста; 3693 многострочных стиха (максимум 7 строк); импорт через `EpubImporter.importBytes` в SQLite прошёл (`imported={chuvash}`).
   - Проверка командами 27.12.2026: `dart analyze` — No issues found; `flutter test` — 325 пройдено; `flutter build apk --debug --target-platform android-arm64` — успешно (`build/app/outputs/flutter-apk/app-debug.apk`). Не закоммичено; коммит/пуш/тег/релиз не выполнялись.
 
+- [ ] F10: Motion tokens - create lib/ui/motion.dart (AppMotion: 6 SpringDescription tokens + Cubic/Duration pairs from skills/tactile-premium-ui/SKILL.md section 2, reduced-motion helper). Migrate ExpressivePress to tokens (cards 0.96, keys 0.92). Unit tests for token values and reduced motion.
+- [ ] F11: Haptics map - create lib/ui/haptics.dart (AppHaptics: selection/tap/confirm/reject/longPress, 50 ms rate limit, global enable flag, test hook). Replace every direct HapticFeedback.* call in lib/ with AppHaptics. Tests: one haptic per tap, rate limit, disabled flag.
+- [ ] F12: Haptics setting - add "Тактильный отклик" switch (default on) to settings, persisted with existing settings storage, wired to AppHaptics enable flag. Widget test.
+- [ ] F13: Haptics coverage - add AppHaptics on: keypad keys and chips (selection), opening a verse and toggling bookmarks (tap), record saved / verse added to record / import finished (confirm), invalid reference and failed save (reject), verse long-press menu (longPress). Fire on pointer-down for presses, on result for async. Tests.
+- [ ] F14: Press feedback everywhere - wrap tappable cards, list tiles (bookmarks, records, search results), keypad keys and main buttons in ExpressivePress with tokenized springs; keep existing keys/semantics. Check no overflow at 360 dp and text scale 2.0. Tests.
+- [ ] F15: Page and sheet transitions - shared PageTransitionsTheme (fade defaultEffects + 24 dp slide-up defaultSpatial, predictive back kept); bottom sheets/dialogs scale-from-0.96 + fade; replace hard-coded durations/curves in lib/ui with AppMotion. Reduced motion falls back to fades. Tests.
+- [ ] F16: Quiet chrome pass - audit screens against section 1 and 4 of the skill: remove extra shadows/glows, use tonal surfaceContainer levels, one accent per screen, gold accent only on selected/primary/current verse, radii from scale 8/12/16/20/28, 4 dp grid. Record the audit list and fixes in memory.md. Golden-free widget tests for key screens still pass.
+- [ ] F17: Reading comfort and lists - verse text 18-20 sp, line height 1.5-1.6, constrained width on tablets, tabular figures for changing numbers; list entrance stagger 40 ms (max 6), deleted record/bookmark collapses on defaultSpatial with undo. Tests.
+
 ## Журнал исправлений
 
 ### 27.12.2026 — Пустая панель ввода после возврата из читалки
