@@ -197,6 +197,81 @@ void main() {
     expect(remaining, isEmpty);
   });
 
+  testWidgets('Bible records menu copies, duplicates and deletes with undo', (
+    WidgetTester tester,
+  ) async {
+    setPhoneViewport(tester);
+    String? clipboard;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await tester.runAsync(() async {
+      await repository.addBibleRecord(
+        text: 'Текст',
+        title: 'Мысль',
+        folder: 'Утро',
+        tags: const <String>['вера'],
+        createdAt: 1000,
+        updatedAt: 1000,
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BookmarksScreen(repository: repository, books: allBooks),
+      ),
+    );
+    await flushFfiAndSettle(tester);
+    await tester.tap(find.byKey(const Key('tab_records')));
+    await tester.pumpAndSettle();
+
+    Future<void> pick(String item) async {
+      await tester.tap(find.byKey(const Key('record_menu_button_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(item)));
+      await flushFfiAndSettle(tester);
+    }
+
+    await pick('record_copy_item_1');
+    expect(clipboard, 'Мысль\n\nТекст\n\nПапка: Утро\nТеги: #вера');
+    expect(find.text('Запись скопирована'), findsOneWidget);
+
+    await pick('record_duplicate_item_1');
+    var records = await tester.runAsync(() => repository.listBibleRecords());
+    expect(records, hasLength(2));
+    expect(records!.map((r) => r.title), contains('Мысль (копия)'));
+    final copy = records.firstWhere((r) => r.id != 1);
+    expect(copy.text, 'Текст');
+    expect(copy.folder, 'Утро');
+    expect(copy.tags, <String>['вера']);
+
+    await pick('record_delete_item_1');
+    expect(find.byKey(const Key('record_delete_dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('record_delete_confirm_button')));
+    await flushFfiAndSettle(tester);
+    expect(find.byKey(const Key('record_card_1')), findsNothing);
+    records = await tester.runAsync(() => repository.listBibleRecords());
+    expect(records, hasLength(1));
+
+    await tester.tap(find.text('Отменить'));
+    await flushFfiAndSettle(tester);
+    records = await tester.runAsync(() => repository.listBibleRecords());
+    expect(records, hasLength(2));
+    expect(records!.map((r) => r.title), contains('Мысль'));
+  });
+
   testWidgets('Bible records: empty editor saves nothing, one char saves', (
     WidgetTester tester,
   ) async {
