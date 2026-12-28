@@ -404,9 +404,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   BibleRecord? _editingRecord;
   bool _recordEditorOpen = false;
 
+  /// Id of the record shown in the inline editor (set after the first
+  /// autosave of a new record); its regular card is hidden meanwhile.
+  int? _editorRecordId;
+
   void _createRecord() {
     setState(() {
       _editingRecord = null;
+      _editorRecordId = null;
       _recordEditorOpen = true;
     });
   }
@@ -414,6 +419,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   void _editRecord(BibleRecord record) {
     setState(() {
       _editingRecord = record;
+      _editorRecordId = record.id;
       _recordEditorOpen = true;
     });
   }
@@ -423,18 +429,23 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     setState(() {
       _recordEditorOpen = false;
       _editingRecord = null;
+      _editorRecordId = null;
     });
     _refreshRecordListing();
   }
 
-  Future<BibleRecord> _autosaveRecord(BibleRecordDraft draft, int? id) {
-    return _recordsNotifier.save(
+  Future<BibleRecord> _autosaveRecord(BibleRecordDraft draft, int? id) async {
+    final saved = await _recordsNotifier.save(
       id: id,
       text: draft.text,
       title: draft.title,
       folder: draft.folder,
       tags: draft.tags,
     );
+    if (mounted && _editorRecordId != saved.id) {
+      setState(() => _editorRecordId = saved.id);
+    }
+    return saved;
   }
 
   Future<void> _deleteRecordFromEditor(int id) async {
@@ -823,27 +834,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
   Widget _buildRecordsTab(ThemeData theme) {
     final hasQuery = _recordSearchQuery.isNotEmpty;
-    if (_recordEditorOpen) {
-      return PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _closeRecordEditor();
-        },
-        child: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: BibleRecordEditor(
-            key: ValueKey<int?>(_editingRecord?.id),
-            books: widget.books,
-            record: _editingRecord,
-            onSave: _autosaveRecord,
-            onDelete: _deleteRecordFromEditor,
-            onClose: _closeRecordEditor,
-          ),
-        ),
-      );
-    }
     final searchField = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: TextField(
         key: const Key('record_search_input'),
         controller: _recordSearchController,
@@ -870,11 +862,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         ),
       ),
     );
-    return Column(
+    final column = Column(
       children: <Widget>[
         searchField,
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -883,7 +875,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(48, 48),
                   ),
-                  onPressed: _createRecord,
+                  onPressed: _recordEditorOpen && _editingRecord == null
+                      ? null
+                      : _createRecord,
                   icon: const Icon(Icons.add),
                   label: const Text('Новая запись'),
                 ),
@@ -919,6 +913,36 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         ),
         Expanded(child: _buildRecordsBody(theme)),
       ],
+    );
+    if (!_recordEditorOpen) return column;
+    // System back folds the inline editor instead of leaving the screen.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeRecordEditor();
+      },
+      child: column,
+    );
+  }
+
+  /// Inline editor shown as the first card of the records list: a new record
+  /// appears there, an edited one temporarily takes that place too.
+  Widget _buildInlineRecordEditor(ThemeData theme) {
+    return Card(
+      key: const Key('inline_record_editor_card'),
+      elevation: 0,
+      color: theme.colorScheme.surfaceContainerHigh,
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      child: BibleRecordEditor(
+        key: ValueKey<int?>(_editingRecord?.id),
+        books: widget.books,
+        record: _editingRecord,
+        embedded: true,
+        onSave: _autosaveRecord,
+        onDelete: _deleteRecordFromEditor,
+        onClose: _closeRecordEditor,
+      ),
     );
   }
 
@@ -995,6 +1019,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     return ValueListenableBuilder<List<BibleRecord>>(
       valueListenable: _recordsNotifier,
       builder: (context, records, _) {
+        if (_recordEditorOpen &&
+            records.every((r) => r.id == _editorRecordId)) {
+          return ListView(
+            padding: const EdgeInsets.only(top: 4, bottom: 24),
+            children: <Widget>[_buildInlineRecordEditor(theme)],
+          );
+        }
         if (records.isEmpty) {
           return const EmptyStateView(
             icon: Icons.menu_book_outlined,
@@ -1125,9 +1156,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       source,
       filter: _recordFilter,
       sort: _recordSort,
-    );
+    ).where((r) => !_recordEditorOpen || r.id != _editorRecordId).toList();
+    final editorSlots = _recordEditorOpen ? 1 : 0;
 
-    if (visible.isEmpty) {
+    if (visible.isEmpty && !_recordEditorOpen) {
       if (_recordSearchQuery.isNotEmpty) {
         return const EmptyStateView(
           icon: Icons.search_off,
@@ -1166,10 +1198,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
     return ListView.separated(
       padding: const EdgeInsets.only(top: 4, bottom: 24),
-      itemCount: visible.length,
+      itemCount: visible.length + editorSlots,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
-        final record = visible[index];
+        if (index < editorSlots) return _buildInlineRecordEditor(theme);
+        final record = visible[index - editorSlots];
         final recordId = record.id ?? 0;
         return Card(
           key: Key('record_card_$recordId'),
