@@ -97,6 +97,15 @@ class MemorizationHubNotifier extends ValueNotifier<MemorizationHubState> {
     await load();
   }
 
+  /// Reloads data after an error or after importing Bible text.
+  Future<void> retry() {
+    if (_disposed) {
+      return Future<void>.value();
+    }
+    value = value.copyWith(isLoading: true, clearError: true);
+    return load();
+  }
+
   /// Loads persisted memorization progress and imported verses for the catalog.
   Future<void> load() async {
     try {
@@ -114,13 +123,13 @@ class MemorizationHubNotifier extends ValueNotifier<MemorizationHubState> {
         versesByCardId: Map<String, List<Verse>>.unmodifiable(verses),
         clearError: true,
       );
-    } catch (error) {
+    } catch (_) {
       if (_disposed) {
         return;
       }
       value = value.copyWith(
         isLoading: false,
-        errorMessage: 'Не удалось загрузить данные тренажёра: $error',
+        errorMessage: 'Не удалось загрузить данные тренажёра.',
       );
     }
   }

@@ -1024,11 +1024,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               bookmark,
         ];
         if (base.isEmpty && _collapsingBookmarks.isEmpty) {
-          return const EmptyStateView(
+          return EmptyStateView(
             icon: Icons.bookmark_border,
             title: 'Закладок пока нет',
-            titleKey: Key('bookmarks_empty_text'),
-            message: 'Долгое нажатие на стих → «Закладка».',
+            titleKey: const Key('bookmarks_empty_text'),
+            message: 'Отметьте стих, к которому хочется вернуться, — он появится здесь.',
+            actionLabel: 'К стихам',
+            actionKey: const Key('bookmarks_empty_action'),
+            onAction: () => Navigator.of(context).maybePop(),
           );
         }
         final rows = _mergeGhostRows<Bookmark>(
@@ -1135,11 +1138,15 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             .where((b) => BookmarksController.normalizeNote(b.note) != null)
             .toList(growable: false);
         if (withNotes.isEmpty) {
-          return const EmptyStateView(
+          return EmptyStateView(
             icon: Icons.edit_note,
             title: 'Заметок пока нет',
-            titleKey: Key('notes_empty_text'),
-            message: 'Добавьте заметку к стиху из меню стиха.',
+            titleKey: const Key('notes_empty_text'),
+            message:
+                'Добавьте заметку к стиху из его меню — она останется здесь.',
+            actionLabel: 'К стихам',
+            actionKey: const Key('notes_empty_action'),
+            onAction: () => Navigator.of(context).maybePop(),
           );
         }
 
@@ -1336,7 +1343,6 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   Widget _buildRecordsBody(ThemeData theme) {
-    final colorScheme = theme.colorScheme;
     if (_recordsLoading) {
       return DelayedLoading(
         semanticLabel: 'Загрузка записей',
@@ -1347,49 +1353,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       );
     }
     if (_recordsError) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                Icons.cloud_off_outlined,
-                size: 48,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Не удалось загрузить записи',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Попробуйте ещё раз.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ExpressivePress(
-                pressedScale: ExpressivePress.cardScale,
-                child: OutlinedButton.icon(
-                  key: const Key('bible_records_retry_button'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: () => _loadRecords(showLoading: true),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Повторить'),
-                ),
-              ),
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: Icons.cloud_off_outlined,
+        title: 'Не удалось загрузить записи',
+        message: 'Попробуйте открыть список ещё раз.',
+        actionLabel: 'Повторить',
+        actionKey: const Key('bible_records_retry_button'),
+        onAction: () => _loadRecords(showLoading: true),
       );
     }
 
@@ -1505,41 +1475,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       );
     }
     if (_recordSearchError) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(
-                Icons.search_off,
-                size: 48,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Не удалось выполнить поиск',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ExpressivePress(
-                pressedScale: ExpressivePress.cardScale,
-                child: OutlinedButton.icon(
-                  key: const Key('records_search_retry_button'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: _retryRecordSearch,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Повторить'),
-                ),
-              ),
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: Icons.search_off,
+        title: 'Не удалось выполнить поиск',
+        message: 'Попробуйте повторить поиск по этому запросу.',
+        actionLabel: 'Повторить',
+        actionKey: const Key('records_search_retry_button'),
+        onAction: _retryRecordSearch,
       );
     }
 
@@ -1554,41 +1496,24 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
     if (visible.isEmpty && _collapsingRecords.isEmpty && !_recordEditorOpen) {
       if (_recordSearchQuery.isNotEmpty) {
-        return const EmptyStateView(
+        return EmptyStateView(
           icon: Icons.search_off,
           title: 'Ничего не найдено',
-          titleKey: Key('records_search_empty_text'),
-          message: 'Измените запрос или сбросьте фильтр.',
+          titleKey: const Key('records_search_empty_text'),
+          message: 'Измените запрос или очистите поиск.',
+          actionLabel: 'Очистить поиск',
+          actionKey: const Key('records_search_empty_action'),
+          onAction: _clearRecordSearch,
         );
       }
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const EmptyStateView(
-                icon: Icons.filter_alt_off_outlined,
-                title: 'Нет записей по фильтру',
-                titleKey: Key('records_filter_empty_text'),
-                message: 'Выберите другую папку или тег.',
-              ),
-              const SizedBox(height: 12),
-              ExpressivePress(
-                pressedScale: ExpressivePress.cardScale,
-                child: OutlinedButton.icon(
-                  key: const Key('records_reset_filter_button'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: () => setState(() => _recordFilter = null),
-                  icon: const Icon(Icons.clear),
-                  label: const Text('Сбросить фильтр'),
-                ),
-              ),
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: Icons.filter_alt_off_outlined,
+        title: 'Нет записей по фильтру',
+        titleKey: const Key('records_filter_empty_text'),
+        message: 'Выберите другую папку или тег.',
+        actionLabel: 'Сбросить фильтр',
+        actionKey: const Key('records_reset_filter_button'),
+        onAction: () => setState(() => _recordFilter = null),
       );
     }
 
@@ -1820,11 +1745,15 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       valueListenable: _highlightsNotifier,
       builder: (context, highlights, _) {
         if (highlights.isEmpty) {
-          return const EmptyStateView(
+          return EmptyStateView(
             icon: Icons.border_color_outlined,
             title: 'Выделений пока нет',
-            titleKey: Key('highlights_empty_text'),
-            message: 'Выделите текст стиха цветом из меню стиха.',
+            titleKey: const Key('highlights_empty_text'),
+            message:
+                'Выделите важное в стихе из его меню — оно соберётся здесь.',
+            actionLabel: 'К стихам',
+            actionKey: const Key('highlights_empty_action'),
+            onAction: () => Navigator.of(context).maybePop(),
           );
         }
 

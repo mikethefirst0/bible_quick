@@ -64,12 +64,15 @@ class ImportEpubScreen extends StatefulWidget {
   State<ImportEpubScreen> createState() => _ImportEpubScreenState();
 }
 
+enum _ImportRetry { file, batch, qr, jwDownload }
+
 class _ImportEpubScreenState extends State<ImportEpubScreen> {
   late final EpubImportNotifier _notifier;
   late BibleTranslation _selectedTranslation;
   bool _isLoadingSynodal = false;
   bool _isDownloading = false;
   double? _downloadFraction;
+  _ImportRetry? _lastImportAction;
 
   @override
   void initState() {
@@ -91,6 +94,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
   }
 
   Future<void> _handlePickAndImport() async {
+    _lastImportAction = _ImportRetry.file;
     final report = await _notifier.pickAndImport(
       targetTranslation: _selectedTranslation,
     );
@@ -102,6 +106,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
 
   /// Imports several EPUB files, detecting each file's translation.
   Future<void> _handleBatchImport() async {
+    _lastImportAction = _ImportRetry.batch;
     final loader = widget.loadImportedTranslations;
     final existing = loader == null ? <BibleTranslation>{} : await loader();
     final results = await _notifier.pickAndImportBatch(
@@ -167,6 +172,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
   /// Receives an EPUB shown as an animated QR code on another device, then
   /// imports it into the selected translation.
   Future<void> _handleReceiveViaQr() async {
+    _lastImportAction = _ImportRetry.qr;
     PickedEpubFile? received;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -233,6 +239,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
       return;
     }
     final translation = _selectedTranslation;
+    _lastImportAction = _ImportRetry.jwDownload;
     final report = await _notifier.pickAndImport(
       targetTranslation: translation,
       picker: () async {
@@ -269,6 +276,21 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
     if (report != null && mounted) {
       widget.onTranslationSelected?.call(translation);
       widget.onImportCompleted(report);
+    }
+  }
+
+  Future<void> _retryLastImport() async {
+    switch (_lastImportAction) {
+      case _ImportRetry.file:
+        await _handlePickAndImport();
+      case _ImportRetry.batch:
+        await _handleBatchImport();
+      case _ImportRetry.qr:
+        await _handleReceiveViaQr();
+      case _ImportRetry.jwDownload:
+        await _handleDownloadFromJw();
+      case null:
+        break;
     }
   }
 
@@ -428,13 +450,36 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                             color: colorScheme.errorContainer,
                             borderRadius: AppRadii.mediumAll,
                           ),
-                          child: Text(
-                            state.errorMessage!,
-                            key: const Key('import_error_text'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onErrorContainer,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Text(
+                                state.errorMessage!,
+                                key: const Key('import_error_text'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onErrorContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              ExpressivePress(
+                                pressedScale: ExpressivePress.cardScale,
+                                child: OutlinedButton(
+                                  key: const Key('import_retry_button'),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed:
+                                      state.isImporting ||
+                                          _isLoadingSynodal ||
+                                          _isDownloading ||
+                                          _lastImportAction == null
+                                      ? null
+                                      : _retryLastImport,
+                                  child: const Text('Повторить'),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 16),

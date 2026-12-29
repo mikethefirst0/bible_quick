@@ -150,6 +150,14 @@ class SearchNotifier extends ValueNotifier<SearchState> {
     _updateQuery(rawQuery, immediate: false);
   }
 
+  /// Re-runs the current text query immediately after an error.
+  void retry() {
+    if (value.parsedQuery is! TextQuery) {
+      return;
+    }
+    _updateQuery(value.rawQuery, immediate: true);
+  }
+
   /// Switches interpretation [mode] and re-evaluates the current query immediately.
   void setMode(SearchMode mode) {
     if (value.mode == mode) {
@@ -309,7 +317,7 @@ class SearchNotifier extends ValueNotifier<SearchState> {
         isLoading: false,
         isLoadingMore: false,
         hasMore: false,
-        errorMessage: 'Ошибка поиска: $error',
+        errorMessage: 'Не удалось выполнить поиск по этому запросу.',
       );
     }
   }

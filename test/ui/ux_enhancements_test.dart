@@ -252,6 +252,8 @@ void main() {
           findsNothing,
         );
         await tester.drag(find.byType(ReaderScreen), const Offset(-150, 0));
+        // F22: the page settles on the slowSpatial spring before committing.
+        await tester.pumpAndSettle();
         expect(nextTaps, 1);
         expect(prevTaps, 0);
 

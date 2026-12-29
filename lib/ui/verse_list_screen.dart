@@ -7,6 +7,7 @@ import 'tabular_figures.dart';
 import 'verse_list_notifier.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/app_surface_motion.dart';
+import 'widgets/empty_state_view.dart';
 
 /// Builds the reader for one list entry.
 typedef VerseListReaderBuilder = Widget Function(
@@ -106,20 +107,13 @@ class VerseListScreen extends StatelessWidget {
               children: <Widget>[
                 Expanded(
                   child: items.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(28),
-                            child: Text(
-                              'Список пуст.\n\nДобавьте заранее стихи к '
-                              'собранию или речи, а потом открывайте их по '
-                              'порядку одной кнопкой «Дальше».',
-                              key: const Key('verse_list_empty'),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
+                      ? const EmptyStateView(
+                          icon: Icons.format_list_numbered,
+                          title: 'Список пока пуст',
+                          titleKey: Key('verse_list_empty'),
+                          message:
+                              'Добавьте стихи к собранию или речи — здесь '
+                              'они выстроятся по порядку.',
                         )
                       : ReorderableListView.builder(
                           key: const Key('verse_list_items'),
@@ -141,7 +135,9 @@ class VerseListScreen extends StatelessWidget {
                                   radius: 16,
                                   child: Text(
                                     '${index + 1}',
-                                    style: theme.textTheme.labelLarge
+                                    style: theme
+                                        .textTheme
+                                        .labelLarge
                                         ?.withTabularFigures,
                                   ),
                                 ),
@@ -186,12 +182,24 @@ class VerseListScreen extends StatelessWidget {
                       Expanded(
                         child: ExpressivePress(
                           pressedScale: ExpressivePress.cardScale,
-                          child: OutlinedButton.icon(
-                            key: const Key('verse_list_add_button'),
-                            onPressed: () => Navigator.of(context).pop(true),
-                            icon: const Icon(Icons.add),
-                            label: const Text('Добавить'),
-                          ),
+                          child: items.isEmpty
+                              ? FilledButton.icon(
+                                  key: const Key('verse_list_add_button'),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                  ),
+                                  onPressed: () =>
+                                      Navigator.of(context).pop(true),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Добавить'),
+                                )
+                              : OutlinedButton.icon(
+                                  key: const Key('verse_list_add_button'),
+                                  onPressed: () =>
+                                      Navigator.of(context).pop(true),
+                                  icon: const Icon(Icons.add),
+                                  label: const Text('Добавить'),
+                                ),
                         ),
                       ),
                       if (items.isNotEmpty) ...<Widget>[

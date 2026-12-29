@@ -260,11 +260,10 @@ void main() {
       expect(padding.bottom, 8.0 + 48.0);
       expect(tester.getRect(scrollFinder).bottom, 640.0);
 
+      // F22: the chapter pager adds a horizontal Scrollable; target the
+      // vertical chapter scroll view.
       final scrollableFinder = find
-          .descendant(
-            of: find.byType(ReaderScreen),
-            matching: find.byType(Scrollable),
-          )
+          .descendant(of: scrollFinder, matching: find.byType(Scrollable))
           .first;
       final scrollable = tester.state<ScrollableState>(scrollableFinder);
       scrollable.position.jumpTo(scrollable.position.maxScrollExtent);

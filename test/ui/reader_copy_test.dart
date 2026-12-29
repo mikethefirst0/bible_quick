@@ -246,7 +246,14 @@ void main() {
       buildSubject(book: matthew, chapter: 6, verses: longChapter),
     );
 
-    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+    // F22: the chapter pager adds a horizontal Scrollable; target the
+    // vertical chapter scroll view.
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     expect(scrollable.position.pixels, 0);
 
     final start = tester.getCenter(find.byKey(const Key('verse_tile_2')));
