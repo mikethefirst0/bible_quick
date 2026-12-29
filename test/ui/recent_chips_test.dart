@@ -1,4 +1,5 @@
 import 'package:bib_go/domain/models/recent_passage.dart';
+import 'package:bib_go/ui/app_theme.dart';
 import 'package:bib_go/ui/haptics.dart';
 import 'package:bib_go/ui/motion.dart';
 import 'package:bib_go/ui/widgets/recent_passages_bar.dart';
@@ -72,21 +73,23 @@ void main() {
       expect(spring.x(10), closeTo(target, 0.01));
     }
 
-    test('uses the default spatial spring token and keeps config in applyTo',
-        () {
-      expect(physics.spring, same(AppMotion.defaultSpatial));
-      final reduced = RecentSnapScrollPhysics(
-        parent: physics,
-        snapOffsets: offsets,
-        reduceMotion: true,
-      ).applyTo(null);
-      expect(reduced.snapOffsets, offsets);
-      expect(reduced.reduceMotion, isTrue);
-      final parent = reduced.parent! as RecentSnapScrollPhysics;
-      expect(parent.snapOffsets, offsets);
-      expect(parent.reduceMotion, isFalse);
-      expect(parent.parent, isNull);
-    });
+    test(
+      'uses the default spatial spring token and keeps config in applyTo',
+      () {
+        expect(physics.spring, same(AppMotion.defaultSpatial));
+        final reduced = RecentSnapScrollPhysics(
+          parent: physics,
+          snapOffsets: offsets,
+          reduceMotion: true,
+        ).applyTo(null);
+        expect(reduced.snapOffsets, offsets);
+        expect(reduced.reduceMotion, isTrue);
+        final parent = reduced.parent! as RecentSnapScrollPhysics;
+        expect(parent.snapOffsets, offsets);
+        expect(parent.reduceMotion, isFalse);
+        expect(parent.parent, isNull);
+      },
+    );
 
     test('reports configuration changes through shouldUpdate', () {
       const a = RecentSnapScrollPhysics(snapOffsets: offsets);
@@ -175,26 +178,11 @@ void main() {
     });
 
     test('blocks drags past either end', () {
-      expect(
-        physics.applyPhysicsToUserOffset(metricsFor(pixels: 0), 30),
-        0,
-      );
-      expect(
-        physics.applyPhysicsToUserOffset(metricsFor(pixels: 0), -30),
-        -30,
-      );
-      expect(
-        physics.applyPhysicsToUserOffset(metricsFor(pixels: 600), -30),
-        0,
-      );
-      expect(
-        physics.applyPhysicsToUserOffset(metricsFor(pixels: 600), 30),
-        30,
-      );
-      expect(
-        physics.applyPhysicsToUserOffset(metricsFor(pixels: 300), 30),
-        30,
-      );
+      expect(physics.applyPhysicsToUserOffset(metricsFor(pixels: 0), 30), 0);
+      expect(physics.applyPhysicsToUserOffset(metricsFor(pixels: 0), -30), -30);
+      expect(physics.applyPhysicsToUserOffset(metricsFor(pixels: 600), -30), 0);
+      expect(physics.applyPhysicsToUserOffset(metricsFor(pixels: 600), 30), 30);
+      expect(physics.applyPhysicsToUserOffset(metricsFor(pixels: 300), 30), 30);
     });
 
     test('reduced motion lands on the snap instantly', () {
@@ -218,39 +206,43 @@ void main() {
   });
 
   group('RecentChipsFade', () {
-    testWidgets('masks with dstIn for every edge combination and narrow widths',
-        (tester) async {
-      for (final leading in <bool>[false, true]) {
-        for (final trailing in <bool>[false, true]) {
-          await tester.pumpWidget(
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Center(
-                child: SizedBox(
-                  width: 200,
-                  height: RecentPassagesBar.height,
-                  child: RecentChipsFade(
-                    leading: leading,
-                    trailing: trailing,
-                    fadeWidth: RecentPassagesBar.fadeWidth,
-                    child: const SizedBox.expand(),
+    testWidgets(
+      'masks with dstIn for every edge combination and narrow widths',
+      (tester) async {
+        for (final leading in <bool>[false, true]) {
+          for (final trailing in <bool>[false, true]) {
+            await tester.pumpWidget(
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Center(
+                  child: SizedBox(
+                    width: 200,
+                    height: RecentPassagesBar.height,
+                    child: RecentChipsFade(
+                      leading: leading,
+                      trailing: trailing,
+                      fadeWidth: RecentPassagesBar.fadeWidth,
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-          final mask = tester.widget<ShaderMask>(find.byType(ShaderMask));
-          expect(mask.blendMode, BlendMode.dstIn);
-          expect(mask.shaderCallback(const Rect.fromLTWH(0, 0, 200, 48)),
-              isNotNull);
-          // Narrower than twice the fade width: the fade is clamped in half.
-          expect(
-            mask.shaderCallback(const Rect.fromLTWH(0, 0, 20, 48)),
-            isNotNull,
-          );
+            );
+            final mask = tester.widget<ShaderMask>(find.byType(ShaderMask));
+            expect(mask.blendMode, BlendMode.dstIn);
+            expect(
+              mask.shaderCallback(const Rect.fromLTWH(0, 0, 200, 48)),
+              isNotNull,
+            );
+            // Narrower than twice the fade width: the fade is clamped in half.
+            expect(
+              mask.shaderCallback(const Rect.fromLTWH(0, 0, 20, 48)),
+              isNotNull,
+            );
+          }
         }
-      }
-    });
+      },
+    );
   });
 
   group('RecentPassagesBar', () {
@@ -271,10 +263,7 @@ void main() {
       'recent_chip_3',
     ];
 
-    void setViewport(
-      WidgetTester tester, {
-      Size size = const Size(360, 640),
-    }) {
+    void setViewport(WidgetTester tester, {Size size = const Size(360, 640)}) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -290,8 +279,10 @@ void main() {
       bool reduceMotion = false,
       double width = 360,
       double textScale = 1.0,
+      ThemeData? theme,
     }) {
       return MaterialApp(
+        theme: theme,
         home: Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
@@ -343,10 +334,8 @@ void main() {
       final measured = <double>[0, maxExtent];
       for (final key in chipKeys) {
         final box = tester.renderObject<RenderBox>(find.byKey(Key(key)));
-        final dx = box.localToGlobal(
-              Offset.zero,
-              ancestor: viewportBox,
-            ).dx +
+        final dx =
+            box.localToGlobal(Offset.zero, ancestor: viewportBox).dx +
             position.pixels;
         measured.add(dx.clamp(0.0, maxExtent));
       }
@@ -396,34 +385,118 @@ void main() {
       );
     }
 
-    testWidgets('gives the latest button and every chip the same 48 dp height',
-        (tester) async {
+    testWidgets(
+      'gives the latest button and every chip the same 48 dp height',
+      (tester) async {
+        setViewport(tester);
+        await pumpBar(tester, buildBar(passages: recents));
+
+        final button = tester.getRect(
+          find.byKey(const Key('last_opened_button')),
+        );
+        for (final key in chipKeys) {
+          final item = find.byKey(Key(key));
+          final size = tester.getSize(item);
+          final rect = tester.getRect(item);
+          expect(size.height, 48, reason: key);
+          expect(size.width, greaterThanOrEqualTo(48), reason: key);
+          expect(rect.top, button.top, reason: key);
+          expect(rect.bottom, button.bottom, reason: key);
+        }
+      },
+    );
+
+    testWidgets(
+      'styles the latest button with the accent tone and older chips outlined',
+      (tester) async {
+        setViewport(tester);
+        await pumpBar(
+          tester,
+          buildBar(passages: recents, theme: AppTheme.goldLightTheme()),
+        );
+
+        final scheme = AppTheme.goldLightTheme().colorScheme;
+        expect(scheme.primaryContainer, AppPalette.inkContainer);
+        final latest = tester.widget<FilledButton>(
+          find.byKey(const Key('last_opened_button')),
+        );
+        final style = latest.style!;
+        const enabled = <WidgetState>{};
+        const disabled = <WidgetState>{WidgetState.disabled};
+        expect(
+          style.backgroundColor!.resolve(enabled),
+          scheme.primaryContainer,
+        );
+        expect(
+          style.foregroundColor!.resolve(enabled),
+          scheme.onPrimaryContainer,
+        );
+        expect(
+          style.backgroundColor!.resolve(disabled),
+          scheme.onSurface.withValues(alpha: 0.12),
+        );
+        expect(
+          style.foregroundColor!.resolve(disabled),
+          scheme.onSurface.withValues(alpha: 0.38),
+        );
+
+        for (final key in chipKeys.skip(1)) {
+          final chip = tester.widget(find.byKey(Key(key)));
+          expect(chip, isA<OutlinedButton>(), reason: key);
+          expect(chip, isNot(isA<FilledButton>()), reason: key);
+          expect(
+            (chip as OutlinedButton).style?.backgroundColor?.resolve(enabled),
+            isNull,
+            reason: '$key has no fill, only its outline',
+          );
+        }
+      },
+    );
+
+    testWidgets('reserves 16 dp after the last chip and fades a clipped edge', (
+      tester,
+    ) async {
       setViewport(tester);
       await pumpBar(tester, buildBar(passages: recents));
 
-      for (final key in chipKeys) {
-        final size = tester.getSize(find.byKey(Key(key)));
-        expect(size.height, 48, reason: key);
-        expect(size.width, greaterThanOrEqualTo(48), reason: key);
-      }
-      final button = tester.getRect(find.byKey(const Key('last_opened_button')));
-      final chip = tester.getRect(find.byKey(const Key('recent_chip_0')));
-      expect(chip.top, button.top);
-      expect(chip.bottom, button.bottom);
+      final list = tester.widget<ListView>(
+        find.byKey(const Key('recent_chips_list')),
+      );
+      expect(
+        list.padding,
+        const EdgeInsetsDirectional.only(end: AppSpacing.lg),
+      );
+      expect(RecentPassagesBar.endPadding, 16);
+
+      final position = positionOf(tester);
+      expect(position.maxScrollExtent, greaterThan(0));
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+
+      final viewport = tester.getRect(
+        find.byKey(const Key('recent_chips_list')),
+      );
+      final lastChip = tester.getRect(find.byKey(const Key('recent_chip_3')));
+      expect(viewport.right - lastChip.right, closeTo(16, 0.5));
+      final fade = fadeOf(tester);
+      expect(fade.leading, isTrue);
+      expect(fade.trailing, isFalse);
     });
 
-    testWidgets('keeps the row and chips 48 dp tall at text scale 2.0 on 360 dp',
-        (tester) async {
-      setViewport(tester);
-      await pumpBar(tester, buildBar(passages: recents, textScale: 2.0));
+    testWidgets(
+      'keeps the row and chips 48 dp tall at text scale 2.0 on 360 dp',
+      (tester) async {
+        setViewport(tester);
+        await pumpBar(tester, buildBar(passages: recents, textScale: 2.0));
 
-      expect(tester.takeException(), isNull);
-      for (final key in chipKeys) {
-        final size = tester.getSize(find.byKey(Key(key)));
-        expect(size.height, 48, reason: key);
-        expect(size.width, greaterThanOrEqualTo(48), reason: key);
-      }
-    });
+        expect(tester.takeException(), isNull);
+        for (final key in chipKeys) {
+          final size = tester.getSize(find.byKey(Key(key)));
+          expect(size.height, 48, reason: key);
+          expect(size.width, greaterThanOrEqualTo(48), reason: key);
+        }
+      },
+    );
 
     testWidgets('fades only the edges clipped by the viewport', (tester) async {
       setViewport(tester);
@@ -483,91 +556,98 @@ void main() {
       );
     });
 
-    testWidgets('snaps to the next chip after a slow drag past 20% and taps open',
-        (tester) async {
-      setViewport(tester);
-      RecentPassage? opened;
-      await pumpBar(
-        tester,
-        buildBar(passages: recents, onOpen: (passage) => opened = passage),
-      );
+    testWidgets(
+      'snaps to the next chip after a slow drag past 20% and taps open',
+      (tester) async {
+        setViewport(tester);
+        RecentPassage? opened;
+        await pumpBar(
+          tester,
+          buildBar(passages: recents, onOpen: (passage) => opened = passage),
+        );
 
-      final snaps = snapOffsetsOf(tester);
-      expect(snaps.length, greaterThanOrEqualTo(2));
-      final gap = snaps[1] - snaps[0];
-      expect(gap, greaterThan(80));
+        final snaps = snapOffsetsOf(tester);
+        expect(snaps.length, greaterThanOrEqualTo(2));
+        final gap = snaps[1] - snaps[0];
+        expect(gap, greaterThan(80));
 
-      // 50% of the gap plus the touch slop; slow steps and a pause before the
-      // release keep the velocity far below the fling threshold.
-      await dragFromCenter(
-        tester,
-        total: Offset(-(gap * 0.5 + 24), 0),
-        steps: 12,
-        stepInterval: const Duration(milliseconds: 80),
-        pauseBeforeUp: const Duration(milliseconds: 200),
-      );
-      await tester.pumpAndSettle();
+        // 50% of the gap plus the touch slop; slow steps and a pause before the
+        // release keep the velocity far below the fling threshold.
+        await dragFromCenter(
+          tester,
+          total: Offset(-(gap * 0.5 + 24), 0),
+          steps: 12,
+          stepInterval: const Duration(milliseconds: 80),
+          pauseBeforeUp: const Duration(milliseconds: 200),
+        );
+        await tester.pumpAndSettle();
 
-      final position = positionOf(tester);
-      expect(position.pixels, closeTo(snaps[1], 1.5));
-      expect(fired, <String>['selection']);
+        final position = positionOf(tester);
+        expect(position.pixels, closeTo(snaps[1], 1.5));
+        expect(fired, <String>['selection']);
 
-      fired.clear();
-      await tester.tap(find.byKey(const Key('recent_chip_0')));
-      await tester.pump();
-      expect(opened, recents[1]);
-      expect(fired, <String>['selection']);
-    });
+        fired.clear();
+        await tester.tap(find.byKey(const Key('recent_chip_0')));
+        await tester.pump();
+        expect(opened, recents[1]);
+        expect(fired, <String>['selection']);
+      },
+    );
 
-    testWidgets('returns to the resting snap below the threshold without haptic',
-        (tester) async {
-      setViewport(tester);
-      RecentPassage? opened;
-      await pumpBar(
-        tester,
-        buildBar(passages: recents, onOpen: (passage) => opened = passage),
-      );
+    testWidgets(
+      'returns to the resting snap below the threshold without haptic',
+      (tester) async {
+        setViewport(tester);
+        RecentPassage? opened;
+        await pumpBar(
+          tester,
+          buildBar(passages: recents, onOpen: (passage) => opened = passage),
+        );
 
-      final snaps = snapOffsetsOf(tester);
-      final gap = snaps[1] - snaps[0];
+        final snaps = snapOffsetsOf(tester);
+        final gap = snaps[1] - snaps[0];
 
-      // About 8% of the gap plus the touch slop: stays under the threshold.
-      await dragFromCenter(
-        tester,
-        total: Offset(-(gap * 0.08 + 20), 0),
-        steps: 6,
-        stepInterval: const Duration(milliseconds: 80),
-        pauseBeforeUp: const Duration(milliseconds: 200),
-      );
-      await tester.pumpAndSettle();
+        // About 8% of the gap plus the touch slop: stays under the threshold.
+        await dragFromCenter(
+          tester,
+          total: Offset(-(gap * 0.08 + 20), 0),
+          steps: 6,
+          stepInterval: const Duration(milliseconds: 80),
+          pauseBeforeUp: const Duration(milliseconds: 200),
+        );
+        await tester.pumpAndSettle();
 
-      expect(positionOf(tester).pixels, closeTo(0, 1.5));
-      expect(fired, isEmpty);
-      expect(opened, isNull);
-    });
+        expect(positionOf(tester).pixels, closeTo(0, 1.5));
+        expect(fired, isEmpty);
+        expect(opened, isNull);
+      },
+    );
 
-    testWidgets('fling advances one snap and fires exactly one selection haptic',
-        (tester) async {
-      setViewport(tester);
-      await pumpBar(tester, buildBar(passages: recents));
+    testWidgets(
+      'fling advances one snap and fires exactly one selection haptic',
+      (tester) async {
+        setViewport(tester);
+        await pumpBar(tester, buildBar(passages: recents));
 
-      final snaps = snapOffsetsOf(tester);
-      expect(snaps.length, greaterThanOrEqualTo(2));
+        final snaps = snapOffsetsOf(tester);
+        expect(snaps.length, greaterThanOrEqualTo(2));
 
-      await dragFromCenter(
-        tester,
-        total: const Offset(-90, 0),
-        steps: 6,
-        stepInterval: const Duration(milliseconds: 16),
-      );
-      await tester.pumpAndSettle();
+        await dragFromCenter(
+          tester,
+          total: const Offset(-90, 0),
+          steps: 6,
+          stepInterval: const Duration(milliseconds: 16),
+        );
+        await tester.pumpAndSettle();
 
-      expect(positionOf(tester).pixels, closeTo(snaps[1], 1.5));
-      expect(fired, <String>['selection']);
-    });
+        expect(positionOf(tester).pixels, closeTo(snaps[1], 1.5));
+        expect(fired, <String>['selection']);
+      },
+    );
 
-    testWidgets('reduced motion jumps to the snap without a settle animation',
-        (tester) async {
+    testWidgets('reduced motion jumps to the snap without a settle animation', (
+      tester,
+    ) async {
       setViewport(tester);
       await pumpBar(tester, buildBar(passages: recents, reduceMotion: true));
 
@@ -589,8 +669,9 @@ void main() {
       expect(fired, <String>['selection']);
     });
 
-    testWidgets('tapping the latest button opens it with a tap haptic',
-        (tester) async {
+    testWidgets('tapping the latest button opens it with a tap haptic', (
+      tester,
+    ) async {
       setViewport(tester);
       RecentPassage? opened;
       await pumpBar(
@@ -606,8 +687,9 @@ void main() {
       expect(fired, <String>['tap']);
     });
 
-    testWidgets('shows only the latest button when history has one passage',
-        (tester) async {
+    testWidgets('shows only the latest button when history has one passage', (
+      tester,
+    ) async {
       setViewport(tester);
       await pumpBar(tester, buildBar(passages: recents.take(1).toList()));
 

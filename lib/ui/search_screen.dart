@@ -26,6 +26,7 @@ import 'search_notifier.dart';
 import 'tabular_figures.dart';
 import 'typography.dart';
 import 'widgets/list_motion.dart';
+import 'widgets/recent_passages_bar.dart';
 import 'widgets/responsive_container.dart';
 
 /// Non-blocking search screen supporting both scripture references and
@@ -104,6 +105,10 @@ class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _textController;
   late final FocusNode _searchFocusNode;
   late final ScrollController _scrollController;
+  final ScrollController _filterScrollController = ScrollController();
+  bool _filterLeading = false;
+  bool _filterTrailing = false;
+  bool _filterEdgesScheduled = false;
   late SearchNotifier _notifier;
   late BibleTranslation _loadedTranslation;
 
@@ -164,6 +169,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _scrollController
       ..removeListener(_handleScroll)
       ..dispose();
+    _filterScrollController.dispose();
     _searchFocusNode.dispose();
     _textController.dispose();
     _notifier.dispose();
@@ -178,6 +184,45 @@ class _SearchScreenState extends State<SearchScreen> {
     if (position.pixels >= position.maxScrollExtent - 200) {
       _notifier.loadMore();
     }
+  }
+
+  bool _handleFilterNotification(Notification notification) {
+    final ScrollMetrics? metrics = switch (notification) {
+      ScrollNotification(:final metrics) => metrics,
+      ScrollMetricsNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    if (metrics != null && metrics.axis == Axis.horizontal) {
+      _scheduleFilterEdgesSync();
+    }
+    return false;
+  }
+
+  /// Measures the horizontally scrolled filter row after layout and fades
+  /// whichever edge is clipped, matching the records filter row.
+  void _scheduleFilterEdgesSync() {
+    if (_filterEdgesScheduled) return;
+    _filterEdgesScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _filterEdgesScheduled = false;
+      if (!mounted || !_filterScrollController.hasClients) return;
+      final ScrollPosition position = _filterScrollController.position;
+      if (!position.hasContentDimensions || !position.hasViewportDimension) {
+        return;
+      }
+      const double edgeTolerance = 0.5;
+      final double maxExtent = position.maxScrollExtent;
+      final double pixels = position.pixels;
+      final bool leading = pixels > edgeTolerance;
+      final bool trailing = maxExtent > 0 && pixels < maxExtent - edgeTolerance;
+      if (leading == _filterLeading && trailing == _filterTrailing) {
+        return;
+      }
+      setState(() {
+        _filterLeading = leading;
+        _filterTrailing = trailing;
+      });
+    });
   }
 
   void _editSearchQuery() {
@@ -307,78 +352,96 @@ class _SearchScreenState extends State<SearchScreen> {
                       },
                     ),
                   ),
-                  SizedBox(
-                    height: 48,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      children: <Widget>[
-                        Center(
-                          child: HapticPress(
-                            child: ChoiceChip(
-                              key: const Key('search_mode_auto'),
-                              label: const Text('Авто'),
-                              selected: state.mode == SearchMode.auto,
-                              onSelected: (_) =>
-                                  _notifier.setMode(SearchMode.auto),
-                            ),
+                  NotificationListener<Notification>(
+                    onNotification: _handleFilterNotification,
+                    child: RecentChipsFade(
+                      key: const Key('search_filter_fade'),
+                      leading: _filterLeading,
+                      trailing: _filterTrailing,
+                      fadeWidth: RecentPassagesBar.fadeWidth,
+                      child: SizedBox(
+                        height: 48,
+                        child: SingleChildScrollView(
+                          key: const Key('search_filter_scroll'),
+                          controller: _filterScrollController,
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Center(
-                          child: HapticPress(
-                            child: ChoiceChip(
-                              key: const Key('search_mode_text'),
-                              label: const Text('Текст'),
-                              selected: state.mode == SearchMode.text,
-                              onSelected: (_) =>
-                                  _notifier.setMode(SearchMode.text),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Center(
-                          child: HapticPress(
-                            child: ChoiceChip(
-                              key: const Key('search_mode_reference'),
-                              label: const Text('Ссылка'),
-                              selected: state.mode == SearchMode.reference,
-                              onSelected: (_) =>
-                                  _notifier.setMode(SearchMode.reference),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Center(
-                          child: HapticPress(
-                            child: FilterChip(
-                              key: const Key('search_word_forms_chip'),
-                              label: const Text('Все формы слова'),
-                              selected: state.allWordForms,
-                              onSelected: _notifier.setAllWordForms,
-                            ),
-                          ),
-                        ),
-                        for (final scope in SearchScope.values) ...<Widget>[
-                          const SizedBox(width: 8),
-                          Center(
-                            child: HapticPress(
-                              child: ChoiceChip(
-                                key: Key('search_scope_${scope.name}'),
-                                label: Text(switch (scope) {
-                                  SearchScope.all => 'Вся Библия',
-                                  SearchScope.oldTestament => 'Евр. Писания',
-                                  SearchScope.newTestament => 'Греч. Писания',
-                                }),
-                                selected: state.scope == scope,
-                                onSelected: (_) => _notifier.setScope(scope),
+                          child: Row(
+                            children: <Widget>[
+                              Center(
+                                child: HapticPress(
+                                  child: ChoiceChip(
+                                    key: const Key('search_mode_auto'),
+                                    label: const Text('Авто'),
+                                    selected: state.mode == SearchMode.auto,
+                                    onSelected: (_) =>
+                                        _notifier.setMode(SearchMode.auto),
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              Center(
+                                child: HapticPress(
+                                  child: ChoiceChip(
+                                    key: const Key('search_mode_text'),
+                                    label: const Text('Текст'),
+                                    selected: state.mode == SearchMode.text,
+                                    onSelected: (_) =>
+                                        _notifier.setMode(SearchMode.text),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Center(
+                                child: HapticPress(
+                                  child: ChoiceChip(
+                                    key: const Key('search_mode_reference'),
+                                    label: const Text('Ссылка'),
+                                    selected:
+                                        state.mode == SearchMode.reference,
+                                    onSelected: (_) =>
+                                        _notifier.setMode(SearchMode.reference),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Center(
+                                child: HapticPress(
+                                  child: FilterChip(
+                                    key: const Key('search_word_forms_chip'),
+                                    label: const Text('Все формы слова'),
+                                    selected: state.allWordForms,
+                                    onSelected: _notifier.setAllWordForms,
+                                  ),
+                                ),
+                              ),
+                              for (final scope
+                                  in SearchScope.values) ...<Widget>[
+                                const SizedBox(width: 8),
+                                Center(
+                                  child: HapticPress(
+                                    child: ChoiceChip(
+                                      key: Key('search_scope_${scope.name}'),
+                                      label: Text(switch (scope) {
+                                        SearchScope.all => 'Вся Библия',
+                                        SearchScope.oldTestament =>
+                                          'Евр. Писания',
+                                        SearchScope.newTestament =>
+                                          'Греч. Писания',
+                                      }),
+                                      selected: state.scope == scope,
+                                      onSelected: (_) =>
+                                          _notifier.setScope(scope),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ],
+                        ),
+                      ),
                     ),
                   ),
                   const Divider(height: 1),

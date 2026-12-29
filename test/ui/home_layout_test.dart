@@ -36,7 +36,7 @@ void main() {
     final placeholder = tester.widget<Text>(displayFinder);
 
     expect(placeholder.data, 'Код книги');
-    expect(placeholder.style?.fontSize, theme.textTheme.titleLarge?.fontSize);
+    expect(placeholder.style?.fontSize, theme.textTheme.titleMedium?.fontSize);
     expect(placeholder.style?.fontWeight, FontWeight.w500);
     expect(placeholder.style?.color, theme.colorScheme.onSurfaceVariant);
 
@@ -49,7 +49,7 @@ void main() {
     expect(value.data!.toLowerCase(), 'матфея');
     expect(value.style?.fontSize, theme.textTheme.displaySmall?.fontSize);
     expect(value.style?.fontWeight, FontWeight.w700);
-    expect(value.style?.color, theme.colorScheme.onSurface);
+    expect(value.style?.color, theme.colorScheme.primary);
     expect(
       value.style!.fontSize!,
       greaterThan(placeholder.style!.fontSize!),

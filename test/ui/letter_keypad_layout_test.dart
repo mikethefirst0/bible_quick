@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/models/book.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
+import 'package:bib_go/ui/widgets/key_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,7 +57,11 @@ void main() {
       expect(backspace.left, greaterThan(three.left));
       // Exactly four rows of larger keys (56 dp tall).
       expect(keyA.height, 56);
-      expect(backspace.top - keyA.top, closeTo(3 * keyA.height + 3 * 6, 0.01));
+      expect(
+        backspace.top - keyA.top,
+        closeTo(3 * keyA.height + 3 * AppKeyStyle.gap, 0.01),
+      );
+      expect(AppKeyStyle.gap, 8);
     },
   );
 

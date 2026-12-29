@@ -139,14 +139,13 @@ void main() {
       findsOneWidget,
     );
 
+    await tester.ensureVisible(find.byKey(const Key('tab_bookmarks')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab_bookmarks')));
     await tester.pumpAndSettle();
     await restore();
     expect(find.text('Всё из файла уже есть: 1'), findsOneWidget);
-    expect(
-      (await tester.runAsync(repository.listBibleRecords))!,
-      hasLength(1),
-    );
+    expect((await tester.runAsync(repository.listBibleRecords))!, hasLength(1));
 
     await tester.tap(find.byKey(const Key('export_study_data_button')));
     await tester.pumpAndSettle();

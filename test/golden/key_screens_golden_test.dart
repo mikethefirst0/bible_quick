@@ -238,6 +238,18 @@ void main() {
               RecentPassage(bookId: 40, chapter: 6, verse: 33, openedAt: 2000),
               RecentPassage(bookId: 19, chapter: 19, verse: 1, openedAt: 1000),
             ],
+            loadRecentVerseText: (RecentPassage passage) async {
+              for (final Verse verse in _seedVerses) {
+                if (verse.bookId == passage.bookId &&
+                    verse.chapter == passage.chapter &&
+                    verse.verse == passage.verse) {
+                  return verse.text;
+                }
+              }
+              return null;
+            },
+            // Recent shortcuts are active on the real home screen.
+            onOpenRecent: (_) {},
             // Same everyday destinations the app wires on the home screen:
             // search and notebook buttons plus the overflow menu.
             onToggleTranslation: () {},
@@ -249,6 +261,9 @@ void main() {
             onOpenSettings: () {},
             onCheckUpdates: () {},
             onOpenAbout: () {},
+            // Trailing hero-card actions, wired exactly as on the real home.
+            onOpenReference: (_) {},
+            onToggleBookGrid: () {},
           ),
         );
         // The watercolour paper pattern is a real asset image; decode it in

@@ -122,7 +122,7 @@ void main() {
     });
 
     testWidgets(
-      'shows compact translation label in the header with full name in tooltip',
+      'shows readable translation name in the header with full name in tooltip',
       (WidgetTester tester) async {
         setPhoneViewport(tester);
 
@@ -135,9 +135,16 @@ void main() {
         expect(
           find.descendant(
             of: title,
-            matching: find.text(BibleTranslation.nwt.shortLabel),
+            matching: find.text(BibleTranslation.nwt.shortName),
           ),
           findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: title,
+            matching: find.text(BibleTranslation.nwt.shortLabel),
+          ),
+          findsNothing,
         );
         expect(
           find.descendant(
@@ -155,7 +162,7 @@ void main() {
           BibleTranslation.nwt.displayName,
         );
 
-        // Switching the translation updates the compact header label.
+        // Switching the translation updates the readable header label.
         final synBooks = localizeBooksForTranslation(
           allBooks,
           BibleTranslation.synodal,
@@ -174,7 +181,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const Key('app_title_translation')),
-            matching: find.text(BibleTranslation.synodal.shortLabel),
+            matching: find.text(BibleTranslation.synodal.shortName),
           ),
           findsOneWidget,
         );

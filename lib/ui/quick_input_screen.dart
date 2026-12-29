@@ -1,7 +1,10 @@
 import 'extended_mode_notifier.dart';
 
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart'
+    show BoxConstraints, RenderObject, RenderProxyBox, TextBaseline;
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,9 +36,11 @@ import 'typography.dart';
 import 'widgets/book_code_scheme_card.dart';
 import 'widgets/book_codes_sheet.dart';
 import 'widgets/expressive_press.dart';
+import 'widgets/last_read_preview.dart';
 import 'widgets/letter_keypad.dart';
 import 'widgets/metallic_shimmer.dart';
 import 'widgets/numeric_keypad.dart';
+import 'widgets/paper_pattern_background.dart';
 import 'widgets/recent_passages_bar.dart';
 import 'widgets/responsive_container.dart';
 import 'widgets/app_surface_motion.dart';
@@ -60,6 +65,7 @@ class QuickInputScreen extends StatefulWidget {
     required this.books,
     this.maxVersesByChapter = const <({int bookId, int chapter}), int>{},
     this.recentPassages = const <RecentPassage>[],
+    this.loadRecentVerseText,
     this.autoOpenVerse = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
@@ -100,6 +106,10 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Up to 5 recently opened Bible passages (newest first).
   final List<RecentPassage> recentPassages;
+
+  /// Loads the verse text of a recent passage for the home last-read card.
+  /// Returns `null` when the verse is not available locally.
+  final Future<String?> Function(RecentPassage passage)? loadRecentVerseText;
 
   /// Advanced mode: pick the book by its canonical number (1 = Бытие).
   final bool bookNumberInput;
@@ -200,6 +210,18 @@ class QuickInputScreen extends StatefulWidget {
 /// digit (e.g. `1` in a chapter with 10+ verses).
 const Duration ambiguousVerseExtraDelay = Duration(milliseconds: 650);
 
+/// Header height budget at text scale 1.0 (recent bar, input card and the
+/// collapsed scheme card) used to size the home last-read card so the input
+/// block always stays pinned to the keypad.
+const double kHomeHeaderBudget = 192.0;
+
+/// Largest share of the free area above the keypad the last-read card may
+/// take on tall screens and tablets.
+const double kHomePreviewAreaShare = 0.62;
+
+/// Minimum free space above the header budget needed to show the home hint.
+const double kHomeHintMinRoom = 40.0;
+
 class _QuickInputScreenState extends State<QuickInputScreen> {
   late InputControllerNotifier _notifier;
   late List<String> _letters;
@@ -219,10 +241,71 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   /// the automatic expand/collapse when the user starts or clears a code.
   bool _hadCodePrefix = false;
 
+  /// Text of the newest recent passage for the home last-read card.
+  String? _lastReadText;
+
+  /// Identity of the passage the current [_lastReadText] belongs to.
+  String? _lastReadKey;
+
+  /// Whether the last-read lookup has settled (prevents a hint flash while
+  /// the verse text is still loading).
+  bool _lastReadResolved = true;
+
+  /// Monotonic token used to drop stale async verse loads.
+  int _lastReadRequest = 0;
+
   @override
   void initState() {
     super.initState();
     _initController();
+    _syncLastReadPreview();
+  }
+
+  /// Loads the verse text for the newest recent passage when the passage or
+  /// the active translation changes.
+  void _syncLastReadPreview() {
+    final passages = widget.recentPassages;
+    final loader = widget.loadRecentVerseText;
+    if (passages.isEmpty || loader == null) {
+      _lastReadRequest++;
+      _lastReadKey = null;
+      _lastReadText = null;
+      _lastReadResolved = true;
+      return;
+    }
+    final latest = passages.first;
+    final key =
+        '${widget.activeTranslation.id}|${latest.bookId}:${latest.chapter}'
+        ':${latest.verse}|${latest.openedAt}';
+    if (key == _lastReadKey) {
+      return;
+    }
+    _lastReadKey = key;
+    _lastReadResolved = false;
+    final request = ++_lastReadRequest;
+    loader(latest).then(
+      (text) {
+        if (!mounted || request != _lastReadRequest) {
+          return;
+        }
+        final trimmed = text?.trim();
+        setState(() {
+          _lastReadText = (trimmed == null || trimmed.isEmpty)
+              ? null
+              : trimmed;
+          _lastReadResolved = true;
+        });
+      },
+      onError: (Object _) {
+        if (!mounted || request != _lastReadRequest) {
+          return;
+        }
+        setState(() {
+          _lastReadText = null;
+          _lastReadResolved = true;
+        });
+      },
+    );
   }
 
   void _initController() {
@@ -289,10 +372,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       _cancelAutoOpen();
       _notifier.dispose();
       _initController();
+      _syncLastReadPreview();
       return;
     }
     if (!identical(oldWidget.maxVersesByChapter, widget.maxVersesByChapter)) {
       _notifier.updateMaxVersesByChapter(widget.maxVersesByChapter);
+    }
+    if (oldWidget.recentPassages != widget.recentPassages ||
+        oldWidget.loadRecentVerseText != widget.loadRecentVerseText) {
+      _syncLastReadPreview();
     }
   }
 
@@ -686,12 +774,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                           padding: const EdgeInsets.all(AppSpacing.xs),
                           child: Icon(
                             Icons.auto_stories_rounded,
-                            size: 26,
+                            size: AppIconSize.standard,
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       Flexible(
                         child: Tooltip(
                           message: widget.activeTranslation.displayName,
@@ -717,18 +805,37 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                                   ),
                                   switchInCurve: AppMotion.defaultEffectsCurve,
                                   switchOutCurve: AppMotion.defaultEffectsCurve,
-                                  child: Text(
-                                    widget.activeTranslation.shortLabel,
+                                  // The bar names the translation in plain
+                                  // words; the compact code badge stays in
+                                  // the reader and sheets.
+                                  child: Row(
                                     key: ValueKey<String>(
                                       widget.activeTranslation.id,
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          color: colorScheme.onSurface,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Flexible(
+                                        child: Text(
+                                          widget.activeTranslation.shortName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: colorScheme.onSurface,
+                                              ),
                                         ),
+                                      ),
+                                      if (_hasTranslationAction) ...<Widget>[
+                                        const SizedBox(width: AppSpacing.xs),
+                                        Icon(
+                                          Icons.expand_more_rounded,
+                                          key: const Key('app_title_chevron'),
+                                          size: AppIconSize.standard,
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ),
                               ),
@@ -746,6 +853,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                             IconButton(
                               key: const Key('quick_add_bookmark_button'),
                               tooltip: 'Добавить закладку',
+                              iconSize: AppIconSize.standard,
                               constraints: const BoxConstraints(
                                 minWidth: 48,
                                 minHeight: 48,
@@ -764,16 +872,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   children: <Widget>[
                     if (showBackgroundImage)
                       Positioned.fill(
-                        child: IgnorePointer(
-                          child: Opacity(
-                            opacity: 0.35,
-                            child: Image.asset(
-                              widget.backgroundAssetPath!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
-                          ),
+                        child: PaperPatternBackground(
+                          key: const Key('home_background_pattern'),
+                          assetPath: widget.backgroundAssetPath!,
                         ),
                       ),
                     SafeArea(
@@ -827,6 +928,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         IconButton(
           key: const Key('open_search_button'),
           tooltip: 'Поиск',
+          iconSize: AppIconSize.standard,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.search_rounded),
           onPressed: () {
@@ -838,6 +940,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         IconButton(
           key: const Key('open_notebook_button'),
           tooltip: 'Записи',
+          iconSize: AppIconSize.standard,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.edit_rounded),
           onPressed: () {
@@ -849,6 +952,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         PopupMenuButton<_MoreMenuAction>(
           key: const Key('app_more_menu'),
           tooltip: 'Меню',
+          iconSize: AppIconSize.standard,
           icon: const Icon(Icons.more_vert_rounded),
           onOpened: _cancelAutoOpen,
           onSelected: (action) {
@@ -942,6 +1046,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         IconButton(
           key: const Key('reimport_epub_button'),
           tooltip: 'Импорт EPUB',
+          iconSize: AppIconSize.standard,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.file_upload_rounded),
           onPressed: widget.onImportEpub,
@@ -958,24 +1063,27 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     final display = state.formattedDisplay;
     final hasValue = display.isNotEmpty;
     final placeholder = widget.bookGridInput ? 'Книга' : 'Код книги';
-    // Hero input: a real reference is the largest, boldest text on the screen,
-    // while the placeholder stays muted and smaller so it never competes.
+    final surfaces = AppSurfaces.of(context);
+    // Hero input: a real reference is the largest, boldest text on the screen
+    // and carries the accent colour, while the placeholder drops to a
+    // secondary weight so it never competes with the app bar title.
     final valueStyle = hasValue
         ? theme.textTheme.displaySmall?.copyWith(
             fontWeight: FontWeight.w700,
-            color: colorScheme.onSurface,
+            color: colorScheme.primary,
           )
-        : theme.textTheme.titleLarge?.copyWith(
+        : theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w500,
             color: colorScheme.onSurfaceVariant,
           );
     return Card(
-      elevation: 0,
-      color: colorScheme.surfaceContainerHighest,
+      elevation: AppElevation.raised,
+      color: surfaces.raised,
+      surfaceTintColor: AppPalette.transparent,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
-          AppSpacing.xs,
+          AppSpacing.md,
           AppSpacing.xs,
           AppSpacing.lg,
         ),
@@ -983,119 +1091,133 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+              child: Text(
+                _phaseLabel(state),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            // Trailing actions share the title line and sit on its alphabetic
+            // baseline, so the card reads as one hero block instead of a
+            // toolbar stacked above the input.
             Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: <Widget>[
                 Expanded(
-                  child: Text(
-                    _phaseLabel(state),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.md),
+                    child: Text(
+                      hasValue ? display : placeholder,
+                      key: const Key('input_display_text'),
+                      maxLines: 2,
+                      softWrap: true,
+                      overflow: TextOverflow.ellipsis,
+                      style: valueStyle.withTabularFigures,
                     ),
                   ),
                 ),
                 if (hasInput)
-                  IconButton(
-                    key: const Key('clear_input_button'),
-                    onPressed: _handleClearAll,
-                    tooltip: 'Очистить',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
+                  _BaselineIconSlot(
+                    child: IconButton(
+                      key: const Key('clear_input_button'),
+                      onPressed: _handleClearAll,
+                      tooltip: 'Очистить',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.close_rounded),
                     ),
-                    icon: const Icon(Icons.close_rounded),
                   )
                 else if (widget.onOpenReference != null)
-                  IconButton(
-                    key: const Key('paste_reference_button'),
-                    onPressed: _openClipboardReference,
-                    tooltip: 'Открыть ссылку из буфера обмена',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
+                  _BaselineIconSlot(
+                    child: IconButton(
+                      key: const Key('paste_reference_button'),
+                      onPressed: _openClipboardReference,
+                      tooltip: 'Открыть ссылку из буфера обмена',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.content_paste_go_rounded),
                     ),
-                    icon: const Icon(Icons.content_paste_go_rounded),
                   ),
                 if (!hasInput && widget.onToggleBookGrid != null)
                   // One tap between letter keys and the book list.
-                  IconButton(
-                    key: const Key('input_mode_toggle_button'),
-                    onPressed: () {
-                      AppHaptics.selection();
-                      widget.onToggleBookGrid!();
-                    },
-                    tooltip: widget.bookGridInput
-                        ? 'Буквенная клавиатура'
-                        : 'Список книг',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    icon: Icon(
-                      widget.bookGridInput
-                          ? Icons.keyboard_alt_rounded
-                          : Icons.apps_rounded,
+                  _BaselineIconSlot(
+                    child: IconButton(
+                      key: const Key('input_mode_toggle_button'),
+                      onPressed: () {
+                        AppHaptics.selection();
+                        widget.onToggleBookGrid!();
+                      },
+                      tooltip: widget.bookGridInput
+                          ? 'Буквенная клавиатура'
+                          : 'Список книг',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: Icon(
+                        widget.bookGridInput
+                            ? Icons.keyboard_alt_rounded
+                            : Icons.apps_rounded,
+                      ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    hasValue ? display : placeholder,
-                    key: const Key('input_display_text'),
-                    maxLines: 2,
-                    softWrap: true,
-                    overflow: TextOverflow.ellipsis,
-                    style: valueStyle.withTabularFigures,
-                  ),
-                  if (state.phase == InputPhase.selectingBook &&
-                      state.livePreview.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 4),
-                    Text(
-                      state.livePreview,
-                      key: const Key('live_preview_text'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(
-                            color: colorScheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                          )
-                          .withTabularFigures,
-                    ),
-                  ],
-                  if (state.errorMessage != null) ...<Widget>[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.sm,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        borderRadius: AppRadii.smallAll,
-                      ),
-                      child: Text(
-                        state.errorMessage!,
-                        key: const Key('input_error_text'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onErrorContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+            if (state.phase == InputPhase.selectingBook &&
+                state.livePreview.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.md),
+                child: Text(
+                  state.livePreview,
+                  key: const Key('live_preview_text'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      )
+                      .withTabularFigures,
+                ),
               ),
-            ),
+            ],
+            if (state.errorMessage != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.md),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    borderRadius: AppRadii.smallAll,
+                  ),
+                  child: Text(
+                    state.errorMessage!,
+                    key: const Key('input_error_text'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onErrorContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1361,6 +1483,61 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           );
   }
 
+  /// Top block of the idle home screen: the last-read verse card when the
+  /// newest recent passage has text, otherwise a calm one-line hint. The card
+  /// grows with the free area above the keypad, so tall phones and tablets do
+  /// not keep a dead gap between the top of the screen and the input block;
+  /// when there is not enough room the panel is dropped and the header keeps
+  /// the whole area.
+  List<Widget> _buildHomeTopPreview(
+    double areaHeight,
+    ThemeData theme,
+    ColorScheme colorScheme,
+  ) {
+    if (!_lastReadResolved) {
+      return const <Widget>[];
+    }
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
+    final headerBudget = kHomeHeaderBudget * scale;
+    final latest = widget.recentPassages.isEmpty
+        ? null
+        : widget.recentPassages.first;
+    final text = _lastReadText;
+    if (latest != null && text != null) {
+      final cardHeight = math.min(
+        math.min(
+          areaHeight - headerBudget - AppSpacing.lg,
+          areaHeight * kHomePreviewAreaShare,
+        ),
+        kLastReadPreviewMaxHeight,
+      );
+      if (cardHeight >= kLastReadPreviewMinHeight) {
+        return <Widget>[
+          SizedBox(
+            height: cardHeight,
+            child: LastReadPreview(
+              reference: _formatRecentLabel(latest),
+              verseText: text,
+              onTap: widget.onOpenRecent == null
+                  ? null
+                  : () => widget.onOpenRecent!(latest),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ];
+      }
+      // A last-read verse exists but the area is too short for the card.
+      return const <Widget>[];
+    }
+    if (areaHeight - headerBudget >= kHomeHintMinRoom) {
+      return const <Widget>[
+        LastReadHint(),
+        SizedBox(height: AppSpacing.lg),
+      ];
+    }
+    return const <Widget>[];
+  }
+
   Widget _buildMobileBody({
     required ThemeData theme,
     required ColorScheme colorScheme,
@@ -1368,36 +1545,29 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     required bool hasInput,
   }) {
     final isGrid = _gridStep(state) != null;
-    final header = SingleChildScrollView(
-      key: const Key('quick_input_scroll'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (widget.collectingVerseList)
-            _buildCollectBanner(theme, colorScheme),
-          if (widget.recentPassages.isNotEmpty) ...<Widget>[
-            RecentPassagesBar(
-              recentPassages: widget.recentPassages,
-              formatLabel: _formatRecentLabel,
-              onOpenRecent: widget.onOpenRecent,
-            ),
-            const SizedBox(height: 4),
-          ],
-          StaggeredEntrance(
-            index: 1,
-            child: _buildInputCard(
-              theme: theme,
-              colorScheme: colorScheme,
-              state: state,
-              hasInput: hasInput,
-            ),
-          ),
-          const SizedBox(height: 4),
-          _buildHintOrCandidatePanel(state),
-          const SizedBox(height: 4),
-        ],
+    final headerChildren = <Widget>[
+      if (widget.collectingVerseList) _buildCollectBanner(theme, colorScheme),
+      if (widget.recentPassages.isNotEmpty) ...<Widget>[
+        RecentPassagesBar(
+          recentPassages: widget.recentPassages,
+          formatLabel: _formatRecentLabel,
+          onOpenRecent: widget.onOpenRecent,
+        ),
+        const SizedBox(height: 4),
+      ],
+      StaggeredEntrance(
+        index: 1,
+        child: _buildInputCard(
+          theme: theme,
+          colorScheme: colorScheme,
+          state: state,
+          hasInput: hasInput,
+        ),
       ),
-    );
+      const SizedBox(height: 4),
+      _buildHintOrCandidatePanel(state),
+      const SizedBox(height: 4),
+    ];
     final keypad = StaggeredEntrance(
       index: 3,
       // Tile grids scroll by themselves and use the full height.
@@ -1413,42 +1583,69 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         AppSpacing.sm,
       ),
       child: LayoutBuilder(
-        builder: (context, box) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: isGrid
-              ? <Widget>[
-                  // Tile grids: the header is capped at 40% and the grid
-                  // takes everything below it.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
-                    child: header,
-                  ),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: keypad,
+        builder: (context, box) {
+          if (isGrid) {
+            // Tile grids: the header is capped at 40% and the grid takes
+            // everything below it.
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+                  child: SingleChildScrollView(
+                    key: const Key('quick_input_scroll'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: headerChildren,
                     ),
                   ),
-                ]
-              : <Widget>[
-                  // Keys: the header sits directly above the keypad and the
-                  // whole group is anchored to the bottom, so tall phones do
-                  // not keep a dead gap between the input and the keyboard.
-                  Flexible(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: header,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: box.maxHeight * 0.62,
-                    ),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
                     child: keypad,
                   ),
-                ],
-        ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              // Keys: the header sits directly above the keypad and the
+              // whole block is anchored to the bottom, so tall phones do
+              // not keep a dead gap between the input and the keyboard.
+              // The free area above it carries the last-read verse card.
+              Flexible(
+                child: LayoutBuilder(
+                  builder: (context, area) => Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SingleChildScrollView(
+                      key: const Key('quick_input_scroll'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (!hasInput && !widget.collectingVerseList)
+                            ..._buildHomeTopPreview(
+                              area.maxHeight,
+                              theme,
+                              colorScheme,
+                            ),
+                          ...headerChildren,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: box.maxHeight * 0.62),
+                child: keypad,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1514,7 +1711,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             (
               key: const Key('rail_dest_translation'),
               icon: Icons.translate_rounded,
-              label: widget.activeTranslation.shortLabel,
+              label: widget.activeTranslation.shortName,
               action: _handleTranslationAction,
             ),
           if (widget.onImportEpub != null)
@@ -1737,3 +1934,34 @@ class _SelectedBookChipBar extends StatelessWidget {
 
 /// Tile grids of the «выбор книги из списка» mode.
 enum _GridStep { book, chapter, verse }
+
+/// Reports the midpoint of its 48dp action slot (the icon centre) as the
+/// alphabetic baseline, so a baseline-aligned [Row] puts the trailing icon on
+/// the title baseline even when the title wraps to a second line.
+class _BaselineIconSlot extends SingleChildRenderObjectWidget {
+  const _BaselineIconSlot({required Widget super.child});
+
+  static const double baseline = 24;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBaselineIconSlot();
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderBaselineIconSlot renderObject,
+  ) {}
+}
+
+class _RenderBaselineIconSlot extends RenderProxyBox {
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      _BaselineIconSlot.baseline;
+
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => _BaselineIconSlot.baseline;
+}

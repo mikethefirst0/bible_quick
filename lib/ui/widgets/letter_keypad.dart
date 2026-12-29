@@ -42,7 +42,8 @@ class LetterKeypad extends StatelessWidget {
 
   static const int _columns = 5;
   static const int _compactColumns = 6;
-  static const double _compactMinWidth = 318.0;
+  // Six columns need 6 * 48 dp keys plus 5 * 8 dp gaps to keep 48 dp targets.
+  static const double _compactMinWidth = 328.0;
   static const List<String> _bookDigits = <String>['1', '2', '3'];
   static const String _backspaceCell = '\u232B';
   static const int _letterSlots = 20;
@@ -57,8 +58,8 @@ class LetterKeypad extends StatelessWidget {
         // Six compact columns whenever the width allows.
         final useSixColumns = constraints.maxWidth >= _compactMinWidth;
         final columns = useSixColumns ? _compactColumns : _columns;
-        final horizontalGap = useSixColumns ? 6.0 : 8.0;
-        final verticalGap = 6.0;
+        const horizontalGap = AppKeyStyle.gap;
+        const verticalGap = AppKeyStyle.gap;
         const keyHeight = 56.0;
         final letterStyle = theme.textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w600,
@@ -195,7 +196,7 @@ class LetterKeypad extends StatelessWidget {
                     : null,
                 style: AppKeyStyle.button(
                   context,
-                  accent: true,
+                  kind: AppKeyKind.accent,
                   // The long press has its own AppHaptics.longPress();
                   // Material's Feedback.forLongPress would duplicate it.
                   enableFeedback: false,
@@ -249,7 +250,7 @@ class LetterKeypad extends StatelessWidget {
                 onPressed: enabled ? () => onCharPressed(label) : null,
                 style: AppKeyStyle.button(
                   context,
-                  accent: isDigit,
+                  kind: isDigit ? AppKeyKind.secondary : AppKeyKind.neutral,
                   minimumSize: Size(48, height),
                   borderRadius: AppRadii.mediumAll,
                   textStyle: style,

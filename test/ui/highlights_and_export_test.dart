@@ -229,6 +229,8 @@ void main() {
     expect(_hasTabularFigures(tester.widget<Text>(noteTitle).style), isTrue);
 
     // Switch to Выделения tab
+    await tester.ensureVisible(find.byKey(const Key('tab_highlights')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tab_highlights')));
     await tester.pumpAndSettle();
     final highlightTile = find.byKey(

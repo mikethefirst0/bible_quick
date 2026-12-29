@@ -109,6 +109,13 @@ abstract final class AppPalette {
   /// Surface level 2 — inputs, keys and chips that invite touch.
   static const Color paperControl = Color(0xFFE6D8BF);
 
+  /// Deliberate secondary key surface on paper (gilded parchment for the
+  /// quick-jump digit keys of the letter keypad, E4).
+  static const Color paperKeySecondary = Color(0xFFEDD9AC);
+
+  /// Text and icons drawn on top of [paperKeySecondary].
+  static const Color onPaperKeySecondary = Color(0xFF3A2A0C);
+
   /// Panel tone between the page and raised cards.
   static const Color paperPanel = Color(0xFFF7F0E4);
 
@@ -133,6 +140,13 @@ abstract final class AppPalette {
 
   /// Surface level 2 — dark inputs, keys and chips.
   static const Color umberControl = Color(0xFF32281A);
+
+  /// Deliberate secondary key surface on umber (deep gilt bronze for the
+  /// quick-jump digit keys of the letter keypad, E4).
+  static const Color umberKeySecondary = Color(0xFF3C2D17);
+
+  /// Text and icons drawn on top of [umberKeySecondary].
+  static const Color onUmberKeySecondary = Color(0xFFF5E3BB);
 
   /// Dark panel tone between the page and raised cards.
   static const Color umberPanel = Color(0xFF1B150D);
@@ -395,6 +409,43 @@ abstract final class AppRadii {
   static const BorderRadius sheetAll = BorderRadius.all(Radius.circular(sheet));
   static const BorderRadius sheetTop = BorderRadius.vertical(
     top: Radius.circular(sheet),
+  );
+}
+
+/// Standard sizes for chrome icons, so one bar never mixes weights/sizes.
+abstract final class AppIconSize {
+  /// 24 dp — app bar and toolbar icons.
+  static const double standard = AppSpacing.xxl;
+}
+
+/// Decorative watercolour wave sheet behind the idle home page (E6).
+///
+/// The waves are a quiet paper cue, never a layer under content: the sheet
+/// sits at a low opacity and fades to fully transparent before the content
+/// block (recent chips, input card, keypad) begins, so text drawn on the page
+/// keeps its contrast.
+abstract final class AppBackgroundPattern {
+  /// Peak opacity of the wave sheet over the page (was 0.35 before E6).
+  static const double opacity = 0.16;
+
+  /// Fraction of the decorated height where the dissolve starts.
+  static const double fadeStart = 0.08;
+
+  /// Fraction of the decorated height where the sheet is fully transparent.
+  static const double fadeEnd = 0.32;
+
+  /// Vertical dissolve applied with [BlendMode.dstIn]: opaque down to
+  /// [fadeStart], transparent from [fadeEnd] to the bottom edge.
+  static const LinearGradient fadeMask = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: <Color>[
+      Color(0xFFFFFFFF),
+      Color(0xFFFFFFFF),
+      Color(0x00FFFFFF),
+      Color(0x00FFFFFF),
+    ],
+    stops: <double>[0.0, fadeStart, fadeEnd, 1.0],
   );
 }
 
