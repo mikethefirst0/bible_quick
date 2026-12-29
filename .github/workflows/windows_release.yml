@@ -46,7 +46,7 @@ jobs:
       - name: Analyze & run tests
         run: |
           dart analyze
-          flutter test
+          flutter test --exclude-tags golden
 
       - name: Build Windows release binary
         run: flutter build windows --release

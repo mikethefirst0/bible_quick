@@ -1,3 +1,7 @@
+// Goldens are rendered on the dev machine (Windows); CI excludes them.
+@Tags(<String>['golden'])
+library;
+
 import 'dart:async';
 import 'dart:io';
 

@@ -22,7 +22,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart analyze
-      - run: flutter test
+      - run: flutter test --exclude-tags golden
 
   release-apk:
     needs: verify
