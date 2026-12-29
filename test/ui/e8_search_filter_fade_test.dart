@@ -38,10 +38,7 @@ void main() {
     });
   }
 
-  Future<void> pumpSearch(
-    WidgetTester tester, {
-    double textScale = 1.0,
-  }) async {
+  Future<void> pumpSearch(WidgetTester tester, {double textScale = 1.0}) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.goldLightTheme(),
@@ -60,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('filter chips fade the clipped edge and reserve 12 dp', (
+  testWidgets('mode chips keep the 16 dp gutter with a pinned filter button', (
     tester,
   ) async {
     setViewport(tester, 360, 800);
@@ -68,59 +65,85 @@ void main() {
 
     final scrollFinder = find.byKey(const Key('search_filter_scroll'));
     final scroll = tester.widget<SingleChildScrollView>(scrollFinder);
-    final resolvedPadding = scroll.padding!.resolve(TextDirection.ltr);
-    expect(resolvedPadding.left, AppSpacing.md);
-    expect(resolvedPadding.right, AppSpacing.md);
+    expect(scroll.padding, EdgeInsets.zero);
 
     final fadeFinder = find.byKey(const Key('search_filter_fade'));
-    var fade = tester.widget<RecentChipsFade>(fadeFinder);
+    final fade = tester.widget<RecentChipsFade>(fadeFinder);
     expect(fade.fadeWidth, RecentPassagesBar.fadeWidth);
     expect(fade.leading, isFalse);
-    expect(fade.trailing, isTrue);
 
     final autoChip = find.byKey(const Key('search_mode_auto'));
-    expect(tester.getRect(autoChip).left, closeTo(AppSpacing.md, 0.6));
-
-    final controller = scroll.controller!;
-    expect(controller.position.maxScrollExtent, greaterThan(0));
-    controller.jumpTo(controller.position.maxScrollExtent);
-    await tester.pumpAndSettle();
-
-    fade = tester.widget<RecentChipsFade>(fadeFinder);
-    expect(fade.leading, isTrue);
-    expect(fade.trailing, isFalse);
+    expect(tester.getRect(autoChip).left, closeTo(AppSpacing.lg, 0.6));
 
     final viewport = tester.getRect(scrollFinder);
     final chips = find.descendant(
       of: scrollFinder,
       matching: find.byType(ChoiceChip),
     );
-    var lastRight = 0.0;
+    expect(chips, findsNWidgets(3));
     for (var i = 0; i < chips.evaluate().length; i++) {
-      final rect = tester.getRect(chips.at(i));
-      lastRight = math.max(lastRight, rect.right);
+      expect(tester.widget<ChoiceChip>(chips.at(i)).showCheckmark, isFalse);
     }
-    expect(viewport.right - lastRight, closeTo(AppSpacing.md, 0.6));
+    expect(find.byKey(const Key('search_word_forms_chip')), findsNothing);
+    expect(find.byKey(const Key('search_scope_all')), findsNothing);
+
+    final controller = scroll.controller!;
+    final hasOverflow = controller.position.maxScrollExtent > 0;
+    expect(fade.trailing, hasOverflow);
+    if (!hasOverflow) {
+      var lastRight = 0.0;
+      for (var i = 0; i < chips.evaluate().length; i++) {
+        final rect = tester.getRect(chips.at(i));
+        expect(rect.left, greaterThanOrEqualTo(viewport.left - 0.6));
+        expect(rect.right, lessThanOrEqualTo(viewport.right + 0.6));
+        lastRight = math.max(lastRight, rect.right);
+      }
+      expect(viewport.right - lastRight, greaterThanOrEqualTo(0));
+    }
+
+    final filterButton = find.byKey(const Key('search_filters_button'));
+    final buttonRect = tester.getRect(filterButton);
+    expect(buttonRect.width, greaterThanOrEqualTo(48));
+    expect(buttonRect.height, greaterThanOrEqualTo(48));
+    expect(buttonRect.right, closeTo(360 - AppSpacing.lg, 0.6));
+    expect(viewport.right, lessThan(buttonRect.left));
+
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('filter chips row stays overflow-free at text scale 2.0', (
-    tester,
-  ) async {
-    setViewport(tester, 360, 800);
-    await pumpSearch(tester, textScale: 2.0);
+  testWidgets(
+    'mode chips row fades and scrolls only when scaled beyond width',
+    (tester) async {
+      setViewport(tester, 360, 800);
+      await pumpSearch(tester, textScale: 2.0);
 
-    expect(find.byKey(const Key('search_filter_scroll')), findsOneWidget);
-    final fade = tester.widget<RecentChipsFade>(
-      find.byKey(const Key('search_filter_fade')),
-    );
-    expect(fade.trailing, isTrue);
+      expect(find.byKey(const Key('search_filter_scroll')), findsOneWidget);
+      var fade = tester.widget<RecentChipsFade>(
+        find.byKey(const Key('search_filter_fade')),
+      );
+      expect(fade.trailing, isTrue);
 
-    await tester.drag(
-      find.byKey(const Key('search_filter_scroll')),
-      const Offset(-300, 0),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-  });
+      final scroll = tester.widget<SingleChildScrollView>(
+        find.byKey(const Key('search_filter_scroll')),
+      );
+      expect(scroll.controller!.position.maxScrollExtent, greaterThan(0));
+
+      await tester.drag(
+        find.byKey(const Key('search_filter_scroll')),
+        const Offset(-300, 0),
+      );
+      await tester.pumpAndSettle();
+      fade = tester.widget<RecentChipsFade>(
+        find.byKey(const Key('search_filter_fade')),
+      );
+      expect(fade.leading, isTrue);
+
+      final filterButton = find.byKey(const Key('search_filters_button'));
+      expect(
+        tester.getRect(filterButton).right,
+        closeTo(360 - AppSpacing.lg, 0.6),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -182,6 +182,7 @@ class AppSettings {
     this.bookGridInput = false,
     this.shimmerAnimations = false,
     this.hapticsEnabled = true,
+    this.frequentBooksExpanded = false,
   });
 
   /// Restores settings from SQLite `app_settings` string key-value rows.
@@ -239,6 +240,7 @@ class AppSettings {
       bookGridInput: parseBool(map[_keyBookGridInput], false),
       shimmerAnimations: parseBool(map[_keyShimmerAnimations], false),
       hapticsEnabled: parseBool(map[_keyHapticsEnabled], true),
+      frequentBooksExpanded: parseBool(map[_keyFrequentBooksExpanded], false),
     );
   }
 
@@ -286,6 +288,7 @@ class AppSettings {
   static const String _keyShimmerAnimations =
       'shimmer_animations_v2'; // v2: default flipped to off
   static const String _keyHapticsEnabled = 'haptics_enabled';
+  static const String _keyFrequentBooksExpanded = 'frequent_books_expanded';
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;
@@ -348,6 +351,9 @@ class AppSettings {
   /// Semantic haptic feedback on taps, saves and long presses (on by default).
   final bool hapticsEnabled;
 
+  /// Whether the «Частые» panel in the book picker is open (closed by default).
+  final bool frequentBooksExpanded;
+
   /// Copy with reading-appearance values (font size, line spacing, typeface)
   /// restored to their defaults; other preferences are kept.
   AppSettings withDefaultReadingAppearance() => copyWith(
@@ -385,6 +391,7 @@ class AppSettings {
     bool? bookGridInput,
     bool? shimmerAnimations,
     bool? hapticsEnabled,
+    bool? frequentBooksExpanded,
   }) {
     return AppSettings(
       fontSize: fontSize != null ? clampFontSize(fontSize) : this.fontSize,
@@ -407,6 +414,8 @@ class AppSettings {
       bookGridInput: bookGridInput ?? this.bookGridInput,
       shimmerAnimations: shimmerAnimations ?? this.shimmerAnimations,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+      frequentBooksExpanded:
+          frequentBooksExpanded ?? this.frequentBooksExpanded,
     );
   }
 
@@ -429,6 +438,7 @@ class AppSettings {
       _keyBookGridInput: bookGridInput.toString(),
       _keyShimmerAnimations: shimmerAnimations.toString(),
       _keyHapticsEnabled: hapticsEnabled.toString(),
+      _keyFrequentBooksExpanded: frequentBooksExpanded.toString(),
     };
   }
 
@@ -451,7 +461,8 @@ class AppSettings {
         other.bookNumberInput == bookNumberInput &&
         other.bookGridInput == bookGridInput &&
         other.shimmerAnimations == shimmerAnimations &&
-        other.hapticsEnabled == hapticsEnabled;
+        other.hapticsEnabled == hapticsEnabled &&
+        other.frequentBooksExpanded == frequentBooksExpanded;
   }
 
   @override
@@ -472,6 +483,7 @@ class AppSettings {
     bookGridInput,
     shimmerAnimations,
     hapticsEnabled,
+    frequentBooksExpanded,
   );
 
   @override

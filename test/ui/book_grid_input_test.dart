@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:bib_go/domain/book_sections.dart';
 import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/input_controller.dart';
 import 'package:bib_go/domain/models/app_settings.dart';
@@ -18,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   late List<Book> allBooks;
   setUpAll(() {
+    sqfliteFfiInit();
     allBooks = parseBooksCsv(File('assets/books.csv').readAsStringSync());
   });
 
@@ -29,6 +31,37 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'AppSettingsNotifier owns grid/number modes and persists them',
+    () async {
+      final db = await BibleDatabase.openInMemory(factory: databaseFactoryFfi);
+      addTearDown(db.close);
+      final notifier = AppSettingsNotifier(BibleRepository(db));
+      addTearDown(notifier.dispose);
+
+      await notifier.setBookNumberInput(true);
+      expect(notifier.value.bookNumberInput, isTrue);
+      expect(notifier.value.bookGridInput, isFalse);
+
+      // Enabling the book list switches the number input off.
+      await notifier.setBookGridInput(true);
+      expect(notifier.value.bookGridInput, isTrue);
+      expect(notifier.value.bookNumberInput, isFalse);
+
+      await notifier.toggleBookGridInput();
+      expect(notifier.value.bookGridInput, isFalse);
+      await notifier.toggleBookGridInput();
+      expect(notifier.value.bookGridInput, isTrue);
+
+      // A fresh notifier loads the saved mode back from SQLite.
+      final reloaded = AppSettingsNotifier(BibleRepository(db));
+      addTearDown(reloaded.dispose);
+      await reloaded.load();
+      expect(reloaded.value.bookGridInput, isTrue);
+      expect(reloaded.value.bookNumberInput, isFalse);
+    },
+  );
 
   testWidgets('grid shows all 66 books; tap book then chapter:verse opens', (
     tester,
@@ -150,9 +183,8 @@ void main() {
             onOpenReference: (ref) {
               Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(
-                  builder: (_) => Scaffold(
-                    body: Center(child: Text('verse ${ref.verse}')),
-                  ),
+                  builder: (_) =>
+                      Scaffold(body: Center(child: Text('verse ${ref.verse}'))),
                 ),
               );
             },
@@ -283,11 +315,36 @@ void main() {
       expect(rect.top, greaterThanOrEqualTo(0), reason: 'book $id');
       expect(rect.bottom, lessThanOrEqualTo(915), reason: 'book $id');
     }
-    // Rows end flush: the last tile of a full row touches the right padding.
+    // Seven columns fit at 412 dp: the first section (books 1–5) is one row
+    // of its own block, the whole history section (6–17) packs seven tiles
+    // into the first row flush with the grid edge. No section text labels
+    // take up tile space any more (H4).
     final first = tester.getRect(find.byKey(const Key('book_grid_tile_1')));
     final sixth = tester.getRect(find.byKey(const Key('book_grid_tile_6')));
-    expect(sixth.top, first.top);
-    expect(412 - sixth.right, closeTo(first.left, 6));
+    final twelfth = tester.getRect(find.byKey(const Key('book_grid_tile_12')));
+    final thirteenth = tester.getRect(
+      find.byKey(const Key('book_grid_tile_13')),
+    );
+    final grid = tester.getRect(find.byKey(const Key('book_grid_keypad')));
+    final sectionBlock = tester.getRect(
+      find.byKey(const Key('book_grid_section_pentateuch')),
+    );
+    for (var id = 1; id <= 5; id++) {
+      final rect = tester.getRect(find.byKey(Key('book_grid_tile_$id')));
+      expect(rect.top, first.top, reason: 'book $id shares the first row');
+    }
+    expect(sixth.top, greaterThan(first.bottom));
+    for (var id = 6; id <= 12; id++) {
+      final rect = tester.getRect(find.byKey(Key('book_grid_tile_$id')));
+      expect(rect.top, sixth.top, reason: 'book $id shares the history row');
+    }
+    expect(twelfth.right, closeTo(grid.right, 1));
+    expect(thirteenth.top, greaterThan(sixth.bottom));
+    expect(sectionBlock.left, closeTo(grid.left, 1));
+    for (final section in BookSection.values) {
+      final block = find.byKey(Key('book_grid_section_${section.name}'));
+      expect(block, findsOneWidget, reason: '${section.name} block');
+    }
   });
 
   testWidgets('part headings follow the translation', (tester) async {
@@ -425,47 +482,164 @@ void main() {
     await back();
     expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
-  testWidgets('toggle button on the input card switches letters and list', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(412, 915);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    final grid = ValueNotifier<bool>(false);
-    addTearDown(grid.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ValueListenableBuilder<bool>(
-          valueListenable: grid,
-          builder: (context, on, _) => QuickInputScreen(
-            books: allBooks,
-            bookGridInput: on,
-            onToggleBookGrid: () => grid.value = !grid.value,
+  testWidgets(
+    'input card toggle and settings switch share one persisted book-list mode',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final db = (await tester.runAsync(
+        () => BibleDatabase.openInMemory(factory: databaseFactoryFfi),
+      ))!;
+      addTearDown(() => tester.runAsync(db.close));
+      final notifier = AppSettingsNotifier(BibleRepository(db));
+      addTearDown(notifier.dispose);
+
+      // Same wiring as lib/main.dart: the input card toggle and the settings
+      // sheet both write through the one AppSettingsNotifier.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<AppSettings>(
+            valueListenable: notifier,
+            builder: (context, settings, _) => QuickInputScreen(
+              books: allBooks,
+              bookNumberInput: settings.bookNumberInput,
+              bookGridInput: settings.bookGridInput,
+              onToggleBookGrid: notifier.toggleBookGridInput,
+              onOpenSettings: () => showReaderSettingsSheet(context, notifier),
+            ),
           ),
         ),
-      ),
-    );
-    final toggle = find.byKey(const Key('input_mode_toggle_button'));
-    expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
-    expect(find.byTooltip('Список книг'), findsOneWidget);
+      );
 
-    await tester.tap(toggle);
-    await tester.pump();
-    expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
-    expect(find.byTooltip('Буквенная клавиатура'), findsOneWidget);
+      final toggle = find.byKey(const Key('input_mode_toggle_button'));
+      final grid = find.byKey(const Key('book_grid_keypad'));
+      final numberPad = find.byKey(const Key('book_number_keypad'));
+      bool gridSwitch() => tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('settings_book_grid_input_switch')),
+          )
+          .value;
+      bool numberSwitch() => tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('settings_book_number_input_switch')),
+          )
+          .value;
 
-    // While a book is chosen the same place holds the «очистить» button.
-    await tester.tap(find.byKey(const Key('book_grid_tile_1')));
-    await tester.pump();
-    expect(toggle, findsNothing);
-    expect(find.byKey(const Key('clear_input_button')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('clear_input_button')));
-    await tester.pump();
+      Future<void> openSettings() async {
+        await tester.tap(find.byKey(const Key('app_more_menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('menu_item_settings')));
+        await tester.pumpAndSettle();
+      }
 
-    await tester.tap(toggle);
-    await tester.pump();
-    expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
-  });
+      Future<void> closeSettings() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tapSwitch(String key) async {
+        final sw = find.byKey(Key(key));
+        expect(sw, findsOneWidget);
+        await tester.ensureVisible(sw);
+        await tester.pumpAndSettle();
+        await tester.tap(sw);
+        await tester.pumpAndSettle();
+      }
+
+      expect(grid, findsNothing);
+      expect(find.byTooltip('Список книг'), findsOneWidget);
+
+      // Button → setting: the card toggle turns the book list on, and the
+      // settings switch shows the very same value.
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(notifier.value.bookGridInput, isTrue);
+      expect(grid, findsOneWidget);
+      expect(find.byTooltip('Буквенная клавиатура'), findsOneWidget);
+      await openSettings();
+      expect(gridSwitch(), isTrue);
+      // Switch → home: turning it off in Settings returns the letter
+      // keyboard as soon as the sheet is closed.
+      await tapSwitch('settings_book_grid_input_switch');
+      expect(notifier.value.bookGridInput, isFalse);
+      await closeSettings();
+      expect(grid, findsNothing);
+      expect(find.byTooltip('Список книг'), findsOneWidget);
+
+      // The other direction: Settings turns the book list on, the card button
+      // flips the same setting back off (no second source of truth).
+      await openSettings();
+      await tapSwitch('settings_book_grid_input_switch');
+      expect(gridSwitch(), isTrue);
+      await closeSettings();
+      expect(grid, findsOneWidget);
+      expect(notifier.value.bookGridInput, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(notifier.value.bookGridInput, isFalse);
+      expect(grid, findsNothing);
+
+      // Back on; while a book is chosen the same slot holds «очистить».
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(grid, findsOneWidget);
+      await tester.tap(find.byKey(const Key('book_grid_tile_1')));
+      await tester.pump();
+      expect(toggle, findsNothing);
+      expect(find.byKey(const Key('clear_input_button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('clear_input_button')));
+      await tester.pump();
+      expect(toggle, findsOneWidget);
+
+      // «Ввод по номеру книги» and the book list exclude each other.
+      await openSettings();
+      expect(gridSwitch(), isTrue);
+      expect(numberSwitch(), isFalse);
+      await tapSwitch('settings_book_number_input_switch');
+      expect(notifier.value.bookNumberInput, isTrue);
+      expect(notifier.value.bookGridInput, isFalse);
+      expect(gridSwitch(), isFalse);
+      expect(numberSwitch(), isTrue);
+      await closeSettings();
+      expect(numberPad, findsOneWidget);
+      expect(grid, findsNothing);
+      // The card toggle leaves the number keypad for the book list.
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(notifier.value.bookGridInput, isTrue);
+      expect(notifier.value.bookNumberInput, isFalse);
+      expect(grid, findsOneWidget);
+      expect(numberPad, findsNothing);
+      await openSettings();
+      expect(gridSwitch(), isTrue);
+      expect(numberSwitch(), isFalse);
+      await closeSettings();
+
+      // Persistence: a fresh notifier reloaded from SQLite and a fresh home
+      // screen see the mode that was set from the input card.
+      await tester.pumpWidget(const SizedBox.shrink());
+      final reloaded = AppSettingsNotifier(BibleRepository(db));
+      addTearDown(reloaded.dispose);
+      await tester.runAsync(reloaded.load);
+      expect(reloaded.value.bookGridInput, isTrue);
+      expect(reloaded.value.bookNumberInput, isFalse);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<AppSettings>(
+            valueListenable: reloaded,
+            builder: (context, settings, _) => QuickInputScreen(
+              books: allBooks,
+              bookNumberInput: settings.bookNumberInput,
+              bookGridInput: settings.bookGridInput,
+              onToggleBookGrid: reloaded.toggleBookGridInput,
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+    },
+  );
   testWidgets('verse tiles: hold the first verse, tap the last, range opens', (
     tester,
   ) async {
@@ -525,27 +699,48 @@ void main() {
     expect(opened.last.endVerse, isNull);
     expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
-  testWidgets('frequent books get one row above the canon', (tester) async {
+  testWidgets('frequent books panel is collapsed until tapped', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+    var expanded = false;
+    late StateSetter setHarnessState;
     await tester.pumpWidget(
       MaterialApp(
-        home: QuickInputScreen(
-          books: allBooks,
-          bookGridInput: true,
-          // More than fits in one row: the rest is dropped, not wrapped.
-          frequentBookIds: const <int>[19, 43, 45, 40, 1, 23, 66, 58, 20],
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            setHarnessState = setState;
+            return QuickInputScreen(
+              books: allBooks,
+              bookGridInput: true,
+              // More than fits in one row: the rest is dropped, not wrapped.
+              frequentBookIds: const <int>[19, 43, 45, 40, 1, 23, 66, 58, 20],
+              frequentBooksExpanded: expanded,
+              onToggleFrequentBooks: () =>
+                  setHarnessState(() => expanded = !expanded),
+            );
+          },
         ),
       ),
     );
+    // Closed by default (H4): only the header with its chevron is shown.
     expect(find.byKey(const Key('book_grid_heading_frequent')), findsOneWidget);
+    final toggle = find.byKey(const Key('book_grid_frequent_toggle'));
+    expect(toggle, findsOneWidget);
+    expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
+    expect(find.byKey(const Key('book_grid_frequent_19')), findsNothing);
+    expect(find.byKey(const Key('book_grid_frequent_40')), findsNothing);
+
+    // The first tap opens the panel: one row above the canon.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
     final first = find.byKey(const Key('book_grid_frequent_19'));
     expect(first, findsOneWidget);
     final frequentTiles = find.byWidgetPredicate(
       (w) =>
           w.key is ValueKey<String> &&
-          (w.key! as ValueKey<String>).value.startsWith('book_grid_frequent_'),
+          RegExp(r'^book_grid_frequent_\d+$')
+              .hasMatch((w.key! as ValueKey<String>).value),
     );
     final rowTops = <double>{
       for (final e in frequentTiles.evaluate())
@@ -559,6 +754,15 @@ void main() {
       lessThan(tester.getTopLeft(find.byKey(const Key('book_grid_tile_1'))).dy),
     );
 
+    // A second tap closes it again.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('book_grid_frequent_19')), findsNothing);
+    expect(find.byKey(const Key('book_grid_heading_frequent')), findsOneWidget);
+
+    // Opened again, the tiles select a book as usual.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
     await tester.tap(first);
     await tester.pump();
     expect(find.byKey(const Key('chapter_grid_keypad')), findsOneWidget);

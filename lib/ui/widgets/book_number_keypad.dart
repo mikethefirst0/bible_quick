@@ -53,6 +53,7 @@ class BookNumberKeypad extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tone = AppKeyStyle.pressedTone(scheme);
+    final shadow = AppKeyStyle.pressedShadow(scheme);
     final allowed = BookNumberInput.allowedDigits(buffer);
     final book = _bookFor(BookNumberInput.bookNumber(buffer));
 
@@ -67,6 +68,7 @@ class BookNumberKeypad extends StatelessWidget {
             child: ExpressivePress(
               enabled: enabled,
               pressedTone: tone,
+              pressedShadow: shadow,
               toneBorderRadius: AppRadii.largeAll,
               child: SizedBox(
                 height: 56,
@@ -145,6 +147,7 @@ class BookNumberKeypad extends StatelessWidget {
                   child: ExpressivePress(
                     enabled: buffer.isNotEmpty,
                     pressedTone: tone,
+                    pressedShadow: shadow,
                     toneBorderRadius: AppRadii.largeAll,
                     child: SizedBox(
                       height: 56,
@@ -153,7 +156,7 @@ class BookNumberKeypad extends StatelessWidget {
                         onPressed: buffer.isEmpty ? null : onBackspace,
                         style: AppKeyStyle.button(
                           context,
-                          kind: AppKeyKind.accent,
+                          kind: AppKeyKind.action,
                           minimumSize: const Size(48, 56),
                         ),
                         child: const Icon(Icons.backspace_rounded, size: 24),

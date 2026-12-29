@@ -82,10 +82,13 @@ void main() {
           find.byKey(const Key('desktop_navigation_rail')),
           findsOneWidget,
         );
+        // G6: no idle scheme card on desktop either; the codes entry is the
+        // «Сокращения» button inside the input card (the rail keeps its own).
         expect(
           find.byKey(const Key('abbreviation_scheme_card')),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.byKey(const Key('input_codes_button')), findsOneWidget);
         expect(find.byKey(const Key('desktop_keyboard_hints')), findsOneWidget);
         expect(find.byKey(const Key('open_codes_help_button')), findsNothing);
 

@@ -34,4 +34,42 @@ class AppSettingsNotifier extends ValueNotifier<AppSettings> {
     value = next;
     await repository.saveSettings(next);
   }
+
+  /// Turns the «выбор книги из списка» mode on or off.
+  ///
+  /// This is the single source of truth for the book-picker toggle on the
+  /// input card and the matching switch in Settings. Enabling the book list
+  /// turns off «ввод по номеру книги», so the two advanced modes never stay
+  /// on together.
+  Future<void> setBookGridInput(bool enabled) => update(
+    value.copyWith(
+      bookGridInput: enabled,
+      bookNumberInput: enabled ? false : null,
+    ),
+  );
+
+  /// Turns the «ввод по номеру книги» mode on or off.
+  ///
+  /// Enabling it turns off «выбор книги из списка».
+  Future<void> setBookNumberInput(bool enabled) => update(
+    value.copyWith(
+      bookNumberInput: enabled,
+      bookGridInput: enabled ? false : null,
+    ),
+  );
+
+  /// Flips «выбор книги из списка»; used by the picker toggle on the input
+  /// card.
+  Future<void> toggleBookGridInput() => setBookGridInput(!value.bookGridInput);
+
+  /// Opens or closes the «Частые» panel in the book picker.
+  ///
+  /// The state is persisted with the other app settings, so the picker opens
+  /// with the same panel state on the next launch.
+  Future<void> setFrequentBooksExpanded(bool expanded) =>
+      update(value.copyWith(frequentBooksExpanded: expanded));
+
+  /// Flips the «Частые» panel; used by its chevron header in the book picker.
+  Future<void> toggleFrequentBooksExpanded() =>
+      setFrequentBooksExpanded(!value.frequentBooksExpanded);
 }

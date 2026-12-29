@@ -25,6 +25,7 @@ import 'recent_passages_notifier.dart';
 import 'search_notifier.dart';
 import 'tabular_figures.dart';
 import 'typography.dart';
+import 'widgets/app_surface_motion.dart';
 import 'widgets/list_motion.dart';
 import 'widgets/recent_passages_bar.dart';
 import 'widgets/responsive_container.dart';
@@ -281,6 +282,108 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  int _activeFilterCount(SearchState state) {
+    // allWordForms defaults to true, so only a deviation counts as an active
+    // filter and the quiet chrome badge stays hidden until the user changes it.
+    return (!state.allWordForms ? 1 : 0) +
+        (state.scope != SearchScope.all ? 1 : 0);
+  }
+
+  String _scopeLabel(SearchScope scope) => switch (scope) {
+    SearchScope.all => 'Вся Библия',
+    SearchScope.oldTestament => 'Евр. Писания',
+    SearchScope.newTestament => 'Греч. Писания',
+  };
+
+  Future<void> _openFiltersSheet() {
+    return showAppBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: ValueListenableBuilder<SearchState>(
+            valueListenable: _notifier,
+            builder: (context, state, _) {
+              final theme = Theme.of(context);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xl,
+                  AppSpacing.xs,
+                  AppSpacing.xl,
+                  AppSpacing.xxl,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Фильтры поиска',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'Форма слова',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: HapticPress(
+                        child: FilterChip(
+                          key: const Key('search_word_forms_chip'),
+                          label: const Text('Все формы слова'),
+                          selected: state.allWordForms,
+                          onSelected: _notifier.setAllWordForms,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    Text(
+                      'Область поиска',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: <Widget>[
+                        for (final scope in SearchScope.values)
+                          HapticPress(
+                            child: ChoiceChip(
+                              key: Key('search_scope_${scope.name}'),
+                              label: Text(_scopeLabel(scope)),
+                              selected: state.scope == scope,
+                              onSelected: (_) => _notifier.setScope(scope),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xxl),
+                    ExpressivePress(
+                      pressedScale: ExpressivePress.cardScale,
+                      child: FilledButton(
+                        key: const Key('search_filters_done'),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Готово'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   String _formatReferenceLabel(ReferenceQuery ref) {
     final base = '${ref.book.abbr} ${ref.chapter}';
     if (ref.verse == null) {
@@ -310,9 +413,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 children: <Widget>[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
+                      AppSpacing.lg,
                       AppSpacing.sm,
-                      AppSpacing.md,
+                      AppSpacing.lg,
                       AppSpacing.xs,
                     ),
                     child: TextField(
@@ -322,6 +425,11 @@ class _SearchScreenState extends State<SearchScreen> {
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: 'Мф 6:33 или слова из текста...',
+                        hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        prefixIconColor: colorScheme.onSurfaceVariant,
+                        suffixIconColor: colorScheme.onSurfaceVariant,
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: state.rawQuery.isNotEmpty
                             ? IconButton(
@@ -352,95 +460,109 @@ class _SearchScreenState extends State<SearchScreen> {
                       },
                     ),
                   ),
-                  NotificationListener<Notification>(
-                    onNotification: _handleFilterNotification,
-                    child: RecentChipsFade(
-                      key: const Key('search_filter_fade'),
-                      leading: _filterLeading,
-                      trailing: _filterTrailing,
-                      fadeWidth: RecentPassagesBar.fadeWidth,
-                      child: SizedBox(
-                        height: 48,
-                        child: SingleChildScrollView(
-                          key: const Key('search_filter_scroll'),
-                          controller: _filterScrollController,
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
+                  SizedBox(
+                    height: 48,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: NotificationListener<Notification>(
+                              onNotification: _handleFilterNotification,
+                              child: RecentChipsFade(
+                                key: const Key('search_filter_fade'),
+                                leading: _filterLeading,
+                                trailing: _filterTrailing,
+                                fadeWidth: RecentPassagesBar.fadeWidth,
+                                child: SingleChildScrollView(
+                                  key: const Key('search_filter_scroll'),
+                                  controller: _filterScrollController,
+                                  scrollDirection: Axis.horizontal,
+                                  padding: EdgeInsets.zero,
+                                  child: Row(
+                                    children: <Widget>[
+                                      Center(
+                                        child: HapticPress(
+                                          child: ChoiceChip(
+                                            key: const Key('search_mode_auto'),
+                                            showCheckmark: false,
+                                            label: const Text('Авто'),
+                                            selected:
+                                                state.mode == SearchMode.auto,
+                                            onSelected: (_) => _notifier
+                                                .setMode(SearchMode.auto),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Center(
+                                        child: HapticPress(
+                                          child: ChoiceChip(
+                                            key: const Key('search_mode_text'),
+                                            showCheckmark: false,
+                                            label: const Text('Текст'),
+                                            selected:
+                                                state.mode == SearchMode.text,
+                                            onSelected: (_) => _notifier
+                                                .setMode(SearchMode.text),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Center(
+                                        child: HapticPress(
+                                          child: ChoiceChip(
+                                            key: const Key(
+                                              'search_mode_reference',
+                                            ),
+                                            showCheckmark: false,
+                                            label: const Text('Ссылка'),
+                                            selected:
+                                                state.mode ==
+                                                SearchMode.reference,
+                                            onSelected: (_) => _notifier
+                                                .setMode(SearchMode.reference),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          child: Row(
-                            children: <Widget>[
-                              Center(
-                                child: HapticPress(
-                                  child: ChoiceChip(
-                                    key: const Key('search_mode_auto'),
-                                    label: const Text('Авто'),
-                                    selected: state.mode == SearchMode.auto,
-                                    onSelected: (_) =>
-                                        _notifier.setMode(SearchMode.auto),
+                          const SizedBox(width: AppSpacing.sm),
+                          Builder(
+                            builder: (context) {
+                              final activeCount = _activeFilterCount(state);
+                              return IconButton(
+                                key: const Key('search_filters_button'),
+                                tooltip: activeCount == 0
+                                    ? 'Фильтры поиска'
+                                    : 'Фильтры поиска: выбрано $activeCount',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                onPressed: _openFiltersSheet,
+                                icon: Badge.count(
+                                  count: activeCount,
+                                  isLabelVisible: activeCount > 0,
+                                  backgroundColor: colorScheme.primary,
+                                  textColor: colorScheme.onPrimary,
+                                  child: Icon(
+                                    Icons.tune_rounded,
+                                    color: activeCount > 0
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Center(
-                                child: HapticPress(
-                                  child: ChoiceChip(
-                                    key: const Key('search_mode_text'),
-                                    label: const Text('Текст'),
-                                    selected: state.mode == SearchMode.text,
-                                    onSelected: (_) =>
-                                        _notifier.setMode(SearchMode.text),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Center(
-                                child: HapticPress(
-                                  child: ChoiceChip(
-                                    key: const Key('search_mode_reference'),
-                                    label: const Text('Ссылка'),
-                                    selected:
-                                        state.mode == SearchMode.reference,
-                                    onSelected: (_) =>
-                                        _notifier.setMode(SearchMode.reference),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Center(
-                                child: HapticPress(
-                                  child: FilterChip(
-                                    key: const Key('search_word_forms_chip'),
-                                    label: const Text('Все формы слова'),
-                                    selected: state.allWordForms,
-                                    onSelected: _notifier.setAllWordForms,
-                                  ),
-                                ),
-                              ),
-                              for (final scope
-                                  in SearchScope.values) ...<Widget>[
-                                const SizedBox(width: 8),
-                                Center(
-                                  child: HapticPress(
-                                    child: ChoiceChip(
-                                      key: Key('search_scope_${scope.name}'),
-                                      label: Text(switch (scope) {
-                                        SearchScope.all => 'Вся Библия',
-                                        SearchScope.oldTestament =>
-                                          'Евр. Писания',
-                                        SearchScope.newTestament =>
-                                          'Греч. Писания',
-                                      }),
-                                      selected: state.scope == scope,
-                                      onSelected: (_) =>
-                                          _notifier.setScope(scope),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
+                              );
+                            },
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -493,7 +615,7 @@ class _SearchScreenState extends State<SearchScreen> {
         return Align(
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: ExpressivePress(
               pressedScale: ExpressivePress.cardScale,
               child: Card(
@@ -503,10 +625,23 @@ class _SearchScreenState extends State<SearchScreen> {
                   leading: const Icon(Icons.menu_book_rounded),
                   title: Text(
                     referenceTitle,
-                    style: AppTypography.reference(null),
+                    style: AppTypography.reference(theme.textTheme.titleMedium)
+                        .copyWith(
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
-                  subtitle: Text(parsed.book.name),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  subtitle: Text(
+                    parsed.book.name,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                   onTap: () =>
                       _openPassage(parsed.book, parsed.chapter, parsed.verse),
                 ),
@@ -549,7 +684,11 @@ class _SearchScreenState extends State<SearchScreen> {
         return ListView.separated(
           controller: _scrollController,
           itemCount: state.results.length + 1 + (showFooter ? 1 : 0),
-          separatorBuilder: (_, _) => const Divider(height: 1),
+          separatorBuilder: (_, _) => const Divider(
+            height: 1,
+            indent: AppSpacing.lg,
+            endIndent: AppSpacing.lg,
+          ),
           itemBuilder: (context, index) {
             if (index == 0) {
               return Padding(
@@ -558,12 +697,15 @@ class _SearchScreenState extends State<SearchScreen> {
                   AppSpacing.lg,
                   AppSpacing.md,
                   AppSpacing.lg,
-                  AppSpacing.sm,
+                  AppSpacing.xs,
                 ),
                 child: Text(
                   'Найдено стихов: ${state.totalCount}',
                   style: theme.textTheme.labelLarge
-                      ?.copyWith(color: colorScheme.onSurfaceVariant)
+                      ?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      )
                       .withTabularFigures,
                 ),
               );
@@ -655,7 +797,11 @@ class _SearchResultsSkeleton extends StatelessWidget {
         key: const Key('search_results_skeleton'),
         physics: const NeverScrollableScrollPhysics(),
         itemCount: _rowCount + 1,
-        separatorBuilder: (_, _) => const Divider(height: 1),
+        separatorBuilder: (_, _) => const Divider(
+          height: 1,
+          indent: AppSpacing.lg,
+          endIndent: AppSpacing.lg,
+        ),
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
@@ -663,7 +809,7 @@ class _SearchResultsSkeleton extends StatelessWidget {
                 AppSpacing.lg,
                 AppSpacing.md,
                 AppSpacing.lg,
-                AppSpacing.sm,
+                AppSpacing.xs,
               ),
               child: lineSlot(labelLine, 0.42),
             );
@@ -682,7 +828,7 @@ class _SearchResultsSkeleton extends StatelessWidget {
                 ],
               ),
             ),
-            trailing: const SkeletonBox(width: 24, height: 24),
+            trailing: const SkeletonBox(width: 20, height: 20),
           );
         },
       ),
@@ -726,8 +872,8 @@ class _SearchHitTile extends StatelessWidget {
         title: Text(
           '${hit.book.abbr} ${verse.chapter}:${verse.verse}',
           style: AppTypography.reference(
-            theme.textTheme.titleSmall,
-          ).copyWith(fontWeight: FontWeight.w700),
+            theme.textTheme.labelLarge,
+          ).copyWith(color: colorScheme.primary, fontWeight: FontWeight.w700),
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -738,7 +884,11 @@ class _SearchHitTile extends StatelessWidget {
             ),
           ),
         ),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          size: 20,
+          color: colorScheme.onSurfaceVariant,
+        ),
         onTap: () => onTap(hit),
       ),
     );

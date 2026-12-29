@@ -236,35 +236,26 @@ void main() {
       await pumpUntilFound(tester, find.byType(QuickInputScreen));
       await tester.pump();
 
-      // Latin keypad and English abbreviation scheme are active: M -> T -> 5:3 -> Открыть
-      final enScheme = find.byKey(const Key('abbreviation_scheme_card'));
-      expect(enScheme, findsOneWidget);
-      // D3: the idle scheme is collapsed by default; expand it to read it.
-      await tester.tap(find.byKey(const Key('scheme_toggle_button')));
-      await tester.pumpAndSettle();
-      for (final label in const <String>[
-        'M',
-        'T',
-        'Matthew',
-        'Mark',
-        'Micah',
-        'Malachi',
-      ]) {
-        expect(
-          find.descendant(of: enScheme, matching: find.text(label)),
-          findsOneWidget,
-        );
-      }
+      // Latin keypad is active and the idle scheme row is gone (G6): the codes
+      // entry is the «Сокращения» button inside the input card.
+      expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+      final enCodes = find.byKey(const Key('input_codes_button'));
+      expect(enCodes, findsOneWidget);
+      expect(
+        find.descendant(of: enCodes, matching: find.text('Сокращения')),
+        findsOneWidget,
+      );
 
       // The import result SnackBar floats over the bottom key row on phones;
       // drop it so the numeric keypad can be tapped.
       ScaffoldMessenger.of(
-        tester.element(enScheme),
+        tester.element(find.byType(QuickInputScreen)),
       ).removeCurrentSnackBar();
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('code_key_M')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('code_key_M')));
+      final enKeyM = find.byKey(const Key('code_key_M'));
+      expect(enKeyM, findsOneWidget);
+      await tester.tap(enKeyM);
       await tester.pump();
       await tester.tap(find.byKey(const Key('code_key_T')));
       await tester.pump();
@@ -311,7 +302,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Switch to Chuvash NWT (already imported in DB) -> Chuvash scheme + keypad with Ӳ
+      // Switch to Chuvash NWT (already imported in DB) -> Chuvash keypad with Ӳ
       await tester.tap(find.byKey(const Key('app_more_menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('menu_item_translation')));
@@ -320,15 +311,9 @@ void main() {
       await pumpUntilFound(tester, find.byKey(const Key('code_key_Ӳ')));
       await tester.pumpAndSettle();
 
-      final cvScheme = find.byKey(const Key('abbreviation_scheme_card'));
-      expect(cvScheme, findsOneWidget);
-      // D3: the idle scheme is collapsed by default; expand it to read it.
-      await tester.tap(find.byKey(const Key('scheme_toggle_button')));
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: cvScheme, matching: find.text('Матфей')),
-        findsOneWidget,
-      );
+      // G6: no idle scheme row here either; the codes button sits in the card.
+      expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+      expect(find.byKey(const Key('input_codes_button')), findsOneWidget);
 
       expect(find.byKey(const Key('code_key_Ӳ')), findsOneWidget);
       ScaffoldMessenger.of(tester.element(find.byType(QuickInputScreen)))

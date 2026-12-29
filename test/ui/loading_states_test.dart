@@ -364,8 +364,8 @@ void main() {
         expect(skeleton, findsNothing);
         final realCard = find.byKey(Key('record_card_$recordId'));
         expect(tester.getSize(realCard), skeletonSize);
-        final realList = tester.widget<ListView>(
-          find.ancestor(of: realCard, matching: find.byType(ListView)).first,
+        final realList = tester.widget<SliverPadding>(
+          find.ancestor(of: realCard, matching: find.byType(SliverPadding)).first,
         );
         expect(realList.padding, skeletonList.padding);
 

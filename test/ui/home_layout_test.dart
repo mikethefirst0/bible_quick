@@ -70,8 +70,13 @@ void main() {
   ) async {
     await pumpPhone(tester, size: const Size(386, 835));
 
-    final schemeCard = tester.getRect(
-      find.byKey(const Key('abbreviation_scheme_card')),
+    final inputCard = tester.getRect(
+      find
+          .ancestor(
+            of: find.byKey(const Key('input_display_text')),
+            matching: find.byType(Card),
+          )
+          .first,
     );
     final keypadTop = tester
         .getRect(find.byKey(const Key('code_key_А')))
@@ -79,10 +84,11 @@ void main() {
     final appBar = tester.getRect(find.byType(AppBar));
     final heroText = tester.getRect(find.byKey(const Key('input_display_text')));
 
-    // No dead middle space: the header group ends right where the keypad
-    // starts (only AppSpacing.sm plus the header's 4 dp trailing gap remain).
-    expect(keypadTop - schemeCard.bottom, lessThanOrEqualTo(12.5));
-    expect(keypadTop - schemeCard.bottom, greaterThanOrEqualTo(8));
+    // No dead middle space and no permanent scheme row (G6): the input card
+    // ends right above the keypad, separated only by the 12 dp group gap.
+    expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+    expect(keypadTop - inputCard.bottom, lessThanOrEqualTo(12.5));
+    expect(keypadTop - inputCard.bottom, greaterThanOrEqualTo(8));
     // The free space lives above the hero, not between input and keyboard.
     expect(heroText.top - appBar.bottom, greaterThan(100));
     // The keypad stays anchored to the bottom edge.
@@ -92,48 +98,40 @@ void main() {
     );
   });
 
-  testWidgets('D3: scheme is collapsible and live continuations auto-expand', (
+  testWidgets('G6: idle scheme row is gone; codes button and live continuations', (
     tester,
   ) async {
     await pumpPhone(tester);
 
-    final idle = find.byKey(const Key('abbreviation_scheme_card'));
-    expect(idle, findsOneWidget);
+    // The permanent idle «Схема ввода сокращений» row is gone. Its entry is
+    // the small «Сокращения» text button inside the input card.
+    expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+    expect(find.text('Схема ввода сокращений'), findsNothing);
+    expect(find.byKey(const Key('scheme_toggle_button')), findsNothing);
+    expect(find.byKey(const Key('scheme_all_books_button')), findsNothing);
+    final codesButton = find.byKey(const Key('input_codes_button'));
+    expect(codesButton, findsOneWidget);
     expect(
-      find.descendant(of: idle, matching: find.text('Схема ввода сокращений')),
+      find.descendant(of: codesButton, matching: find.text('Сокращения')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: idle, matching: find.text('Матфея')),
-      findsNothing,
-      reason: 'The idle scheme must start collapsed',
-    );
-    expect(find.byKey(const Key('scheme_all_books_button')), findsOneWidget);
+    expect(tester.getRect(codesButton).height, greaterThanOrEqualTo(48));
 
-    // Manual expand shows the branches, collapse hides them again.
-    await tester.tap(find.byKey(const Key('scheme_toggle_button')));
+    // The button opens the full abbreviations sheet.
+    await tester.tap(codesButton);
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: idle, matching: find.text('Матфея')),
-      findsOneWidget,
-    );
-    final expandedIdleHeight = tester.getRect(idle).height;
-
-    await tester.tap(find.byKey(const Key('scheme_toggle_button')));
+    expect(find.byKey(const Key('book_codes_list')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close_codes_sheet_button')));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: idle, matching: find.text('Матфея')),
-      findsNothing,
-    );
-    final collapsedIdleHeight = tester.getRect(idle).height;
-    expect(collapsedIdleHeight, lessThan(expandedIdleHeight));
-    expect(collapsedIdleHeight, greaterThanOrEqualTo(48));
+    expect(find.byKey(const Key('book_codes_list')), findsNothing);
 
-    // Typing a prefix switches to the continuation scheme, auto-expanded.
+    // Typing a prefix brings the live continuation scheme, auto-expanded, and
+    // takes the codes entry button away.
     await tester.tap(find.byKey(const Key('code_key_П')));
     await tester.pump();
     final cont = find.byKey(const Key('book_continuation_scheme_card'));
     expect(cont, findsOneWidget);
+    expect(find.byKey(const Key('input_codes_button')), findsNothing);
     expect(
       find.descendant(of: cont, matching: find.text('Псалмы')),
       findsOneWidget,
@@ -161,30 +159,37 @@ void main() {
       findsNothing,
     );
 
-    // ...and clearing the code returns to the collapsed idle scheme.
+    // ...and clearing the code returns to idle: no scheme row, the button is
+    // back inside the input card.
     await tester.tap(find.byKey(const Key('clear_input_button')));
     await tester.pump();
-    expect(idle, findsOneWidget);
-    expect(
-      find.descendant(of: idle, matching: find.text('Матфея')),
-      findsNothing,
-    );
+    expect(find.byKey(const Key('book_continuation_scheme_card')), findsNothing);
+    expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+    expect(codesButton, findsOneWidget);
   });
 
-  testWidgets('D3: collapsing the scheme on a small phone keeps it visible', (
+  testWidgets('G6: collapsing the continuation on a small phone keeps it visible', (
     tester,
   ) async {
     // Compact phone: expanding the 10-book continuation list overflows the
-    // header scroll area, while the collapsed header fits completely.
+    // header scroll area, while the collapsed header fits completely. The idle
+    // input card (with the «Сокращения» button inside it) always fits above
+    // the keypad — there is no scheme row in between (G6).
     await pumpPhone(tester, size: const Size(360, 640));
 
     final keypadTop = tester
         .getRect(find.byKey(const Key('code_key_А')))
         .top;
-    final idle = tester.getRect(
-      find.byKey(const Key('abbreviation_scheme_card')),
+    final inputCard = tester.getRect(
+      find
+          .ancestor(
+            of: find.byKey(const Key('input_display_text')),
+            matching: find.byType(Card),
+          )
+          .first,
     );
-    expect(idle.bottom, lessThanOrEqualTo(keypadTop));
+    expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+    expect(inputCard.bottom, lessThanOrEqualTo(keypadTop));
 
     await tester.tap(find.byKey(const Key('code_key_И')));
     await tester.pump();
@@ -216,15 +221,25 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
 
-    // The collapsed scheme header stays readable above the keypad.
-    final scheme = tester.getRect(
-      find.byKey(const Key('abbreviation_scheme_card')),
+    // The input card stays readable above the keypad; the «Сокращения» button
+    // lives inside the card and there is no separate scheme row (G6).
+    final inputCard = tester.getRect(
+      find
+          .ancestor(
+            of: find.byKey(const Key('input_display_text')),
+            matching: find.byType(Card),
+          )
+          .first,
     );
     final keypadTop = tester
         .getRect(find.byKey(const Key('code_key_А')))
         .top;
-    expect(scheme.bottom, lessThanOrEqualTo(keypadTop + 0.5));
-    expect(scheme.height, greaterThanOrEqualTo(48));
+    expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+    expect(inputCard.bottom, lessThanOrEqualTo(keypadTop + 0.5));
+    expect(inputCard.height, greaterThanOrEqualTo(48));
+    final codes = tester.getRect(find.byKey(const Key('input_codes_button')));
+    expect(codes.height, greaterThanOrEqualTo(48));
+    expect(codes.bottom, lessThanOrEqualTo(inputCard.bottom + 0.5));
 
     // Typing a real reference keeps the hero text on screen without overflow.
     await tester.tap(find.byKey(const Key('code_key_М')));

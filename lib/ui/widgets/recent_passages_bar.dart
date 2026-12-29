@@ -264,24 +264,38 @@ class RecentChipsFade extends StatelessWidget {
   }
 }
 
-/// Recent passage shortcuts shown above the home input (D6, refined by E3).
+/// Recent passage shortcuts shown above the home input (D6, E3, G2).
 ///
-/// The latest passage is an accent-toned button; up to four older passages
-/// follow as outlined chips. Every item is [height] (48 dp) tall. The row
-/// scrolls horizontally with [endPadding] after the last chip, fades its
-/// clipped edges with [RecentChipsFade] and settles on chip edges with
-/// [RecentSnapScrollPhysics]; each committed snap fires one selection haptic.
+/// When [showLatest] is true (default) the latest passage is a tonal-filled
+/// accent button and up to four older passages follow as outlined chips. With
+/// [showLatest] false the newest passage is skipped — the mobile home
+/// last-read card already opens it — and up to four older passages render as
+/// outlined chips under the same `recent_chip_*` keys. The visible pill of
+/// every item is [chipHeight] (40 dp) tall inside a [height] (48 dp) tap
+/// target, so the row reads calmer while every chip keeps the 48 dp Android
+/// touch target. The row scrolls horizontally with [endPadding] after the last
+/// chip, fades its clipped edges with [RecentChipsFade] and settles on chip
+/// edges with [RecentSnapScrollPhysics]; each committed snap fires one
+/// selection haptic.
 class RecentPassagesBar extends StatefulWidget {
   /// Creates a recent passages bar.
   const RecentPassagesBar({
     required this.recentPassages,
     required this.formatLabel,
     required this.onOpenRecent,
+    this.showLatest = true,
     super.key,
   });
 
-  /// Height of the bar: the latest button and every chip are this tall.
+  /// Height of the bar and of every chip's tap target (48 dp).
   static const double height = 48;
+
+  /// Visual height of the latest button and every chip (40 dp).
+  ///
+  /// The remaining [height] - [chipHeight] is split above and below the pill
+  /// as a padded tap target ([MaterialTapTargetSize.padded]), so the pill
+  /// looks lighter without shrinking the touch area below 48 dp.
+  static const double chipHeight = 40;
 
   /// Width of the fade at a clipped edge.
   static const double fadeWidth = AppSpacing.xxl;
@@ -289,7 +303,8 @@ class RecentPassagesBar extends StatefulWidget {
   /// Space reserved after the last chip so it never sits flush with the edge.
   static const double endPadding = AppSpacing.lg;
 
-  /// Recent passages, newest first. The first entry becomes the latest button.
+  /// Recent passages, newest first. The first entry becomes the latest button
+  /// when [showLatest] is true, and is always skipped for the older chips.
   final List<RecentPassage> recentPassages;
 
   /// Formats one recent passage into its chip label.
@@ -297,6 +312,11 @@ class RecentPassagesBar extends StatefulWidget {
 
   /// Called with the selected recent passage; null disables the controls.
   final ValueChanged<RecentPassage>? onOpenRecent;
+
+  /// Whether the newest passage is rendered as the leading accent button
+  /// («Последнее»). When false only older passages render; if there are none
+  /// the bar takes no space.
+  final bool showLatest;
 
   @override
   State<RecentPassagesBar> createState() => _RecentPassagesBarState();
@@ -335,68 +355,82 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
 
   @override
   Widget build(BuildContext context) {
-    final latest = widget.recentPassages.first;
-    final latestLabel = widget.formatLabel(latest);
+    final showLatest = widget.showLatest;
+    final latest = showLatest ? widget.recentPassages.first : null;
     final rest = widget.recentPassages
         .skip(1)
         .take(_maxChips)
         .toList(growable: false);
+    if (latest == null && rest.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final latestLabel = latest == null ? null : widget.formatLabel(latest);
     final enabled = widget.onOpenRecent != null;
     final reduceMotion = AppMotion.reduceMotionOf(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     final items = <Widget>[
-      KeyedSubtree(
-        key: _itemKey(0),
-        child: Semantics(
-          button: true,
-          label: 'Вернуться к последнему месту $latestLabel',
-          child: HapticPress(
-            kind: HapticKind.tap,
-            enabled: enabled,
-            child: ExpressivePress(
-              pressedScale: ExpressivePress.cardScale,
+      if (latest != null)
+        KeyedSubtree(
+          key: _itemKey(0),
+          child: Semantics(
+            button: true,
+            label: 'Вернуться к последнему месту $latestLabel',
+            child: HapticPress(
+              kind: HapticKind.tap,
               enabled: enabled,
-              child: FilledButton.tonalIcon(
-                key: const Key('last_opened_button'),
-                onPressed: enabled ? () => widget.onOpenRecent!(latest) : null,
-                style: ButtonStyle(
-                  minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
-                  padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
-                    EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: ExpressivePress(
+                pressedScale: ExpressivePress.cardScale,
+                enabled: enabled,
+                child: FilledButton.tonalIcon(
+                  key: const Key('last_opened_button'),
+                  onPressed: enabled
+                      ? () => widget.onOpenRecent!(latest)
+                      : null,
+                  style: ButtonStyle(
+                    minimumSize: const WidgetStatePropertyAll<Size>(
+                      Size(48, RecentPassagesBar.chipHeight),
+                    ),
+                    padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                      EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    visualDensity: VisualDensity.standard,
+                    backgroundColor: WidgetStateProperty.resolveWith<Color>((
+                      Set<WidgetState> states,
+                    ) {
+                      if (states.contains(WidgetState.disabled)) {
+                        return colorScheme.onSurface.withValues(alpha: 0.12);
+                      }
+                      return colorScheme.primaryContainer;
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith<Color>((
+                      Set<WidgetState> states,
+                    ) {
+                      if (states.contains(WidgetState.disabled)) {
+                        return colorScheme.onSurface.withValues(alpha: 0.38);
+                      }
+                      return colorScheme.onPrimaryContainer;
+                    }),
                   ),
-                  backgroundColor: WidgetStateProperty.resolveWith<Color>((
-                    Set<WidgetState> states,
-                  ) {
-                    if (states.contains(WidgetState.disabled)) {
-                      return colorScheme.onSurface.withValues(alpha: 0.12);
-                    }
-                    return colorScheme.primaryContainer;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith<Color>((
-                    Set<WidgetState> states,
-                  ) {
-                    if (states.contains(WidgetState.disabled)) {
-                      return colorScheme.onSurface.withValues(alpha: 0.38);
-                    }
-                    return colorScheme.onPrimaryContainer;
-                  }),
+                  icon: const Icon(Icons.history_rounded, size: 18),
+                  label: Text('Последнее: $latestLabel'),
                 ),
-                icon: const Icon(Icons.history_rounded, size: 18),
-                label: Text('Последнее: $latestLabel'),
               ),
             ),
           ),
         ),
-      ),
     ];
+    final firstChipSlot = latest == null ? 0 : 1;
     for (var i = 0; i < rest.length; i++) {
       final item = rest[i];
       final label = widget.formatLabel(item);
-      items.add(const SizedBox(width: AppSpacing.sm));
+      if (items.isNotEmpty) {
+        items.add(const SizedBox(width: AppSpacing.sm));
+      }
       items.add(
         KeyedSubtree(
-          key: _itemKey(i + 1),
+          key: _itemKey(i + firstChipSlot),
           child: HapticPress(
             kind: HapticKind.selection,
             enabled: enabled,
@@ -407,10 +441,12 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
                 key: Key('recent_chip_$i'),
                 onPressed: enabled ? () => widget.onOpenRecent!(item) : null,
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(48, 48),
+                  minimumSize: const Size(48, RecentPassagesBar.chipHeight),
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
                   ),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  visualDensity: VisualDensity.standard,
                 ),
                 child: Text(label),
               ),

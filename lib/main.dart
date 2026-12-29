@@ -1267,14 +1267,11 @@ class _AppRootState extends State<_AppRoot> {
                       autoOpenVerse: settings.autoOpenVerse,
                       bookNumberInput: settings.bookNumberInput,
                       bookGridInput: settings.bookGridInput,
-                      onToggleBookGrid: () => _settingsNotifier!.update(
-                        settings.copyWith(
-                          bookGridInput: !settings.bookGridInput,
-                          bookNumberInput: settings.bookGridInput
-                              ? null
-                              : false,
-                        ),
-                      ),
+                      onToggleBookGrid:
+                          _settingsNotifier!.toggleBookGridInput,
+                      frequentBooksExpanded: settings.frequentBooksExpanded,
+                      onToggleFrequentBooks:
+                          _settingsNotifier!.toggleFrequentBooksExpanded,
                       leftHandedMode: settings.leftHandedMode,
                       backgroundAssetPath: _backgroundAssetPath,
                       activeTranslation: settings.translation,

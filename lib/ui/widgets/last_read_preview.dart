@@ -9,29 +9,41 @@ import 'expressive_press.dart';
 /// block. Shorter areas belong to the input card and the keypad.
 const double kLastReadPreviewMinHeight = 132;
 
-/// Maximum height of the home last-read card; taller screens keep breathing
-/// room instead of stretching a single verse across an empty panel.
-const double kLastReadPreviewMaxHeight = 380;
+/// Largest number of verse lines on the home last-read card.
+const int kLastReadPreviewMaxLines = 4;
 
-/// Home card with the last-read verse: a reference line and two lines of
-/// Scripture in serif. Tapping the card opens the passage.
+/// Verse font size on the home last-read card, in logical pixels at text
+/// scale 1.0.
+const double kLastReadPreviewFontSize = 20;
+
+/// Verse line-height multiplier on the home last-read card.
+const double kLastReadPreviewLineHeight = 1.5;
+
+/// Home card with the last-read verse: a reference line and up to
+/// [maxLines] lines of Scripture in serif. The card is sized to its content
+/// (no fixed height) and tapping it opens the passage.
 class LastReadPreview extends StatelessWidget {
   /// Creates a [LastReadPreview].
   const LastReadPreview({
     required this.reference,
     required this.verseText,
     this.onTap,
+    this.maxLines = kLastReadPreviewMaxLines,
     super.key,
   });
 
   /// Formatted reference label, e.g. «Мф 6:33».
   final String reference;
 
-  /// Verse text shown in serif; clipped after two lines.
+  /// Verse text shown in serif; clipped with an ellipsis after [maxLines]
+  /// lines.
   final String verseText;
 
   /// Opens the passage when the card is tapped.
   final VoidCallback? onTap;
+
+  /// Maximum number of verse lines shown before the ellipsis (1..4).
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +75,7 @@ class LastReadPreview extends StatelessWidget {
               child: Padding(
                 padding: AppSpacing.card,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Row(
@@ -74,8 +87,8 @@ class LastReadPreview extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTypography.reference(
-                              theme.textTheme.labelLarge?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
+                              theme.textTheme.labelMedium?.copyWith(
+                                color: colorScheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -83,26 +96,22 @@ class LastReadPreview extends StatelessWidget {
                         ),
                         Icon(
                           Icons.chevron_right_rounded,
-                          size: 20,
-                          color: colorScheme.onSurfaceVariant,
+                          size: 18,
+                          color: colorScheme.primary,
                         ),
                       ],
                     ),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          verseText,
-                          key: const Key('home_last_read_text'),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.scripture(
-                            base: theme.textTheme.bodyLarge,
-                            fontSize: 20,
-                            height: 1.5,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      verseText,
+                      key: const Key('home_last_read_text'),
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.scripture(
+                        base: theme.textTheme.bodyLarge,
+                        fontSize: kLastReadPreviewFontSize,
+                        height: kLastReadPreviewLineHeight,
+                        color: colorScheme.onSurface,
                       ),
                     ),
                   ],

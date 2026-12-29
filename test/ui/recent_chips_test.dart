@@ -1,10 +1,50 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:bib_go/domain/models/recent_passage.dart';
 import 'package:bib_go/ui/app_theme.dart';
 import 'package:bib_go/ui/haptics.dart';
 import 'package:bib_go/ui/motion.dart';
 import 'package:bib_go/ui/widgets/recent_passages_bar.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Pixels captured from a [RepaintBoundary] at device pixel ratio 1.0.
+class _Shot {
+  _Shot(this.width, this.height, this.rgba);
+
+  final int width;
+  final int height;
+  final Uint8List rgba;
+
+  /// Red, green, blue and alpha of the pixel at ([x], [y]).
+  List<int> pixel(int x, int y) {
+    final i = (y * width + x) * 4;
+    return <int>[rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]];
+  }
+}
+
+Future<_Shot> _capture(WidgetTester tester, Key boundaryKey) async {
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find.byKey(boundaryKey),
+  );
+  late _Shot shot;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1.0);
+    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    shot = _Shot(
+      image.width,
+      image.height,
+      Uint8List.fromList(
+        data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      ),
+    );
+    image.dispose();
+  });
+  return shot;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -243,6 +283,90 @@ void main() {
         }
       },
     );
+
+    testWidgets('paints a real linear 24 dp fade at the clipped edges', (
+      tester,
+    ) async {
+      const width = 200.0;
+      const height = 48.0;
+      const fade = RecentPassagesBar.fadeWidth;
+      expect(fade, 24);
+      final boundaryKey = GlobalKey();
+
+      // Expected mask alpha at the centre of column [x] (G2): content inside
+      // the fade zone is multiplied by a linear ramp of 24 dp to the edge.
+      double expectedAlpha(double x, bool leading, bool trailing) {
+        final center = x + 0.5;
+        var alpha = 1.0;
+        if (leading) {
+          alpha = math.min(alpha, (center / fade).clamp(0.0, 1.0));
+        }
+        if (trailing) {
+          alpha = math.min(alpha, ((width - center) / fade).clamp(0.0, 1.0));
+        }
+        return alpha;
+      }
+
+      for (final (leading, trailing) in <(bool, bool)>[
+        (false, true),
+        (true, true),
+        (true, false),
+      ]) {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: RepaintBoundary(
+                key: boundaryKey,
+                child: ColoredBox(
+                  color: const Color(0xFF000000),
+                  child: SizedBox(
+                    width: width,
+                    height: height,
+                    child: RecentChipsFade(
+                      leading: leading,
+                      trailing: trailing,
+                      fadeWidth: fade,
+                      child: const ColoredBox(color: Color(0xFFFFFFFF)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final shot = await _capture(tester, boundaryKey);
+        expect(shot.width, 200);
+        expect(shot.height, 48);
+        final reason = 'leading=$leading trailing=$trailing';
+        var sawClear = false;
+        var sawSolid = false;
+        var sawRamp = false;
+        for (var x = 0; x < shot.width; x++) {
+          final expected = (255 *
+                  expectedAlpha(x.toDouble(), leading, trailing))
+              .round();
+          final pixel = shot.pixel(x, shot.height ~/ 2);
+          expect(
+            pixel[0],
+            closeTo(expected, 8),
+            reason: 'white strip fades linearly at x=$x ($reason)',
+          );
+          expect(pixel[3], 255, reason: 'captured frame is opaque at x=$x');
+          if (expected <= 12) {
+            sawClear = true;
+          } else if (expected >= 250) {
+            sawSolid = true;
+          } else {
+            sawRamp = true;
+          }
+        }
+        // The 24 dp zone really is a gradient: solid -> ramp -> transparent.
+        expect(sawSolid, isTrue, reason: reason);
+        expect(sawRamp, isTrue, reason: reason);
+        expect(sawClear, isTrue, reason: reason);
+      }
+    });
   });
 
   group('RecentPassagesBar', () {
@@ -385,26 +509,76 @@ void main() {
       );
     }
 
+    /// The visible pill of a chip: the button's [Material], which is drawn
+    /// inside the taller padded tap target.
+    Rect visualPillRect(WidgetTester tester, Finder finder) {
+      final material = find
+          .descendant(of: finder, matching: find.byType(Material))
+          .first;
+      return tester.getRect(material);
+    }
+
     testWidgets(
-      'gives the latest button and every chip the same 48 dp height',
+      'gives the latest button and every chip a 40 dp pill inside a 48 dp target',
       (tester) async {
         setViewport(tester);
         await pumpBar(tester, buildBar(passages: recents));
 
-        final button = tester.getRect(
+        expect(RecentPassagesBar.chipHeight, 40);
+        expect(RecentPassagesBar.height, 48);
+        final bar = tester.getRect(find.byType(RecentPassagesBar));
+        expect(bar.height, 48);
+
+        final firstPill = visualPillRect(
+          tester,
           find.byKey(const Key('last_opened_button')),
         );
+        expect(firstPill.height, RecentPassagesBar.chipHeight);
+        expect(firstPill.top - bar.top, closeTo(4, 0.5));
+        expect(bar.bottom - firstPill.bottom, closeTo(4, 0.5));
+
         for (final key in chipKeys) {
           final item = find.byKey(Key(key));
-          final size = tester.getSize(item);
-          final rect = tester.getRect(item);
-          expect(size.height, 48, reason: key);
-          expect(size.width, greaterThanOrEqualTo(48), reason: key);
-          expect(rect.top, button.top, reason: key);
-          expect(rect.bottom, button.bottom, reason: key);
+          final target = tester.getRect(item);
+          final pill = visualPillRect(tester, item);
+          // Every chip shares one 40 dp pill height...
+          expect(pill.height, RecentPassagesBar.chipHeight, reason: key);
+          expect(pill.top, closeTo(firstPill.top, 0.5), reason: key);
+          expect(pill.bottom, closeTo(firstPill.bottom, 0.5), reason: key);
+          // ...inside a tap target that still meets the 48 dp minimum.
+          expect(target.height, greaterThanOrEqualTo(48), reason: key);
+          expect(target.width, greaterThanOrEqualTo(48), reason: key);
+          expect(
+            target.center.dy,
+            closeTo(pill.center.dy, 0.5),
+            reason: '$key pill is centred in its target',
+          );
         }
       },
     );
+
+    testWidgets('keeps the full 48 dp tap target around the 40 dp pill', (
+      tester,
+    ) async {
+      setViewport(tester);
+      final opened = <RecentPassage>[];
+      await pumpBar(tester, buildBar(passages: recents, onOpen: opened.add));
+      fired.clear();
+
+      for (final key in <String>['recent_chip_0', 'last_opened_button']) {
+        final item = find.byKey(Key(key));
+        final target = tester.getRect(item);
+        final pill = visualPillRect(tester, item);
+        expect(pill.height, 40, reason: key);
+        expect(target.top, lessThan(pill.top), reason: key);
+        expect(target.bottom, greaterThan(pill.bottom), reason: key);
+        // 2 dp above the visible pill: outside the pill, inside the target.
+        await tester.tapAt(Offset(target.center.dx, pill.top - 2));
+        await tester.pump();
+      }
+
+      expect(opened, <RecentPassage>[recents[1], recents[0]]);
+    });
 
     testWidgets(
       'styles the latest button with the accent tone and older chips outlined',
@@ -439,16 +613,32 @@ void main() {
           style.foregroundColor!.resolve(disabled),
           scheme.onSurface.withValues(alpha: 0.38),
         );
+        // G2: the tonal «Последнее» is a 40 dp pill in a 48 dp tap target.
+        expect(style.minimumSize!.resolve(enabled), const Size(48, 40));
+        expect(style.tapTargetSize, MaterialTapTargetSize.padded);
+        expect(style.visualDensity, VisualDensity.standard);
 
         for (final key in chipKeys.skip(1)) {
           final chip = tester.widget(find.byKey(Key(key)));
           expect(chip, isA<OutlinedButton>(), reason: key);
           expect(chip, isNot(isA<FilledButton>()), reason: key);
+          final chipStyle = (chip as OutlinedButton).style!;
           expect(
-            (chip as OutlinedButton).style?.backgroundColor?.resolve(enabled),
+            chipStyle.backgroundColor?.resolve(enabled),
             isNull,
             reason: '$key has no fill, only its outline',
           );
+          expect(
+            chipStyle.minimumSize!.resolve(enabled),
+            const Size(48, 40),
+            reason: '$key is a 40 dp pill inside a 48 dp target',
+          );
+          expect(
+            chipStyle.tapTargetSize,
+            MaterialTapTargetSize.padded,
+            reason: key,
+          );
+          expect(chipStyle.visualDensity, VisualDensity.standard, reason: key);
         }
       },
     );
@@ -483,17 +673,110 @@ void main() {
       expect(fade.trailing, isFalse);
     });
 
+    testWidgets('fades the clipped right edge of the row into the page', (
+      tester,
+    ) async {
+      setViewport(tester);
+      final theme = AppTheme.goldLightTheme();
+      final surface = theme.colorScheme.surface;
+      final bgR = (surface.r * 255).round();
+      final bgG = (surface.g * 255).round();
+      final bgB = (surface.b * 255).round();
+      final boundaryKey = GlobalKey();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: RepaintBoundary(
+                key: boundaryKey,
+                child: ColoredBox(
+                  color: surface,
+                  child: SizedBox(
+                    width: 360,
+                    height: RecentPassagesBar.height,
+                    child: RecentPassagesBar(
+                      recentPassages: recents,
+                      formatLabel: (p) => 'Мф ${p.chapter}:${p.verse}',
+                      onOpenRecent: (_) {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(positionOf(tester).maxScrollExtent, greaterThan(0));
+      expect(fadeOf(tester).trailing, isTrue);
+
+      final shot = await _capture(tester, boundaryKey);
+      expect(shot.width, 360);
+      // Strongest channel-sum contrast against the page background per column.
+      final columns = List<int>.generate(360, (x) {
+        var worst = 0;
+        for (var y = 0; y < shot.height; y++) {
+          final p = shot.pixel(x, y);
+          final delta =
+              (p[0] - bgR).abs() + (p[1] - bgG).abs() + (p[2] - bgB).abs();
+          if (delta > worst) {
+            worst = delta;
+          }
+        }
+        return worst;
+      });
+      double mean(Iterable<int> values) =>
+          values.reduce((a, b) => a + b) / values.length;
+      final peak = columns.reduce(math.max);
+      final edge = math.max(columns[358], columns[359]);
+      final fadeBand = columns.sublist(360 - 24);
+      final solidBand = columns.sublist(360 - 48, 360 - 24);
+      expect(peak, greaterThan(150), reason: 'chips are visible on the page');
+      expect(
+        edge,
+        lessThan((peak * 0.15).round()),
+        reason: 'the last pixels fade to the page instead of a hard cut',
+      );
+      final solidMean = mean(solidBand);
+      final fadeMean = mean(fadeBand);
+      expect(
+        fadeMean,
+        lessThan(solidMean * 0.7),
+        reason: 'the last 24 dp are visibly attenuated',
+      );
+      expect(
+        fadeMean,
+        greaterThan(solidMean * 0.15),
+        reason: 'the fade reveals the chips instead of erasing them',
+      );
+    });
+
     testWidgets(
-      'keeps the row and chips 48 dp tall at text scale 2.0 on 360 dp',
+      'keeps 40 dp pills inside 48 dp targets at text scale 2.0 on 360 dp',
       (tester) async {
         setViewport(tester);
         await pumpBar(tester, buildBar(passages: recents, textScale: 2.0));
 
         expect(tester.takeException(), isNull);
+        expect(tester.getSize(find.byType(RecentPassagesBar)).height, 48);
         for (final key in chipKeys) {
-          final size = tester.getSize(find.byKey(Key(key)));
-          expect(size.height, 48, reason: key);
-          expect(size.width, greaterThanOrEqualTo(48), reason: key);
+          final item = find.byKey(Key(key));
+          final target = tester.getSize(item);
+          final pill = visualPillRect(tester, item);
+          expect(target.height, greaterThanOrEqualTo(48), reason: key);
+          expect(target.width, greaterThanOrEqualTo(48), reason: key);
+          // Larger labels may grow the pill past 40 dp, but the row itself
+          // still stays 48 dp high.
+          expect(pill.height, greaterThanOrEqualTo(40), reason: key);
+          expect(
+            pill.height,
+            lessThanOrEqualTo(RecentPassagesBar.height + 0.5),
+            reason: key,
+          );
         }
       },
     );

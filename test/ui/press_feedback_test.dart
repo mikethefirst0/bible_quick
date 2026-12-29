@@ -194,7 +194,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('QuickInput last opened button uses the card scale', (
+    testWidgets('QuickInput last-read card uses the card scale', (
       tester,
     ) async {
       setPhoneViewport(tester);
@@ -205,15 +205,19 @@ void main() {
             recentPassages: const <RecentPassage>[
               RecentPassage(bookId: 40, chapter: 28, verse: 19, openedAt: 1),
             ],
+            loadRecentVerseText: (RecentPassage passage) async =>
+                'Итак идите, научите все народы.',
             onOpenRecent: (_) {},
           ),
         ),
       );
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
 
       await expectPressCycle(
         tester,
-        find.byKey(const Key('last_opened_button')),
+        find.byKey(const Key('home_last_read_card')),
         ExpressivePress.cardScale,
       );
     });

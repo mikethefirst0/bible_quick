@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:bib_go/domain/book_code_search.dart';
 import 'package:bib_go/domain/books_csv_parser.dart';
@@ -48,6 +49,12 @@ class _KeypadHost extends StatelessWidget {
 
 void main() {
   late List<Book> books;
+
+  double contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+  }
 
   setUpAll(() {
     books = parseBooksCsv(File('assets/books.csv').readAsStringSync());
@@ -227,8 +234,8 @@ void main() {
   );
 
   testWidgets(
-    'letter keypad digits 1-3 use the gilded secondary surface and tabular '
-    'figures while letters stay neutral above the page',
+    'letter keypad digits 1-3 use the calm tonal step and tabular figures '
+    'while letters stay neutral above the page',
     (tester) async {
       await pumpLetterKeypad(tester);
       final scheme = Theme.of(
@@ -237,8 +244,11 @@ void main() {
       final digit = buttonOf(tester, const Key('code_key_1'));
       final letter = buttonOf(tester, const Key('code_key_А'));
 
-      expect(resolveBg(digit, <WidgetState>{}), AppPalette.paperKeySecondary);
-      expect(resolveFg(digit, <WidgetState>{}), AppPalette.onPaperKeySecondary);
+      expect(
+        resolveBg(digit, <WidgetState>{}),
+        scheme.surfaceContainerHigh,
+      );
+      expect(resolveFg(digit, <WidgetState>{}), scheme.onSurface);
       expect(
         resolveBg(digit, <WidgetState>{}),
         AppKeyStyle.secondaryBackground(scheme),
@@ -247,9 +257,10 @@ void main() {
         resolveFg(digit, <WidgetState>{}),
         AppKeyStyle.secondaryForeground(scheme),
       );
-      // The old pink containers must not come back on the keys.
+      // The old saturated gilded fill must not come back on the keys.
+      expect(resolveBg(digit, <WidgetState>{}), isNot(AppPalette.paperKeySecondary));
       expect(resolveBg(digit, <WidgetState>{}), isNot(scheme.primaryContainer));
-      expect(resolveBg(digit, <WidgetState>{}), isNot(scheme.secondaryContainer));
+      expect(resolveBg(digit, <WidgetState>{}), isNot(scheme.tertiaryContainer));
       expect(
         resolveBg(letter, <WidgetState>{}),
         AppSurfaces.fromScheme(scheme).raised,
@@ -281,8 +292,8 @@ void main() {
   );
 
   testWidgets(
-    'letter backspace is an accent action and uses disabled colors without '
-    'a prefix',
+    'letter backspace stays in the tonal key family with a readable icon '
+    'enabled or disabled',
     (tester) async {
       await pumpLetterKeypad(tester);
       final scheme = Theme.of(
@@ -290,35 +301,33 @@ void main() {
       ).colorScheme;
       final disabled = buttonOf(tester, const Key('code_backspace_key'));
       expect(disabled.onPressed, isNull);
-      expect(
-        resolveBg(disabled, <WidgetState>{WidgetState.disabled}),
-        AppKeyStyle.disabledBackground(scheme),
-      );
-      expect(
-        resolveFg(disabled, <WidgetState>{WidgetState.disabled}),
-        AppKeyStyle.disabledForeground(scheme),
-      );
-      expect(
-        AppKeyStyle.disabledBackground(scheme),
-        scheme.onSurface.withValues(alpha: 0.12),
-      );
-      expect(
-        AppKeyStyle.disabledForeground(scheme),
-        scheme.onSurface.withValues(alpha: 0.38),
-      );
+      final offBg = resolveBg(disabled, <WidgetState>{WidgetState.disabled});
+      final offFg = resolveFg(disabled, <WidgetState>{WidgetState.disabled});
+      expect(offBg, AppKeyStyle.actionDisabledBackground(scheme));
+      expect(offFg, AppKeyStyle.actionDisabledForeground(scheme));
+      expect(offBg, AppKeyStyle.neutralBackground(scheme));
+      expect(offFg, scheme.onSurfaceVariant);
+      expect(contrast(offFg!, offBg!), greaterThanOrEqualTo(4.5));
+      expect(offBg, isNot(AppKeyStyle.disabledBackground(scheme)));
 
       await tester.tap(find.byKey(const Key('code_key_М')));
       await tester.pump();
       final enabled = buttonOf(tester, const Key('code_backspace_key'));
       expect(enabled.onPressed, isNotNull);
-      expect(resolveBg(enabled, <WidgetState>{}), scheme.primary);
-      expect(resolveFg(enabled, <WidgetState>{}), scheme.onPrimary);
+      final onBg = resolveBg(enabled, <WidgetState>{});
+      final onFg = resolveFg(enabled, <WidgetState>{});
+      expect(onBg, AppKeyStyle.actionBackground(scheme));
+      expect(onFg, AppKeyStyle.actionForeground(scheme));
+      expect(onBg, scheme.surfaceContainerHigh);
+      expect(onFg, scheme.onSurface);
+      expect(contrast(onFg!, onBg!), greaterThanOrEqualTo(4.5));
+      expect(onBg, isNot(scheme.primary));
     },
   );
 
   testWidgets(
-    'numeric keypad keeps digits neutral, backspace accent, and OK as the '
-    'gold action',
+    'numeric keypad keeps digits neutral, backspace in the tonal family, and '
+    'OK as the metal action',
     (tester) async {
       final controller = await pumpNumericKeypad(tester);
       final scheme = Theme.of(
@@ -349,8 +358,12 @@ void main() {
       );
 
       final backspace = buttonOf(tester, const Key('num_backspace_key'));
-      expect(resolveBg(backspace, <WidgetState>{}), scheme.primary);
-      expect(resolveFg(backspace, <WidgetState>{}), scheme.onPrimary);
+      final backspaceBg = resolveBg(backspace, <WidgetState>{});
+      final backspaceFg = resolveFg(backspace, <WidgetState>{});
+      expect(backspaceBg, scheme.surfaceContainerHigh);
+      expect(backspaceFg, scheme.onSurface);
+      expect(contrast(backspaceFg!, backspaceBg!), greaterThanOrEqualTo(4.5));
+      expect(backspaceBg, isNot(scheme.primary));
 
       // OK is disabled until a chapter is typed, then wears the metal fill.
       expect(buttonOf(tester, const Key('num_open_key')).onPressed, isNull);
@@ -376,7 +389,7 @@ void main() {
     },
   );
 
-  testWidgets('book number keypad shares neutral digits and accent backspace', (
+  testWidgets('book number keypad shares neutral digits and tonal backspace', (
     tester,
   ) async {
     setViewport(tester, const Size(360, 800));
@@ -418,16 +431,26 @@ void main() {
 
     final backspaceOff = buttonOf(tester, const Key('book_num_backspace'));
     expect(backspaceOff.onPressed, isNull);
-    expect(
-      resolveBg(backspaceOff, <WidgetState>{WidgetState.disabled}),
-      AppKeyStyle.disabledBackground(scheme),
+    final offBg = resolveBg(
+      backspaceOff,
+      <WidgetState>{WidgetState.disabled},
     );
+    final offFg = resolveFg(
+      backspaceOff,
+      <WidgetState>{WidgetState.disabled},
+    );
+    expect(offBg, AppKeyStyle.actionDisabledBackground(scheme));
+    expect(offFg, AppKeyStyle.actionDisabledForeground(scheme));
+    expect(contrast(offFg!, offBg!), greaterThanOrEqualTo(4.5));
     await tester.tap(find.byKey(const Key('book_num_key_1')));
     await tester.pump();
     final backspaceOn = buttonOf(tester, const Key('book_num_backspace'));
     expect(backspaceOn.onPressed, isNotNull);
-    expect(resolveBg(backspaceOn, <WidgetState>{}), scheme.primary);
-    expect(resolveFg(backspaceOn, <WidgetState>{}), scheme.onPrimary);
+    final onBg = resolveBg(backspaceOn, <WidgetState>{});
+    final onFg = resolveFg(backspaceOn, <WidgetState>{});
+    expect(onBg, scheme.surfaceContainerHigh);
+    expect(onFg, scheme.onSurface);
+    expect(contrast(onFg!, onBg!), greaterThanOrEqualTo(4.5));
   });
 
   testWidgets('holding a key shows a preview bubble and commits on release', (
