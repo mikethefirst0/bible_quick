@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.8.7+33
+version: 1.8.8+34
 
 environment:
   sdk: ^3.14.0
@@ -107,21 +107,24 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: assets/branding/app_icon.png
-  adaptive_icon_background: "#1A237E"
-  adaptive_icon_foreground: assets/branding/app_icon.png
+  adaptive_icon_background: "#1C130C"
+  adaptive_icon_foreground: assets/branding/app_icon_foreground.png
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: assets/branding/app_icon_monochrome.png
 
 flutter_native_splash:
   android: true
   ios: false
+  web: false
   color: "#F8F9FA"
   color_dark: "#000000"
-  image: assets/branding/app_icon.png
+  image: assets/branding/app_icon_foreground.png
   android_12:
     color: "#F8F9FA"
     color_dark: "#000000"
-    icon_background_color: "#1A237E"
-    icon_background_color_dark: "#1A237E"
-    image: assets/branding/app_icon.png
+    icon_background_color: "#1C130C"
+    icon_background_color_dark: "#1C130C"
+    image: assets/branding/app_icon_foreground.png
 
 msix_config:
   display_name: Bib_Go

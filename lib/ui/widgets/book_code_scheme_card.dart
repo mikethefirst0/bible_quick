@@ -186,7 +186,7 @@ class BookCodeSchemeCard extends StatelessWidget {
                       ),
                       if (onToggleCollapsed != null)
                         Icon(
-                          collapsed ? Icons.expand_more : Icons.expand_less,
+                          collapsed ? Icons.expand_more_rounded : Icons.expand_less_rounded,
                           size: 18,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -217,7 +217,7 @@ class BookCodeSchemeCard extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Icon(
-                    Icons.chevron_right,
+                    Icons.chevron_right_rounded,
                     size: 16,
                     color: colorScheme.onSurfaceVariant,
                   ),

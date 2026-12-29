@@ -874,7 +874,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             minWidth: 48,
                             minHeight: 48,
                           ),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.close_rounded),
                           onPressed: _selectionNotifier.clear,
                         )
                       : null,
@@ -902,7 +902,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               minWidth: 48,
                               minHeight: 48,
                             ),
-                            icon: const Icon(Icons.copy),
+                            icon: const Icon(Icons.copy_rounded),
                             onPressed: () {
                               final selected = _selectionNotifier
                                   .selectedVersesFrom(widget.verses);
@@ -919,7 +919,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 minWidth: 48,
                                 minHeight: 48,
                               ),
-                              icon: const Icon(Icons.notes),
+                              icon: const Icon(Icons.notes_rounded),
                               onPressed: _openChapterFootnotes,
                             ),
                           if (widget.activeTranslation != null &&
@@ -955,7 +955,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 minWidth: 48,
                                 minHeight: 48,
                               ),
-                              icon: const Icon(Icons.tune),
+                              icon: const Icon(Icons.tune_rounded),
                               onPressed: widget.onOpenSettings,
                             ),
                         ],
@@ -987,7 +987,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             ),
                       currentPage: widget.verses.isEmpty
                           ? EmptyStateView(
-                              icon: Icons.menu_book_outlined,
+                              icon: Icons.menu_book_rounded,
                               title: 'Стихи не найдены',
                               message: 'В выбранном переводе эта глава пока отсутствует.',
                               actionLabel: widget.onToggleTranslation != null
@@ -1439,7 +1439,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                           top: AppSpacing.xs,
                                         ),
                                         child: Icon(
-                                          Icons.sticky_note_2_outlined,
+                                          Icons.sticky_note_2_rounded,
                                           size: 14,
                                           color: colorScheme.onSurfaceVariant,
                                         ),
@@ -1472,7 +1472,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           top: AppSpacing.xs,
                         ),
                         child: Icon(
-                          Icons.bookmark,
+                          Icons.bookmark_rounded,
                           key: Key('verse_bookmarked_icon_${verse.verse}'),
                           size: 16,
                           color: colorScheme.onSurfaceVariant,
@@ -1933,8 +1933,8 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
                     minTileHeight: 48,
                     leading: Icon(
                       t == activeTranslation
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_off,
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
                     ),
                     title: Text(t.displayName),
                     subtitle: t.requiresEpubImport && !imported.contains(t)

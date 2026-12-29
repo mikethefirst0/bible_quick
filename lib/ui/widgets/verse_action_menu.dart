@@ -71,14 +71,14 @@ Future<VerseMenuAction?> showVerseActionMenu(
         if (showParallelAction || parallelCount > 0)
           tile(
             key: 'verse_menu_parallel',
-            icon: Icons.translate,
+            icon: Icons.translate_rounded,
             title: 'Другие переводы',
             action: VerseMenuAction.parallelPassages,
           ),
         if (showCrossReferencesAction || crossReferenceCount > 0)
           tile(
             key: 'verse_menu_cross_refs',
-            icon: Icons.alt_route,
+            icon: Icons.alt_route_rounded,
             title: crossReferenceCount > 0
                 ? 'Перекрёстные ссылки ($crossReferenceCount)'
                 : 'Перекрёстные ссылки',
@@ -90,21 +90,21 @@ Future<VerseMenuAction?> showVerseActionMenu(
         if (showNoteAction)
           tile(
             key: 'verse_menu_note',
-            icon: Icons.edit_note,
+            icon: Icons.edit_note_rounded,
             title: hasNote ? 'Изменить заметку' : 'Заметка',
             action: VerseMenuAction.editNote,
           ),
         if (showHighlightAction)
           tile(
             key: 'verse_menu_highlight',
-            icon: Icons.border_color_outlined,
+            icon: Icons.border_color_rounded,
             title: 'Выделить текст',
             action: VerseMenuAction.highlightText,
           ),
         if (showRecordAction)
           tile(
             key: 'verse_menu_record',
-            icon: Icons.bookmarks_outlined,
+            icon: Icons.bookmarks_rounded,
             title: 'В запись',
             action: VerseMenuAction.addToRecord,
           ),
@@ -114,14 +114,14 @@ Future<VerseMenuAction?> showVerseActionMenu(
         if (showBookmarkAction)
           tile(
             key: 'verse_menu_bookmark',
-            icon: isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+            icon: isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
             title: isBookmarked ? 'Удалить закладку' : 'Закладка',
             action: VerseMenuAction.toggleBookmark,
           ),
         if (showPinShortcutAction)
           tile(
             key: 'verse_menu_pin_shortcut',
-            icon: Icons.add_to_home_screen,
+            icon: Icons.add_to_home_screen_rounded,
             title: 'Ярлык на рабочий стол',
             action: VerseMenuAction.pinChapterShortcut,
           ),
@@ -152,7 +152,7 @@ Future<VerseMenuAction?> showVerseActionMenu(
               const Divider(height: 1),
               tile(
                 key: 'verse_menu_copy',
-                icon: Icons.copy,
+                icon: Icons.copy_rounded,
                 title: 'Копировать',
                 action: VerseMenuAction.copy,
               ),

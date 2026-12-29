@@ -684,7 +684,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const Key('record_delete_dialog'),
-        icon: const Icon(Icons.delete_outline),
+        icon: const Icon(Icons.delete_outline_rounded),
         title: const Text('Удалить запись?'),
         content: Text(
           title.isEmpty
@@ -985,7 +985,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               key: const Key('export_study_data_button'),
               tooltip: 'Экспорт и восстановление заметок',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: const Icon(Icons.ios_share),
+              icon: const Icon(Icons.ios_share_rounded),
               onPressed: _openExport,
             ),
           ],
@@ -1027,7 +1027,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         ];
         if (base.isEmpty && _collapsingBookmarks.isEmpty) {
           return EmptyStateView(
-            icon: Icons.bookmark_border,
+            icon: Icons.bookmark_border_rounded,
             title: 'Закладок пока нет',
             titleKey: const Key('bookmarks_empty_text'),
             message: 'Отметьте стих, к которому хочется вернуться, — он появится здесь.',
@@ -1068,7 +1068,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
               child: ListTile(
                 key: Key('bookmark_tile_$keySuffix'),
                 minTileHeight: 48,
-                leading: const Icon(Icons.bookmark),
+                leading: const Icon(Icons.bookmark_rounded),
                 title: Text(
                   title,
                   style: AppTypography.reference(null),
@@ -1093,11 +1093,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         minHeight: 48,
                       ),
                       icon: Icon(
-                        hasNote ? Icons.edit_note : Icons.note_add_outlined,
+                        hasNote ? Icons.edit_note_rounded : Icons.note_add_rounded,
                       ),
                       onPressed: () => _editBookmarkNote(bookmark, book),
                     ),
-                    const Icon(Icons.chevron_right),
+                    const Icon(Icons.chevron_right_rounded),
                   ],
                 ),
                 onTap: () => _openBookmark(bookmark),
@@ -1122,7 +1122,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                             horizontal: AppSpacing.xl,
                           ),
                           child: Icon(
-                            Icons.delete,
+                            Icons.delete_rounded,
                             color: colorScheme.onErrorContainer,
                           ),
                         ),
@@ -1146,7 +1146,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             .toList(growable: false);
         if (withNotes.isEmpty) {
           return EmptyStateView(
-            icon: Icons.edit_note,
+            icon: Icons.edit_note_rounded,
             title: 'Заметок пока нет',
             titleKey: const Key('notes_empty_text'),
             message:
@@ -1178,7 +1178,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 child: ListTile(
                   key: Key('note_tile_$keySuffix'),
                   minTileHeight: 48,
-                  leading: const Icon(Icons.sticky_note_2_outlined),
+                  leading: const Icon(Icons.sticky_note_2_rounded),
                   title: Text(
                     book != null ? '$title · ${book.name}' : title,
                     style: AppTypography.reference(
@@ -1196,7 +1196,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    icon: const Icon(Icons.edit_note),
+                    icon: const Icon(Icons.edit_note_rounded),
                     onPressed: () => _editBookmarkNote(bookmark, book),
                   ),
                   onTap: () => _openBookmark(bookmark),
@@ -1225,7 +1225,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         onChanged: _handleRecordSearchChanged,
         decoration: InputDecoration(
           hintText: 'Поиск по записям',
-          prefixIcon: const Icon(Icons.search),
+          prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: hasQuery
               ? IconButton(
                   key: const Key('record_search_clear_button'),
@@ -1234,7 +1234,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
                   onPressed: _clearRecordSearch,
                 )
               : null,
@@ -1266,7 +1266,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     onPressed: _recordEditorOpen && _editingRecord == null
                         ? null
                         : _createRecord,
-                    icon: const Icon(Icons.add),
+                    icon: const Icon(Icons.add_rounded),
                     label: const Text('Новая запись'),
                   ),
                 ),
@@ -1276,7 +1276,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 key: const Key('record_sort_button'),
                 tooltip: 'Сортировка',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const Icon(Icons.sort),
+                icon: const Icon(Icons.sort_rounded),
                 initialValue: _recordSort,
                 onSelected: (value) => setState(() => _recordSort = value),
                 itemBuilder: (menuContext) => <PopupMenuEntry<BibleRecordSort>>[
@@ -1351,7 +1351,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       value: sort,
       child: Row(
         children: <Widget>[
-          Icon(selected ? Icons.check : Icons.sort, size: 18),
+          Icon(selected ? Icons.check_rounded : Icons.sort_rounded, size: 18),
           const SizedBox(width: 8),
           Expanded(child: Text(label)),
         ],
@@ -1371,7 +1371,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
     if (_recordsError) {
       return EmptyStateView(
-        icon: Icons.cloud_off_outlined,
+        icon: Icons.cloud_off_rounded,
         title: 'Не удалось загрузить записи',
         message: 'Попробуйте открыть список ещё раз.',
         actionLabel: 'Повторить',
@@ -1396,7 +1396,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         }
         if (records.isEmpty && _collapsingRecords.isEmpty) {
           return const EmptyStateView(
-            icon: Icons.menu_book_outlined,
+            icon: Icons.menu_book_rounded,
             title: 'Записей пока нет',
             titleKey: Key('bible_records_empty_text'),
             message:
@@ -1501,7 +1501,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
     if (_recordSearchError) {
       return EmptyStateView(
-        icon: Icons.search_off,
+        icon: Icons.search_off_rounded,
         title: 'Не удалось выполнить поиск',
         message: 'Попробуйте повторить поиск по этому запросу.',
         actionLabel: 'Повторить',
@@ -1522,7 +1522,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     if (visible.isEmpty && _collapsingRecords.isEmpty && !_recordEditorOpen) {
       if (_recordSearchQuery.isNotEmpty) {
         return EmptyStateView(
-          icon: Icons.search_off,
+          icon: Icons.search_off_rounded,
           title: 'Ничего не найдено',
           titleKey: const Key('records_search_empty_text'),
           message: 'Измените запрос или очистите поиск.',
@@ -1532,7 +1532,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         );
       }
       return EmptyStateView(
-        icon: Icons.filter_alt_off_outlined,
+        icon: Icons.filter_alt_off_rounded,
         title: 'Нет записей по фильтру',
         titleKey: const Key('records_filter_empty_text'),
         message: 'Выберите другую папку или тег.',
@@ -1583,7 +1583,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        Icons.delete_outline,
+                        Icons.delete_outline_rounded,
                         color: colorScheme.onErrorContainer,
                       ),
                     ),
@@ -1693,7 +1693,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       minHeight: 48,
                     ),
                     icon: Icon(
-                      record.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                      record.pinned ? Icons.push_pin_rounded : Icons.push_pin_rounded,
                       color: record.pinned ? colorScheme.primary : null,
                     ),
                     onPressed: () => _toggleRecordPinned(record),
@@ -1705,13 +1705,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    icon: const Icon(Icons.edit_outlined),
+                    icon: const Icon(Icons.edit_rounded),
                     onPressed: () => _editRecord(record),
                   ),
                   PopupMenuButton<String>(
                     key: Key('record_menu_button_$recordId'),
                     tooltip: 'Ещё',
-                    icon: const Icon(Icons.more_vert),
+                    icon: const Icon(Icons.more_vert_rounded),
                     onSelected: (action) async {
                       switch (action) {
                         case 'copy':
@@ -1729,7 +1729,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         key: Key('record_copy_item_$recordId'),
                         value: 'copy',
                         child: const ListTile(
-                          leading: Icon(Icons.copy_all_outlined),
+                          leading: Icon(Icons.copy_all_rounded),
                           title: Text('Копировать'),
                           contentPadding: EdgeInsets.zero,
                         ),
@@ -1738,7 +1738,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         key: Key('record_duplicate_item_$recordId'),
                         value: 'duplicate',
                         child: const ListTile(
-                          leading: Icon(Icons.library_add_outlined),
+                          leading: Icon(Icons.library_add_rounded),
                           title: Text('Дублировать'),
                           contentPadding: EdgeInsets.zero,
                         ),
@@ -1749,7 +1749,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         value: 'delete',
                         child: ListTile(
                           leading: Icon(
-                            Icons.delete_outline,
+                            Icons.delete_outline_rounded,
                             color: colorScheme.error,
                           ),
                           title: Text(
@@ -1783,7 +1783,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       builder: (context, highlights, _) {
         if (highlights.isEmpty) {
           return EmptyStateView(
-            icon: Icons.border_color_outlined,
+            icon: Icons.border_color_rounded,
             title: 'Выделений пока нет',
             titleKey: const Key('highlights_empty_text'),
             message:
@@ -1854,7 +1854,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                           minWidth: 48,
                           minHeight: 48,
                         ),
-                        icon: const Icon(Icons.delete_outline),
+                        icon: const Icon(Icons.delete_outline_rounded),
                         onPressed: highlight.id == null
                             ? null
                             : () => _highlightsNotifier.remove(highlight.id!),

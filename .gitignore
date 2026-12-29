@@ -63,3 +63,6 @@ autopilot.log
 
 # Autopilot scratch logs
 *_log.txt
+
+# Golden test failure artifacts (test/golden/golden_harness.dart)
+/test/golden/failures/

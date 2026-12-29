@@ -364,7 +364,7 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
                     horizontal: AppSpacing.md,
                   ),
                 ),
-                icon: const Icon(Icons.history, size: 18),
+                icon: const Icon(Icons.history_rounded, size: 18),
                 label: Text('Последнее: $latestLabel'),
               ),
             ),

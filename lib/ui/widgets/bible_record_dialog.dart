@@ -242,7 +242,7 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
         leading: IconButton(
           key: const Key('bible_record_cancel_button'),
           tooltip: 'Отмена',
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(isEditing ? 'Редактировать запись' : 'Новая запись'),
@@ -251,7 +251,7 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
             IconButton(
               key: const Key('bible_record_delete_button'),
               tooltip: 'Удалить',
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(Icons.delete_outline_rounded),
               onPressed: () =>
                   Navigator.of(context)
                       .pop(const BibleRecordDialogResult.delete()),
@@ -331,25 +331,25 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
               children: <Widget>[
                 _formatButton(
                   key: const Key('record_format_heading'),
-                  icon: Icons.title,
+                  icon: Icons.title_rounded,
                   tooltip: 'Заголовок строки',
                   onPressed: () => _toggleLinePrefix('# '),
                 ),
                 _formatButton(
                   key: const Key('record_format_bold'),
-                  icon: Icons.format_bold,
+                  icon: Icons.format_bold_rounded,
                   tooltip: 'Жирный',
                   onPressed: () => _wrapSelection('**'),
                 ),
                 _formatButton(
                   key: const Key('record_format_italic'),
-                  icon: Icons.format_italic,
+                  icon: Icons.format_italic_rounded,
                   tooltip: 'Курсив',
                   onPressed: () => _wrapSelection('*'),
                 ),
                 _formatButton(
                   key: const Key('record_format_list'),
-                  icon: Icons.format_list_bulleted,
+                  icon: Icons.format_list_bulleted_rounded,
                   tooltip: 'Список',
                   onPressed: () => _toggleLinePrefix('- '),
                 ),

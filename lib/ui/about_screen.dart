@@ -43,7 +43,7 @@ class AboutScreen extends StatelessWidget {
                         Row(
                           children: <Widget>[
                             Icon(
-                              Icons.menu_book_outlined,
+                              Icons.menu_book_rounded,
                               size: 36,
                               color: colorScheme.onSurfaceVariant,
                             ),
@@ -109,7 +109,7 @@ class AboutScreen extends StatelessWidget {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
                     ),
-                    icon: const Icon(Icons.file_upload_outlined),
+                    icon: const Icon(Icons.file_upload_rounded),
                     label: const Text('Переимпортировать EPUB'),
                   ),
                 ),

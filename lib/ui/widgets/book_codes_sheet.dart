@@ -101,7 +101,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -202,7 +202,7 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                       'Сокр.: ${book.abbr} · ${book.chapters} гл.',
                     ),
                     trailing: widget.onSelectBook != null
-                        ? const Icon(Icons.chevron_right)
+                        ? const Icon(Icons.chevron_right_rounded)
                         : null,
                     onTap: widget.onSelectBook == null
                         ? null

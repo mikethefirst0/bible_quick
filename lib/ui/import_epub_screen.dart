@@ -202,7 +202,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const Key('jw_vpn_warning_dialog'),
-        icon: const Icon(Icons.vpn_lock_outlined),
+        icon: const Icon(Icons.vpn_lock_rounded),
         title: const Text('Загрузка с jw.org'),
         content: Text(
           'Файл «${_selectedTranslation.displayName}» (~15 МБ) будет скачан '
@@ -365,7 +365,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                     children: <Widget>[
                       Center(
                         child: Icon(
-                          Icons.menu_book_outlined,
+                          Icons.menu_book_rounded,
                           size: 64,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -503,7 +503,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.file_upload_outlined),
+                              : const Icon(Icons.file_upload_rounded),
                           label: Text(_importButtonLabel(state)),
                         ),
                       ),
@@ -518,7 +518,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size.fromHeight(52),
                           ),
-                          icon: const Icon(Icons.library_add_outlined),
+                          icon: const Icon(Icons.library_add_rounded),
                           label: const Text(
                             'Несколько файлов (перевод определится сам)',
                           ),
@@ -535,7 +535,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size.fromHeight(52),
                           ),
-                          icon: const Icon(Icons.qr_code_scanner),
+                          icon: const Icon(Icons.qr_code_scanner_rounded),
                           label: const Text('Получить EPUB через QR-код'),
                         ),
                       ),
@@ -568,7 +568,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size.fromHeight(52),
                             ),
-                            icon: const Icon(Icons.cloud_download_outlined),
+                            icon: const Icon(Icons.cloud_download_rounded),
                             label: Text(
                               _isDownloading
                                   ? _downloadFraction == null
@@ -616,7 +616,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(Icons.auto_stories_outlined),
+                                : const Icon(Icons.auto_stories_rounded),
                             label: Text(
                               _isLoadingSynodal
                                   ? 'Загрузка Синодального перевода...'

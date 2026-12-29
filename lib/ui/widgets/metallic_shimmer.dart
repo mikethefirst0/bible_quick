@@ -195,7 +195,7 @@ class MetallicOrnament extends StatelessWidget {
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                child: Icon(Icons.diamond, size: 12, color: AppPalette.white),
+                child: Icon(Icons.diamond_rounded, size: 12, color: AppPalette.white),
               ),
               Expanded(
                 child: Container(

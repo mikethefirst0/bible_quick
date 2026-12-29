@@ -384,8 +384,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                     minTileHeight: 48,
                     leading: Icon(
                       t == widget.activeTranslation
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_off,
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
                     ),
                     title: Text(t.displayName),
                     subtitle: t.requiresEpubImport && !imported.contains(t)
@@ -543,7 +543,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         child: Row(
           children: <Widget>[
             Icon(
-              Icons.playlist_add,
+              Icons.playlist_add_rounded,
               size: 20,
               color: colorScheme.onPrimaryContainer,
             ),
@@ -685,7 +685,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(AppSpacing.xs),
                           child: Icon(
-                            Icons.auto_stories,
+                            Icons.auto_stories_rounded,
                             size: 26,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -750,7 +750,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                                 minWidth: 48,
                                 minHeight: 48,
                               ),
-                              icon: const Icon(Icons.bookmark_add_outlined),
+                              icon: const Icon(Icons.bookmark_add_rounded),
                               onPressed: _handleQuickAddBookmark,
                             ),
                         ]
@@ -828,7 +828,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           key: const Key('open_search_button'),
           tooltip: 'Поиск',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.search),
+          icon: const Icon(Icons.search_rounded),
           onPressed: () {
             _cancelAutoOpen();
             widget.onOpenSearch!();
@@ -839,7 +839,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           key: const Key('open_notebook_button'),
           tooltip: 'Записи',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.edit),
+          icon: const Icon(Icons.edit_rounded),
           onPressed: () {
             _cancelAutoOpen();
             widget.onOpenNotebook!();
@@ -849,7 +849,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         PopupMenuButton<_MoreMenuAction>(
           key: const Key('app_more_menu'),
           tooltip: 'Меню',
-          icon: const Icon(Icons.more_vert),
+          icon: const Icon(Icons.more_vert_rounded),
           onOpened: _cancelAutoOpen,
           onSelected: (action) {
             _cancelAutoOpen();
@@ -881,7 +881,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                 value: _MoreMenuAction.translation,
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.translate),
+                  leading: const Icon(Icons.translate_rounded),
                   title: const Text('Сменить перевод'),
                   subtitle: Text(widget.activeTranslation.displayName),
                 ),
@@ -943,7 +943,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           key: const Key('reimport_epub_button'),
           tooltip: 'Импорт EPUB',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.file_upload_outlined),
+          icon: const Icon(Icons.file_upload_rounded),
           onPressed: widget.onImportEpub,
         ),
     ];
@@ -1005,7 +1005,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close_rounded),
                   )
                 else if (widget.onOpenReference != null)
                   IconButton(
@@ -1016,7 +1016,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    icon: const Icon(Icons.content_paste_go),
+                    icon: const Icon(Icons.content_paste_go_rounded),
                   ),
                 if (!hasInput && widget.onToggleBookGrid != null)
                   // One tap between letter keys and the book list.
@@ -1035,8 +1035,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                     ),
                     icon: Icon(
                       widget.bookGridInput
-                          ? Icons.keyboard_alt_outlined
-                          : Icons.apps,
+                          ? Icons.keyboard_alt_rounded
+                          : Icons.apps_rounded,
                     ),
                   ),
               ],
@@ -1290,7 +1290,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   _rangeStart = null;
                 });
               },
-              icon: const Icon(Icons.dialpad),
+              icon: const Icon(Icons.dialpad_rounded),
             ),
             HapticPress(
               kind: HapticKind.tap,
@@ -1465,69 +1465,69 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         <({Key key, IconData icon, String label, VoidCallback? action})>[
           (
             key: const Key('rail_dest_quick_input'),
-            icon: Icons.bolt_outlined,
+            icon: Icons.bolt_rounded,
             label: 'Переход',
             action: null,
           ),
           (
             key: const Key('rail_dest_codes'),
-            icon: Icons.help_outline,
+            icon: Icons.help_outline_rounded,
             label: 'Сокращения',
             action: _openBookCodesSheet,
           ),
           if (widget.onOpenSearch != null)
             (
               key: const Key('rail_dest_search'),
-              icon: Icons.search,
+              icon: Icons.search_rounded,
               label: 'Поиск',
               action: widget.onOpenSearch,
             ),
           if (widget.onOpenBookmarks != null)
             (
               key: const Key('rail_dest_bookmarks'),
-              icon: Icons.bookmarks_outlined,
+              icon: Icons.bookmarks_rounded,
               label: 'Закладки',
               action: widget.onOpenBookmarks,
             ),
           if (widget.onOpenNotebook != null)
             (
               key: const Key('rail_dest_notebook'),
-              icon: Icons.edit,
+              icon: Icons.edit_rounded,
               label: 'Блокнот',
               action: widget.onOpenNotebook,
             ),
           if (widget.onOpenMemorization != null)
             (
               key: const Key('rail_dest_memorization'),
-              icon: Icons.psychology_outlined,
+              icon: Icons.psychology_rounded,
               label: 'Тренажёр',
               action: widget.onOpenMemorization,
             ),
           if (widget.onOpenSettings != null)
             (
               key: const Key('rail_dest_settings'),
-              icon: Icons.tune,
+              icon: Icons.tune_rounded,
               label: 'Настройки',
               action: widget.onOpenSettings,
             ),
           if (_hasTranslationAction)
             (
               key: const Key('rail_dest_translation'),
-              icon: Icons.translate,
+              icon: Icons.translate_rounded,
               label: widget.activeTranslation.shortLabel,
               action: _handleTranslationAction,
             ),
           if (widget.onImportEpub != null)
             (
               key: const Key('rail_dest_import'),
-              icon: Icons.file_upload_outlined,
+              icon: Icons.file_upload_rounded,
               label: 'Импорт EPUB',
               action: widget.onImportEpub,
             ),
           if (widget.onOpenAbout != null)
             (
               key: const Key('rail_dest_about'),
-              icon: Icons.info_outline,
+              icon: Icons.info_outline_rounded,
               label: 'О приложении',
               action: widget.onOpenAbout,
             ),
@@ -1601,7 +1601,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
                                     Icon(
-                                      Icons.keyboard_alt_outlined,
+                                      Icons.keyboard_alt_rounded,
                                       size: 20,
                                       color: colorScheme.onSurfaceVariant,
                                     ),

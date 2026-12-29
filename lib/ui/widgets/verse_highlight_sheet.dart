@@ -318,7 +318,7 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                                       ),
                                       child: _selectedColor == color
                                           ? Icon(
-                                              Icons.check,
+                                              Icons.check_rounded,
                                               size: 18,
                                               color:
                                                   resolveHighlightSwatchColor(
@@ -347,7 +347,7 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                         minimumSize: const Size(48, 48),
                       ),
                       onPressed: pending != null ? _applyHighlight : null,
-                      icon: const Icon(Icons.border_color_outlined),
+                      icon: const Icon(Icons.border_color_rounded),
                       label: const Text('Выделить'),
                     ),
                   ),
@@ -404,7 +404,7 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                             minWidth: 48,
                             minHeight: 48,
                           ),
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const Icon(Icons.delete_outline_rounded),
                           onPressed: h.id == null
                               ? null
                               : () => widget.highlightsNotifier.remove(h.id!),

@@ -118,7 +118,7 @@ class MemorizationTruthsScreen extends StatelessWidget {
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.auto_awesome, size: 24),
+            Icon(Icons.auto_awesome_rounded, size: 24),
             SizedBox(width: 8),
             Flexible(child: Text('34 библейские истины')),
           ],
@@ -246,12 +246,12 @@ class MemorizationTruthsScreen extends StatelessWidget {
         key: Key('truth_card_chip_${card.id}'),
         avatar: isMastered
             ? Icon(
-                Icons.check_circle,
+                Icons.check_circle_rounded,
                 size: 18,
                 color: colorScheme.onSurfaceVariant,
               )
             : hasImportedText
-            ? const Icon(Icons.menu_book_outlined, size: 18)
+            ? const Icon(Icons.menu_book_rounded, size: 18)
             : null,
         label: Text(label),
         materialTapTargetSize: MaterialTapTargetSize.padded,

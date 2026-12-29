@@ -128,7 +128,7 @@ class LetterKeypad extends StatelessWidget {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      icon: const Icon(Icons.check),
+                      icon: const Icon(Icons.check_rounded),
                       label: Text('Выбрать: ${state.exactBookMatch!.name}'),
                     ),
                   ),
@@ -202,7 +202,7 @@ class LetterKeypad extends StatelessWidget {
                   minimumSize: Size(48, keyHeight),
                   borderRadius: AppRadii.mediumAll,
                 ),
-                child: const Icon(Icons.backspace_outlined, size: 24),
+                child: const Icon(Icons.backspace_rounded, size: 24),
               ),
             ),
           ),
