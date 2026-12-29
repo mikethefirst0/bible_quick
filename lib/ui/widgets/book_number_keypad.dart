@@ -97,7 +97,7 @@ class BookNumberKeypad extends StatelessWidget {
       child: Row(
         children: <Widget>[
           for (var i = 0; i < digits.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 8),
+            if (i > 0) const SizedBox(width: AppKeyStyle.gap),
             key(digits[i]),
           ],
         ],
@@ -153,7 +153,7 @@ class BookNumberKeypad extends StatelessWidget {
                         onPressed: buffer.isEmpty ? null : onBackspace,
                         style: AppKeyStyle.button(
                           context,
-                          accent: true,
+                          kind: AppKeyKind.accent,
                           minimumSize: const Size(48, 56),
                         ),
                         child: const Icon(Icons.backspace_rounded, size: 24),
@@ -163,9 +163,9 @@ class BookNumberKeypad extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppKeyStyle.gap),
             key(0),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppKeyStyle.gap),
             Expanded(
               child: HapticPress(
                 kind: HapticKind.tap,

@@ -34,6 +34,7 @@ import 'widgets/export_study_sheet.dart';
 import 'widgets/list_motion.dart';
 import 'widgets/loading_state.dart';
 import 'widgets/responsive_container.dart';
+import 'widgets/recent_passages_bar.dart';
 import 'widgets/record_formatted_text.dart';
 import 'widgets/swipe_action.dart';
 import 'widgets/verse_highlight_sheet.dart';
@@ -117,6 +118,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   bool _recordsLoading = true;
   bool _recordsError = false;
   final TextEditingController _recordSearchController = TextEditingController();
+  final ScrollController _recordFilterController = ScrollController();
+  bool _recordFilterLeading = false;
+  bool _recordFilterTrailing = false;
+  bool _recordFilterEdgesScheduled = false;
   String _recordSearchQuery = '';
   List<BibleRecord>? _recordSearchResults;
   bool _recordSearchLoading = false;
@@ -482,6 +487,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     _notifier.removeListener(_pruneFinishedBookmarkGhosts);
     _recordsNotifier.removeListener(_pruneFinishedRecordGhosts);
     _recordSearchController.dispose();
+    _recordFilterController.dispose();
     _recordsNotifier.dispose();
     _highlightsNotifier.dispose();
     _verseTextsNotifier.dispose();
@@ -990,7 +996,11 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             ),
           ],
           bottom: const TabBar(
-            labelPadding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            key: Key('records_tab_bar'),
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            labelPadding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
             tabs: <Tab>[
               Tab(key: Key('tab_bookmarks'), text: 'Закладки'),
               Tab(key: Key('tab_notes'), text: 'Заметки'),
@@ -1069,10 +1079,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 key: Key('bookmark_tile_$keySuffix'),
                 minTileHeight: 48,
                 leading: const Icon(Icons.bookmark_rounded),
-                title: Text(
-                  title,
-                  style: AppTypography.reference(null),
-                ),
+                title: Text(title, style: AppTypography.reference(null)),
                 subtitle: subtitleParts.isNotEmpty
                     ? Text(
                         subtitleParts.join(' · '),
@@ -1093,7 +1100,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         minHeight: 48,
                       ),
                       icon: Icon(
-                        hasNote ? Icons.edit_note_rounded : Icons.note_add_rounded,
+                        hasNote
+                            ? Icons.edit_note_rounded
+                            : Icons.note_add_rounded,
                       ),
                       onPressed: () => _editBookmarkNote(bookmark, book),
                     ),
@@ -1181,9 +1190,8 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   leading: const Icon(Icons.sticky_note_2_rounded),
                   title: Text(
                     book != null ? '$title · ${book.name}' : title,
-                    style: AppTypography.reference(
-                      theme.textTheme.titleSmall,
-                    ).copyWith(fontWeight: FontWeight.w700),
+                    style: AppTypography.reference(theme.textTheme.titleSmall)
+                        .copyWith(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -1359,6 +1367,46 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     );
   }
 
+  bool _handleRecordFilterNotification(Notification notification) {
+    final ScrollMetrics? metrics = switch (notification) {
+      ScrollNotification(:final metrics) => metrics,
+      ScrollMetricsNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    if (metrics != null && metrics.axis == Axis.horizontal) {
+      _scheduleRecordFilterEdgesSync();
+    }
+    return false;
+  }
+
+  /// Measures the horizontally scrolled filter row after layout and fades
+  /// whichever edge is clipped, matching the recent-chips row on home.
+  void _scheduleRecordFilterEdgesSync() {
+    if (_recordFilterEdgesScheduled) return;
+    _recordFilterEdgesScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recordFilterEdgesScheduled = false;
+      if (!mounted || !_recordFilterController.hasClients) return;
+      final ScrollPosition position = _recordFilterController.position;
+      if (!position.hasContentDimensions || !position.hasViewportDimension) {
+        return;
+      }
+      const double edgeTolerance = 0.5;
+      final double maxExtent = position.maxScrollExtent;
+      final double pixels = position.pixels;
+      final bool leading = pixels > edgeTolerance;
+      final bool trailing = maxExtent > 0 && pixels < maxExtent - edgeTolerance;
+      if (leading == _recordFilterLeading &&
+          trailing == _recordFilterTrailing) {
+        return;
+      }
+      setState(() {
+        _recordFilterLeading = leading;
+        _recordFilterTrailing = trailing;
+      });
+    });
+  }
+
   Widget _buildRecordsBody(ThemeData theme) {
     if (_recordsLoading) {
       return DelayedLoading(
@@ -1408,77 +1456,100 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         final folders = bibleRecordFolders(records);
         final tags = bibleRecordTags(records);
         final hasFilterChips = folders.isNotEmpty || tags.isNotEmpty;
+        if (hasFilterChips) {
+          _scheduleRecordFilterEdgesSync();
+        }
 
         return Column(
           children: <Widget>[
             if (hasFilterChips)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.xs,
-                  AppSpacing.lg,
-                  AppSpacing.xs,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.sm),
-                      child: HapticPress(
-                        child: ChoiceChip(
-                          key: const Key('record_filter_all'),
-                          label: const Text('Все'),
-                          selected: _recordFilter == null,
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          onSelected: (_) =>
-                              setState(() => _recordFilter = null),
-                        ),
-                      ),
+              NotificationListener<Notification>(
+                onNotification: _handleRecordFilterNotification,
+                child: RecentChipsFade(
+                  key: const Key('records_filter_fade'),
+                  leading: _recordFilterLeading,
+                  trailing: _recordFilterTrailing,
+                  fadeWidth: RecentPassagesBar.fadeWidth,
+                  child: SingleChildScrollView(
+                    key: const Key('records_filter_scroll'),
+                    controller: _recordFilterController,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.xs,
+                      AppSpacing.lg,
+                      AppSpacing.xs,
                     ),
-                    for (final folder in folders)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.sm),
-                        child: HapticPress(
-                          child: ChoiceChip(
-                            key: Key('record_filter_folder_$folder'),
-                            label: Text(folder),
-                            selected:
-                                _recordFilter ==
-                                BibleRecordFilter.folder(folder),
-                            materialTapTargetSize: MaterialTapTargetSize.padded,
-                            onSelected: (_) {
-                              final filter = BibleRecordFilter.folder(folder);
-                              setState(() {
-                                _recordFilter = _recordFilter == filter
-                                    ? null
-                                    : filter;
-                              });
-                            },
+                    child: Row(
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
+                          child: HapticPress(
+                            child: ChoiceChip(
+                              key: const Key('record_filter_all'),
+                              label: const Text('Все'),
+                              selected: _recordFilter == null,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                              onSelected: (_) =>
+                                  setState(() => _recordFilter = null),
+                            ),
                           ),
                         ),
-                      ),
-                    for (final tag in tags)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.sm),
-                        child: HapticPress(
-                          child: ChoiceChip(
-                            key: Key('record_filter_tag_$tag'),
-                            label: Text('#$tag'),
-                            selected:
-                                _recordFilter == BibleRecordFilter.tag(tag),
-                            materialTapTargetSize: MaterialTapTargetSize.padded,
-                            onSelected: (_) {
-                              final filter = BibleRecordFilter.tag(tag);
-                              setState(() {
-                                _recordFilter = _recordFilter == filter
-                                    ? null
-                                    : filter;
-                              });
-                            },
+                        for (final folder in folders)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: AppSpacing.sm,
+                            ),
+                            child: HapticPress(
+                              child: ChoiceChip(
+                                key: Key('record_filter_folder_$folder'),
+                                label: Text(folder),
+                                selected:
+                                    _recordFilter ==
+                                    BibleRecordFilter.folder(folder),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.padded,
+                                onSelected: (_) {
+                                  final filter = BibleRecordFilter.folder(
+                                    folder,
+                                  );
+                                  setState(() {
+                                    _recordFilter = _recordFilter == filter
+                                        ? null
+                                        : filter;
+                                  });
+                                },
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                        for (final tag in tags)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: AppSpacing.sm,
+                            ),
+                            child: HapticPress(
+                              child: ChoiceChip(
+                                key: Key('record_filter_tag_$tag'),
+                                label: Text('#$tag'),
+                                selected:
+                                    _recordFilter == BibleRecordFilter.tag(tag),
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.padded,
+                                onSelected: (_) {
+                                  final filter = BibleRecordFilter.tag(tag);
+                                  setState(() {
+                                    _recordFilter = _recordFilter == filter
+                                        ? null
+                                        : filter;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             Expanded(child: _buildRecordsContent(theme, records)),
@@ -1597,6 +1668,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
 
   Widget _buildRecordCard(ThemeData theme, BibleRecord record, int recordId) {
     final colorScheme = theme.colorScheme;
+    final hasMeta = record.folder.trim().isNotEmpty || record.tags.isNotEmpty;
     return ExpressivePress(
       pressedScale: ExpressivePress.cardScale,
       child: Card(
@@ -1607,9 +1679,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
-            AppSpacing.sm,
+            AppSpacing.md,
             AppSpacing.xs,
-            AppSpacing.sm,
+            AppSpacing.md,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1645,38 +1717,40 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       referenceKeyPrefix: 'record_ref_$recordId',
                       onOpenReference: _openRecordReference,
                     ),
-                    if (record.folder.trim().isNotEmpty ||
-                        record.tags.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 8),
+                    if (hasMeta) ...<Widget>[
+                      const SizedBox(height: AppSpacing.md),
                       Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           if (record.folder.trim().isNotEmpty)
                             Text(
                               'Папка: ${record.folder}',
                               key: Key('record_folder_$recordId'),
-                              style: theme.textTheme.labelSmall?.copyWith(
+                              style: theme.textTheme.labelMedium?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           for (final tag in record.tags)
                             Text(
                               '#$tag',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
+                              key: Key('record_tag_${recordId}_$tag'),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colorScheme.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                         ],
                       ),
                     ],
-                    const SizedBox(height: 4),
+                    SizedBox(height: hasMeta ? AppSpacing.xs : AppSpacing.sm),
                     Text(
                       'Изменено ${_formatRecordTimestamp(record.updatedAt)}',
-                      style: theme.textTheme.labelSmall?.copyWith(
+                      key: Key('record_timestamp_$recordId'),
+                      style: theme.textTheme.labelMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -1693,7 +1767,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       minHeight: 48,
                     ),
                     icon: Icon(
-                      record.pinned ? Icons.push_pin_rounded : Icons.push_pin_rounded,
+                      Icons.push_pin_rounded,
                       color: record.pinned ? colorScheme.primary : null,
                     ),
                     onPressed: () => _toggleRecordPinned(record),
@@ -1973,7 +2047,7 @@ class _RecordsListSkeleton extends StatelessWidget {
       context,
       theme.textTheme.bodyLarge?.copyWith(height: 1.35),
     );
-    final metaLine = skeletonLineHeight(context, theme.textTheme.labelSmall);
+    final metaLine = skeletonLineHeight(context, theme.textTheme.labelMedium);
 
     Widget lineSlot(double slotHeight, double factor) {
       final barHeight = (slotHeight * 0.55).clamp(10.0, 16.0);
@@ -2005,9 +2079,9 @@ class _RecordsListSkeleton extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg,
-              AppSpacing.sm,
+              AppSpacing.md,
               AppSpacing.xs,
-              AppSpacing.sm,
+              AppSpacing.md,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

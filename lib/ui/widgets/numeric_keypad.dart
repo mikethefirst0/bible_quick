@@ -109,23 +109,23 @@ class NumericKeypad extends StatelessWidget {
         ? <Widget>[
             Expanded(child: backspaceButton),
             if (dashButton != null) ...<Widget>[
-              const SizedBox(width: 8),
+              const SizedBox(width: AppKeyStyle.gap),
               Expanded(child: dashButton),
             ],
-            const SizedBox(width: 8),
+            const SizedBox(width: AppKeyStyle.gap),
             Expanded(child: zeroButton),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppKeyStyle.gap),
             Expanded(child: colonButton),
           ]
         : <Widget>[
             Expanded(child: colonButton),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppKeyStyle.gap),
             Expanded(child: zeroButton),
             if (dashButton != null) ...<Widget>[
-              const SizedBox(width: 8),
+              const SizedBox(width: AppKeyStyle.gap),
               Expanded(child: dashButton),
             ],
-            const SizedBox(width: 8),
+            const SizedBox(width: AppKeyStyle.gap),
             Expanded(child: backspaceButton),
           ];
 
@@ -134,13 +134,13 @@ class NumericKeypad extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         _digitRow(context, row1, allowed),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppKeyStyle.gap),
         _digitRow(context, row2, allowed),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppKeyStyle.gap),
         _digitRow(context, row3, allowed),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppKeyStyle.gap),
         Row(children: bottomRow),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppKeyStyle.gap),
         SizedBox(
           height: 56,
           child: Semantics(
@@ -286,7 +286,7 @@ class NumericKeypad extends StatelessWidget {
                 : null,
             style: AppKeyStyle.button(
               context,
-              accent: true,
+              kind: AppKeyKind.accent,
               // The long press has its own AppHaptics.longPress();
               // Material's Feedback.forLongPress would duplicate it.
               enableFeedback: false,
@@ -304,7 +304,7 @@ class NumericKeypad extends StatelessWidget {
     return Row(
       children: <Widget>[
         for (var i = 0; i < digits.length; i++) ...<Widget>[
-          if (i > 0) const SizedBox(width: 8),
+          if (i > 0) const SizedBox(width: AppKeyStyle.gap),
           Expanded(
             child: _digitKey(
               context,

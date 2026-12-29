@@ -51,6 +51,28 @@ import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
 import 'widgets/app_surface_motion.dart';
 
+// Tabular digits occupy roughly 0.62 em, so the gutter fits the widest number
+// in the chapter plus a 4 dp gap between the number and the verse text.
+const double _verseDigitWidthEm = 0.62;
+
+int _maxVerseDigits(Iterable<Verse> verses) {
+  var digits = 1;
+  for (final verse in verses) {
+    final length = '${verse.verse}'.length;
+    if (length > digits) digits = length;
+  }
+  return digits;
+}
+
+double _verseNumberGutter(
+  BuildContext context, {
+  required int maxDigits,
+  required double superscriptSize,
+}) {
+  final double scaled = MediaQuery.textScalerOf(context).scale(superscriptSize);
+  return maxDigits * scaled * _verseDigitWidthEm + AppSpacing.xs;
+}
+
 /// Chapter reader screen with superscript verse numbers, typography settings,
 /// fading verse highlight, chapter swipe + top/bottom navigation, wakelock,
 /// multi-verse selection, clipboard copy, and long-press verse actions.
@@ -1190,6 +1212,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     required ColorScheme colorScheme,
   }) {
     final widgets = <Widget>[];
+    final maxVerseDigits = _maxVerseDigits(widget.verses);
     final sortedHeadings = List<Heading>.of(widget.headings)
       ..sort((a, b) {
         final byVerse = a.afterVerse.compareTo(b.afterVerse);
@@ -1212,6 +1235,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       widgets.add(
         _buildVerseItem(
           verse: verse,
+          maxVerseDigits: maxVerseDigits,
           selectedVerses: selectedVerses,
           highlightActive: highlightActive,
           verseTextStyle: verseTextStyle,
@@ -1294,6 +1318,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   Widget _buildVerseItem({
     required Verse verse,
+    required int maxVerseDigits,
     required Set<int> selectedVerses,
     required bool highlightActive,
     required TextStyle verseTextStyle,
@@ -1329,6 +1354,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
     }
 
     final superscriptSize = (widget.settings.fontSize * 0.65).clamp(10.0, 16.0);
+    final numberGutter = _verseNumberGutter(
+      context,
+      maxDigits: maxVerseDigits,
+      superscriptSize: superscriptSize,
+    );
     final verseKey = _verseKeys.putIfAbsent(verse.verse, () => GlobalKey());
 
     return Padding(
@@ -1378,46 +1408,50 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text.rich(
-                            TextSpan(
-                              style: verseTextStyle,
-                              children: <InlineSpan>[
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.top,
-                                  child: Transform.translate(
-                                    offset: const Offset(0, -3),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(
-                                        right: AppSpacing.xs,
-                                      ),
-                                      child: Text(
-                                        '${verse.verse}',
-                                        key: Key('verse_number_${verse.verse}'),
-                                        style: TextStyle(
-                                          fontSize: superscriptSize,
-                                          fontWeight: FontWeight.w700,
-                                          color: colorScheme.primary,
-                                          height: 1.0,
-                                        ).withTabularFigures,
-                                      ),
-                                    ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              SizedBox(
+                                width: numberGutter,
+                                child: Transform.translate(
+                                  offset: const Offset(0, -3),
+                                  child: Text(
+                                    '${verse.verse}',
+                                    key: Key('verse_number_${verse.verse}'),
+                                    style: TextStyle(
+                                      fontSize: superscriptSize,
+                                      fontWeight: FontWeight.w700,
+                                      color: colorScheme.primary,
+                                      height: 1.0,
+                                    ).withTabularFigures,
                                   ),
                                 ),
-                                for (final segment in textSegments)
-                                  ..._buildSegmentSpans(
-                                    segment,
-                                    searchMatches,
-                                    verseFootnotes,
-                                    verse.text.length,
-                                    theme,
-                                    colorScheme,
+                              ),
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: verseTextStyle,
+                                    children: <InlineSpan>[
+                                      for (final segment in textSegments)
+                                        ..._buildSegmentSpans(
+                                          segment,
+                                          searchMatches,
+                                          verseFootnotes,
+                                          verse.text.length,
+                                          theme,
+                                          colorScheme,
+                                        ),
+                                    ],
                                   ),
-                              ],
-                            ),
+                                  key: Key('verse_text_${verse.verse}'),
+                                ),
+                              ),
+                            ],
                           ),
                           if (verseNote != null)
                             Padding(
-                              padding: const EdgeInsets.only(
+                              padding: EdgeInsets.only(
+                                left: numberGutter,
                                 top: AppSpacing.sm,
                               ),
                               child: InkWell(
@@ -1515,6 +1549,11 @@ class _ChapterPreviewPage extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final verses = peekVerses?.call(chapter);
     final superscriptSize = (settings.fontSize * 0.65).clamp(10.0, 16.0);
+    final numberGutter = _verseNumberGutter(
+      context,
+      maxDigits: _maxVerseDigits(verses ?? const <Verse>[]),
+      superscriptSize: superscriptSize,
+    );
     return SingleChildScrollView(
       key: Key('chapter_preview_$chapter'),
       physics: const NeverScrollableScrollPhysics(),
@@ -1546,33 +1585,35 @@ class _ChapterPreviewPage extends StatelessWidget {
                         horizontal: AppSpacing.md,
                         vertical: AppSpacing.sm,
                       ),
-                      child: Text.rich(
-                        TextSpan(
-                          style: verseTextStyle,
-                          children: <InlineSpan>[
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.top,
-                              child: Transform.translate(
-                                offset: const Offset(0, -3),
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    right: AppSpacing.xs,
-                                  ),
-                                  child: Text(
-                                    '${verse.verse}',
-                                    style: TextStyle(
-                                      fontSize: superscriptSize,
-                                      fontWeight: FontWeight.w700,
-                                      color: colorScheme.primary,
-                                      height: 1.0,
-                                    ).withTabularFigures,
-                                  ),
-                                ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          SizedBox(
+                            width: numberGutter,
+                            child: Transform.translate(
+                              offset: const Offset(0, -3),
+                              child: Text(
+                                '${verse.verse}',
+                                style: TextStyle(
+                                  fontSize: superscriptSize,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.primary,
+                                  height: 1.0,
+                                ).withTabularFigures,
                               ),
                             ),
-                            TextSpan(text: verse.text),
-                          ],
-                        ),
+                          ),
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(
+                                style: verseTextStyle,
+                                children: <InlineSpan>[
+                                  TextSpan(text: verse.text),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

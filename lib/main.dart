@@ -1241,6 +1241,29 @@ class _AppRootState extends State<_AppRoot> {
                       books: localizedBooks,
                       maxVersesByChapter: state.maxVersesByChapter,
                       recentPassages: recentPassages,
+                      loadRecentVerseText: (passage) async {
+                        final repository = _repository;
+                        if (repository == null) {
+                          return null;
+                        }
+                        final translation = _activeTranslation;
+                        final mapped = convertVerseReference(
+                          VerseRef(
+                            bookId: passage.bookId,
+                            chapter: passage.chapter,
+                            verse: passage.verse,
+                          ),
+                          from: BibleTranslation.nwt,
+                          to: translation,
+                        );
+                        final verse = await repository.getVerse(
+                          mapped.bookId,
+                          mapped.chapter,
+                          mapped.verse,
+                          translation: translation,
+                        );
+                        return verse?.text;
+                      },
                       autoOpenVerse: settings.autoOpenVerse,
                       bookNumberInput: settings.bookNumberInput,
                       bookGridInput: settings.bookGridInput,

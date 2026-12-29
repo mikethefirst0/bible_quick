@@ -264,13 +264,13 @@ class RecentChipsFade extends StatelessWidget {
   }
 }
 
-/// Recent passage shortcuts shown above the home input (D6).
+/// Recent passage shortcuts shown above the home input (D6, refined by E3).
 ///
-/// The latest passage is a tonal button; up to four older passages follow as
-/// outlined chips. Every item is [height] (48 dp) tall. The row scrolls
-/// horizontally, fades its clipped edges with [RecentChipsFade] and settles on
-/// chip edges with [RecentSnapScrollPhysics]; each committed snap fires one
-/// selection haptic.
+/// The latest passage is an accent-toned button; up to four older passages
+/// follow as outlined chips. Every item is [height] (48 dp) tall. The row
+/// scrolls horizontally with [endPadding] after the last chip, fades its
+/// clipped edges with [RecentChipsFade] and settles on chip edges with
+/// [RecentSnapScrollPhysics]; each committed snap fires one selection haptic.
 class RecentPassagesBar extends StatefulWidget {
   /// Creates a recent passages bar.
   const RecentPassagesBar({
@@ -285,6 +285,9 @@ class RecentPassagesBar extends StatefulWidget {
 
   /// Width of the fade at a clipped edge.
   static const double fadeWidth = AppSpacing.xxl;
+
+  /// Space reserved after the last chip so it never sits flush with the edge.
+  static const double endPadding = AppSpacing.lg;
 
   /// Recent passages, newest first. The first entry becomes the latest button.
   final List<RecentPassage> recentPassages;
@@ -340,6 +343,7 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
         .toList(growable: false);
     final enabled = widget.onOpenRecent != null;
     final reduceMotion = AppMotion.reduceMotionOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
 
     final items = <Widget>[
       KeyedSubtree(
@@ -355,14 +359,28 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
               enabled: enabled,
               child: FilledButton.tonalIcon(
                 key: const Key('last_opened_button'),
-                onPressed: enabled
-                    ? () => widget.onOpenRecent!(latest)
-                    : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
+                onPressed: enabled ? () => widget.onOpenRecent!(latest) : null,
+                style: ButtonStyle(
+                  minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+                  padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                    EdgeInsets.symmetric(horizontal: AppSpacing.md),
                   ),
+                  backgroundColor: WidgetStateProperty.resolveWith<Color>((
+                    Set<WidgetState> states,
+                  ) {
+                    if (states.contains(WidgetState.disabled)) {
+                      return colorScheme.onSurface.withValues(alpha: 0.12);
+                    }
+                    return colorScheme.primaryContainer;
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith<Color>((
+                    Set<WidgetState> states,
+                  ) {
+                    if (states.contains(WidgetState.disabled)) {
+                      return colorScheme.onSurface.withValues(alpha: 0.38);
+                    }
+                    return colorScheme.onPrimaryContainer;
+                  }),
                 ),
                 icon: const Icon(Icons.history_rounded, size: 18),
                 label: Text('Последнее: $latestLabel'),
@@ -387,9 +405,7 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
               enabled: enabled,
               child: OutlinedButton(
                 key: Key('recent_chip_$i'),
-                onPressed: enabled
-                    ? () => widget.onOpenRecent!(item)
-                    : null,
+                onPressed: enabled ? () => widget.onOpenRecent!(item) : null,
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(
@@ -411,6 +427,9 @@ class _RecentPassagesBarState extends State<RecentPassagesBar> {
       controller: _controller,
       physics: _physicsFor(reduceMotion),
       scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.only(
+        end: RecentPassagesBar.endPadding,
+      ),
       children: <Widget>[
         Row(
           key: _rowKey,

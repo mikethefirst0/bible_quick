@@ -1,13 +1,19 @@
 /// Available Bible text translations supported by the app.
 enum BibleTranslation {
   /// New World Translation imported by the user from EPUB.
-  nwt(id: 'nwt', displayName: 'Перевод нового мира', shortLabel: 'ПНМ'),
+  nwt(
+    id: 'nwt',
+    displayName: 'Перевод нового мира',
+    shortLabel: 'ПНМ',
+    shortName: 'Новый мир',
+  ),
 
   /// Built-in Public Domain Russian Synodal translation.
   synodal(
     id: 'synodal',
     displayName: 'Синодальный перевод',
     shortLabel: 'Син.',
+    shortName: 'Синодальный',
   ),
 
   /// English New World Translation (2013) imported by the user from EPUB.
@@ -15,6 +21,7 @@ enum BibleTranslation {
     id: 'nwt_en',
     displayName: 'New World Translation (EN)',
     shortLabel: 'NWT',
+    shortName: 'New World',
   ),
 
   /// Chuvash New World Translation imported by the user from EPUB.
@@ -22,6 +29,7 @@ enum BibleTranslation {
     id: 'nwt_cv',
     displayName: 'Ҫӗнӗ тӗнче куҫарӑвӗ (Чӑв.)',
     shortLabel: 'Чӑв.',
+    shortName: 'Ҫӗнӗ тӗнче',
   ),
 
   /// «Восточный перевод» (CARS, Biblica) imported by the user from EPUB.
@@ -29,19 +37,31 @@ enum BibleTranslation {
     id: 'vostochniy',
     displayName: 'Восточный перевод',
     shortLabel: 'ВП',
+    shortName: 'Восточный',
   ),
 
   /// «Современный русский перевод» (РБО, 2011) imported by the user from EPUB.
-  srp(id: 'srp', displayName: 'Современный русский перевод', shortLabel: 'СРП'),
+  srp(
+    id: 'srp',
+    displayName: 'Современный русский перевод',
+    shortLabel: 'СРП',
+    shortName: 'Современный',
+  ),
 
   /// Chuvash Bible (Synodal canon, 66 books without apocrypha) imported by
   /// the user from their own EPUB.
-  chuvash(id: 'chuvash', displayName: 'Чувашская Библия', shortLabel: 'Чув.');
+  chuvash(
+    id: 'chuvash',
+    displayName: 'Чувашская Библия',
+    shortLabel: 'Чув.',
+    shortName: 'Чувашская',
+  );
 
   const BibleTranslation({
     required this.id,
     required this.displayName,
     required this.shortLabel,
+    required this.shortName,
   });
 
   /// Stable storage identifier written to SQLite `verses.translation` and `app_settings`.
@@ -52,6 +72,9 @@ enum BibleTranslation {
 
   /// Compact badge label shown in toolbars.
   final String shortLabel;
+
+  /// Readable short name for the home app bar (never a cryptic code).
+  final String shortName;
 
   /// Restores a [BibleTranslation] from its storage [id], defaulting to [nwt].
   static BibleTranslation fromId(String? raw) {

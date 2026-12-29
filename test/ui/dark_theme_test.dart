@@ -387,9 +387,15 @@ void main() {
         );
         expectDarkPage(tester, theme, '${entry.key} QuickInputScreen');
         final inputCard = tester.widgetList<Card>(find.byType(Card)).first;
+        expect(inputCard.color, surfaces.raised, reason: entry.key);
         expect(
-          inputCard.color,
-          theme.colorScheme.surfaceContainerHighest,
+          inputCard.elevation,
+          AppElevation.raised,
+          reason: '${entry.key}: hero card sits one level above the page',
+        );
+        expect(
+          inputCard.surfaceTintColor,
+          AppPalette.transparent,
           reason: entry.key,
         );
         expect(_isDarkSurface(inputCard.color), isTrue, reason: entry.key);
