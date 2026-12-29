@@ -1,34 +1,39 @@
 # Bible Quick
 
+Быстрая Библия на телефоне: набираете короткий код книги, главу и стих — и через пару касаний открывается нужное место. Работает без интернета.
+Quick Bible for your phone: type a short book code, chapter and verse, and the passage opens in a couple of taps. Works offline.
+
+<table>
+<tr>
+<td width="300" valign="top">
+<img src="docs/screenshots/v1812_home.png" width="280" alt="Главный экран">
+</td>
+<td valign="top">
+
 ## Скачать / Download
 
-| Платформа / Platform | Файл / File |
+| Устройство / Device | Скачать / Download |
 |---|---|
-| **Android** (любой телефон / any phone) | [⬇ bible_quick-universal.apk](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bible_quick-universal.apk) |
-| Android, только новые телефоны (arm64) / modern phones only, smaller | [⬇ bible_quick-arm64-v8a.apk](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bible_quick-arm64-v8a.apk) |
-| **Windows** — установщик / installer | [⬇ bib_go-Setup.exe](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-Setup.exe) |
-| Windows — без установки / portable | [⬇ bib_go-portable-x64.zip](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-portable-x64.zip) |
-| Веб-версия / Web | [⬇ bib_go-web.zip](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-web.zip) |
+| **Android** | [⬇ bible_quick-universal.apk](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bible_quick-universal.apk) |
+| **Windows** | [⬇ bib_go-Setup.exe](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-Setup.exe) |
+| Windows без установки / portable | [⬇ bib_go-portable-x64.zip](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-portable-x64.zip) |
+| Веб / Web | [⬇ bib_go-web.zip](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bib_go-web.zip) |
 
-Ссылки всегда ведут на последнюю версию. Все версии: [страница релизов](https://github.com/mikethefirst0/bible_quick/releases/latest).
-Links always point to the latest version. All versions: [releases page](https://github.com/mikethefirst0/bible_quick/releases/latest).
+**Как поставить на Android:** нажмите ссылку на телефоне, откройте скачанный файл и разрешите установку. Всё.
+**Android:** tap the link on your phone, open the downloaded file and allow the install. That's it.
 
-**Как установить на Android:** скачайте APK на телефон, откройте файл и разрешите установку из этого источника. Если не знаете, какой файл выбрать, берите первый.
-**Android install:** download the APK on your phone, open it and allow installs from this source. If unsure, pick the first file.
+**Windows:** скачайте и запустите `bib_go-Setup.exe`. / Download and run `bib_go-Setup.exe`.
 
-Android-приложение для мгновенного перехода к любому стиху Библии. Вводите код книги, главу и стих со своей клавиатуры, и через пару касаний открывается нужное место. Всё работает офлайн.
+Ссылки всегда ведут на самую новую версию. Для новых телефонов есть файл поменьше: [arm64](https://github.com/mikethefirst0/bible_quick/releases/latest/download/bible_quick-arm64-v8a.apk). [Все версии / All versions](https://github.com/mikethefirst0/bible_quick/releases).
+
+</td>
+</tr>
+</table>
 
 <p>
-  <img src="docs/screenshots/01_home.png" width="200" alt="Главный экран">
-  <img src="docs/screenshots/02_reader.png" width="200" alt="Чтение главы">
-  <img src="docs/screenshots/03_verse_menu.png" width="200" alt="Меню стиха">
+  <img src="docs/screenshots/v1812_books.png" width="260" alt="Выбор книги: группы книг разными цветами">
+  <img src="docs/screenshots/v1812_trainer.png" width="260" alt="Тренажёр для заучивания стихов">
 </p>
-<p>
-  <img src="docs/screenshots/04_translation_picker.png" width="200" alt="Выбор перевода">
-  <img src="docs/screenshots/05_settings.png" width="200" alt="Настройки">
-  <img src="docs/screenshots/06_search.png" width="200" alt="Полнотекстовый поиск">
-</p>
-
 ## Возможности
 
 ### Быстрый ввод
@@ -70,32 +75,6 @@ Android-приложение для мгновенного перехода к �
 - Тренажёр для заучивания стихов.
 - Экспорт заметок и выделений.
 
-## Установка
-
-Скачайте APK из раздела [Releases](https://github.com/mikethefirst0/bible_quick/releases) и установите на Android (разрешите установку из неизвестных источников).
-
-| Файл | Для каких устройств |
-|---|---|
-| `*-arm64-v8a.apk` | Большинство современных смартфонов (рекомендуется) |
-| `*-armeabi-v7a.apk` | Старые 32-битные устройства |
-| `*-x86_64.apk` | Эмуляторы и x86-планшеты |
-| `*-universal.apk` | Любое устройство, если не уверены |
-
-APK собирает и прикладывает к релизу GitHub Actions (`.github/workflows/android.yml`) при публикации тега `v*`.
-
-## Сборка
-
-```powershell
-flutter pub get
-flutter test
-flutter build apk --release
-```
-
-Скриншоты генерируются тестом с настоящими шрифтами и данными синодального перевода:
-
-```powershell
-flutter test tool/screenshots/screenshots_test.dart
-```
 
 ## Технологии
 - Flutter / Dart, Material 3.
