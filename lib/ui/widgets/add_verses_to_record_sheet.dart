@@ -4,6 +4,7 @@ import '../../data/bible_repository.dart';
 import '../../domain/models/bible_record.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../app_theme.dart';
 import '../haptics.dart';
 import 'bible_record_dialog.dart';
 import 'expressive_press.dart';
@@ -185,7 +186,12 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
     final media = MediaQuery.of(context);
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + media.viewInsets.bottom),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.lg + media.viewInsets.bottom,
+        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: media.size.height * 0.75),
           child: Column(
@@ -274,7 +280,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
     }
     if (_loadError) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -312,7 +318,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
     final records = _records ?? const <BibleRecord>[];
     if (records.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
         child: Text(
           'Записей пока нет. Начните первую — она появится в этом списке.',
           key: const Key('add_to_record_empty_text'),
@@ -335,7 +341,9 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
           child: ListTile(
             key: Key('add_to_record_pick_${record.id}'),
             minTileHeight: 48,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+            ),
             leading: Icon(
               record.pinned ? Icons.push_pin : Icons.sticky_note_2_outlined,
             ),
@@ -407,7 +415,7 @@ class _RecordPickSkeleton extends StatelessWidget {
         separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, index) => ListTile(
           minTileHeight: 48,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
           leading: const SkeletonBox(width: 24, height: 24),
           title: lineSlot(titleLine, 0.58),
           subtitle: index.isEven ? lineSlot(subtitleLine, 0.34) : null,

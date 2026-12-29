@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
 import 'widgets/expressive_press.dart';
 import 'extended_mode_notifier.dart';
 import '../domain/models/app_settings.dart';
@@ -34,7 +35,12 @@ Future<void> showReaderSettingsSheet(
           builder: (context, settings, _) {
             final theme = Theme.of(context);
             return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.xs,
+                AppSpacing.xl,
+                AppSpacing.xxl,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -136,6 +142,28 @@ Future<void> showReaderSettingsSheet(
                       ),
                     ),
                   ],
+                  const SizedBox(height: 16),
+                  Text('Тема чтения', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final readerTheme in ReaderThemeMode.values)
+                        HapticPress(
+                          child: ChoiceChip(
+                            key: Key(
+                              'settings_reader_theme_${readerTheme.name}',
+                            ),
+                            label: Text(_readerThemeLabel(readerTheme)),
+                            selected: settings.readerTheme == readerTheme,
+                            onSelected: (_) => notifier.update(
+                              settings.copyWith(readerTheme: readerTheme),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     children: <Widget>[
@@ -302,7 +330,7 @@ Future<void> showReaderSettingsSheet(
                       HapticPress(
                         child: ChoiceChip(
                           key: const Key('settings_font_serif'),
-                          label: const Text('Serif'),
+                          label: const Text('PT Serif'),
                           selected:
                               settings.fontFamily == ReaderFontFamily.serif,
                           onSelected: (_) => notifier.update(
@@ -369,7 +397,12 @@ Future<void> showReaderSettingsSheet(
                   const SizedBox(height: 24),
                   const Divider(),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      0,
+                    ),
                     child: Text(
                       'Для опытных',
                       style: theme.textTheme.labelMedium?.copyWith(
@@ -430,6 +463,13 @@ String _brightnessLabel(ThemeBrightness b) => switch (b) {
   ThemeBrightness.light => 'Светлая',
   ThemeBrightness.dark => 'Тёмная',
   ThemeBrightness.amoled => 'AMOLED',
+};
+
+String _readerThemeLabel(ReaderThemeMode mode) => switch (mode) {
+  ReaderThemeMode.auto => 'Как в приложении',
+  ReaderThemeMode.paper => 'Бумага',
+  ReaderThemeMode.sepia => 'Сепия',
+  ReaderThemeMode.dark => 'Тёмная',
 };
 
 class _ResetButton extends StatelessWidget {

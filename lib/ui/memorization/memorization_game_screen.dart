@@ -25,6 +25,7 @@ import '../widgets/expressive_press.dart';
 import '../reader_screen.dart';
 import '../recent_passages_notifier.dart';
 import '../tabular_figures.dart';
+import '../typography.dart';
 import '../widgets/letter_keypad.dart';
 import '../widgets/numeric_keypad.dart';
 import '../widgets/responsive_container.dart';
@@ -308,7 +309,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             ),
             actions: <Widget>[
               Padding(
-                padding: const EdgeInsets.only(right: 12),
+                padding: const EdgeInsets.only(right: AppSpacing.md),
                 child: Center(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -348,7 +349,12 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _verseScrollController,
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.md,
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
@@ -378,7 +384,12 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.xs,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                    ),
                     child: state.isAnswered
                         ? _buildAnsweredArea(
                             context,
@@ -414,13 +425,10 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
     required AppSettings settings,
     required ColorScheme colorScheme,
   }) {
-    final fontFamilyName = settings.fontFamily == ReaderFontFamily.serif
-        ? 'serif'
-        : 'Roboto';
-    final verseStyle = TextStyle(
+    final verseStyle = AppTypography.verse(
+      family: settings.fontFamily,
       fontSize: settings.fontSize,
-      height: settings.lineHeight,
-      fontFamily: fontFamilyName,
+      lineHeight: settings.lineHeight,
       color: colorScheme.onSurface,
     );
     final promptText = formatMemoryPromptText(verses);
@@ -428,7 +436,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
     return Card(
       key: const Key('memory_verse_card'),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: promptText.isEmpty
             ? const Text('Стихи не найдены в импортированной Библии')
             : Text(
@@ -453,7 +461,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
       key: const Key('memory_hint_truth'),
       color: colorScheme.surfaceContainerHigh,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -484,7 +492,10 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
       key: const Key('memory_hint_book'),
       color: colorScheme.surfaceContainerHigh,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.md,
+        ),
         child: Row(
           children: <Widget>[
             Icon(
@@ -532,7 +543,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
           key: const Key('memory_answer_feedback'),
           color: containerColor,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -550,7 +561,9 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                         state.lastAnswerCorrect
                             ? 'Верно! $abbrRef'
                             : 'Ответ: $abbrRef',
-                        style: theme.textTheme.titleMedium?.copyWith(
+                        style: AppTypography.reference(
+                          theme.textTheme.titleMedium,
+                        ).copyWith(
                           color: onContainerColor,
                           fontWeight: FontWeight.w700,
                         ),
@@ -561,9 +574,9 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                 const SizedBox(height: 8),
                 Text(
                   '${targetBook.name} ${targetCard.chapter}:${formatMemoryVerseNumbers(targetCard.verses)}',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: onContainerColor,
-                  ),
+                  style: AppTypography.reference(
+                    theme.textTheme.labelLarge,
+                  ).copyWith(color: onContainerColor),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -674,15 +687,14 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             minimumSize: const Size(48, 52),
             backgroundColor: colorScheme.surfaceContainerHigh,
             foregroundColor: colorScheme.onSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppRadii.largeAll,
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppRadii.largeAll),
           ),
           onPressed: () => _handleChoicePressed(option),
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 16,
+            style: AppTypography.reference(
+              Theme.of(context).textTheme.titleMedium,
+            ).copyWith(
               fontWeight: FontWeight.w700,
               color: colorScheme.onSurface,
             ),
@@ -712,7 +724,9 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   child: Container(
                     key: const Key('memory_keypad_preview'),
                     height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHighest,
@@ -766,8 +780,8 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
               Container(
                 key: const Key('memory_keypad_feedback'),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
                 ),
                 decoration: BoxDecoration(
                   color: colorScheme.errorContainer,
@@ -822,11 +836,11 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
     final pct = total > 0 ? ((state.correctCount * 100) / total).round() : 0;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       children: <Widget>[
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppSpacing.xl),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -861,7 +875,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
           for (final card in state.missedCards)
             if (_booksById[card.bookId] case final Book book)
               Card(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: ExpressivePress(
                   pressedScale: ExpressivePress.cardScale,
                   child: ListTile(

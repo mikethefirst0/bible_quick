@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/book_code_search.dart';
 import '../app_theme.dart';
+import '../haptics.dart';
+import '../motion.dart';
 import '../../domain/models/bible_translation.dart';
 import '../../domain/models/book.dart';
 import 'expressive_press.dart';
@@ -11,10 +13,16 @@ typedef _SchemeBranch = ({String letter, String bookName});
 /// Compact visual branching diagram illustrating how book-code prefixes
 /// split into concrete book letters (either an idle translation example or live
 /// continuations for the entered [prefix] and [matchingBooks]).
+///
+/// The card can be collapsed to its [Key]-addressable header (48 dp) so the
+/// home screen keeps room for the input hero and the keypad; [onTap] stays on
+/// the separate «Все 66» action and opens the full abbreviations sheet.
 class BookCodeSchemeCard extends StatelessWidget {
   /// Creates an idle example [BookCodeSchemeCard] for [translation].
   const BookCodeSchemeCard({
     this.translation = BibleTranslation.nwt,
+    this.collapsed = false,
+    this.onToggleCollapsed,
     this.onTap,
     super.key,
   }) : prefix = null,
@@ -24,6 +32,8 @@ class BookCodeSchemeCard extends StatelessWidget {
   const BookCodeSchemeCard.continuations({
     required String this.prefix,
     required this.matchingBooks,
+    this.collapsed = false,
+    this.onToggleCollapsed,
     this.onTap,
     super.key,
   }) : translation = BibleTranslation.nwt;
@@ -39,7 +49,14 @@ class BookCodeSchemeCard extends StatelessWidget {
   /// Candidate books matching [prefix] when showing live continuations.
   final List<Book> matchingBooks;
 
-  /// Optional callback invoked when the card is tapped (e.g. to open the full
+  /// Whether the branch diagram is hidden, leaving only the header row.
+  final bool collapsed;
+
+  /// Toggles [collapsed] when the header is tapped; `null` keeps the card
+  /// always expanded and hides the chevron.
+  final VoidCallback? onToggleCollapsed;
+
+  /// Optional callback invoked by the «Все 66» action (e.g. to open the full
   /// list of book codes).
   final VoidCallback? onTap;
 
@@ -122,6 +139,187 @@ class BookCodeSchemeCard extends StatelessWidget {
           ? 'book_continuation_scheme_card'
           : 'abbreviation_scheme_card',
     );
+    final toggleKey = Key(
+      isContinuationMode
+          ? 'continuation_scheme_toggle'
+          : 'scheme_toggle_button',
+    );
+    final reduceMotion = AppMotion.reduceMotionOf(context);
+    final expandDuration = AppMotion.resolveDuration(
+      AppMotion.defaultSpatialDuration,
+      reduceMotion: reduceMotion,
+    );
+    final expandCurve = AppMotion.resolveCurve(
+      AppMotion.defaultSpatialCurve,
+      reduceMotion: reduceMotion,
+    );
+
+    final header = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: HapticPress(
+              kind: HapticKind.selection,
+              enabled: onToggleCollapsed != null,
+              child: InkWell(
+                key: toggleKey,
+                onTap: onToggleCollapsed,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.xs,
+                    AppSpacing.sm,
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (onToggleCollapsed != null)
+                        Icon(
+                          collapsed ? Icons.expand_more : Icons.expand_less,
+                          size: 18,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (onTap != null)
+            TextButton(
+              key: const Key('scheme_all_books_button'),
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    'Все 66',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 16,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Center(
+              child: Container(
+                constraints: const BoxConstraints(
+                  minWidth: 36,
+                  minHeight: 36,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                ),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: AppRadii.mediumAll,
+                  border: Border.all(color: colorScheme.primary),
+                ),
+                child: Text(
+                  rootLetter,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: useTwoColumns ? 24 : 32,
+              child: CustomPaint(
+                painter: _SchemeBranchPainter(
+                  branchCount: rowCount,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (var r = 0; r < rowCount; r++)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: useTwoColumns
+                          ? Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: _buildBranchItem(
+                                    theme: theme,
+                                    colorScheme: colorScheme,
+                                    branch: branches[r],
+                                    compact: true,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: r + rowCount < branches.length
+                                      ? _buildBranchItem(
+                                          theme: theme,
+                                          colorScheme: colorScheme,
+                                          branch: branches[r + rowCount],
+                                          compact: true,
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            )
+                          : _buildBranchItem(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              branch: branches[r],
+                              compact: false,
+                            ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
 
     final card = Card(
       key: cardKey,
@@ -129,130 +327,18 @@ class BookCodeSchemeCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       color: colorScheme.surfaceContainerHighest,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (onTap != null) ...<Widget>[
-                    Text(
-                      'Все 66',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.chevron_right,
-                      size: 16,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 8),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Center(
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minWidth: 36,
-                          minHeight: 36,
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: AppRadii.mediumAll,
-                          border: Border.all(color: colorScheme.primary),
-                        ),
-                        child: Text(
-                          rootLetter,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: useTwoColumns ? 24 : 32,
-                      child: CustomPaint(
-                        painter: _SchemeBranchPainter(
-                          branchCount: rowCount,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          for (var r = 0; r < rowCount; r++)
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: 2,
-                              ),
-                              child: useTwoColumns
-                                  ? Row(
-                                      children: <Widget>[
-                                        Expanded(
-                                          child: _buildBranchItem(
-                                            theme: theme,
-                                            colorScheme: colorScheme,
-                                            branch: branches[r],
-                                            compact: true,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: r + rowCount < branches.length
-                                              ? _buildBranchItem(
-                                                  theme: theme,
-                                                  colorScheme: colorScheme,
-                                                  branch:
-                                                      branches[r + rowCount],
-                                                  compact: true,
-                                                )
-                                              : const SizedBox.shrink(),
-                                        ),
-                                      ],
-                                    )
-                                  : _buildBranchItem(
-                                      theme: theme,
-                                      colorScheme: colorScheme,
-                                      branch: branches[r],
-                                      compact: false,
-                                    ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          header,
+          AnimatedSize(
+            duration: expandDuration,
+            curve: expandCurve,
+            alignment: Alignment.topCenter,
+            child: collapsed ? const SizedBox.shrink() : body,
           ),
-        ),
+        ],
       ),
     );
 
@@ -281,7 +367,7 @@ class BookCodeSchemeCard extends StatelessWidget {
             minWidth: compact ? 24 : 28,
             minHeight: 24,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHigh,

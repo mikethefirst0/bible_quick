@@ -185,8 +185,7 @@ class _SkeletonShimmerState extends State<SkeletonShimmer>
     final scheme = Theme.of(context).colorScheme;
     final reduceMotion = AppMotion.reduceMotionOf(context);
     if (reduceMotion || !MetallicShimmer.enabled) return widget.child;
-    final base = scheme.surfaceContainerHighest;
-    final glint = scheme.surfaceContainerLow;
+    final (base, glint) = skeletonShimmerTones(scheme);
     return AnimatedBuilder(
       animation: _controller,
       child: widget.child,
@@ -204,6 +203,18 @@ class _SkeletonShimmerState extends State<SkeletonShimmer>
       },
     );
   }
+}
+
+/// Base and sweep-glint tones of the skeleton shimmer for [scheme].
+///
+/// Gold and sepia palettes reuse the raised tone for both the lowest and the
+/// highest container, so the sweep falls back to the control tone; otherwise
+/// the glint would be identical to the block fill and the shimmer invisible.
+(Color, Color) skeletonShimmerTones(ColorScheme scheme) {
+  final base = scheme.surfaceContainerHighest;
+  final low = scheme.surfaceContainerLow;
+  final glint = low == base ? scheme.surfaceContainerHigh : low;
+  return (base, glint);
 }
 
 /// Height of one text line for [style] at the active text scale.

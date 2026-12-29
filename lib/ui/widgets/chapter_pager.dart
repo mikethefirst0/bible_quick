@@ -1,4 +1,4 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -183,10 +183,7 @@ class _ChapterPagerState extends State<ChapterPager> {
   @override
   void initState() {
     super.initState();
-    _controller = PageController(
-      initialPage: _center,
-      keepPage: false,
-    );
+    _controller = PageController(initialPage: _center, keepPage: false);
   }
 
   @override
@@ -278,9 +275,7 @@ class _ChapterPagerState extends State<ChapterPager> {
           final enabled = widget.scrollEnabled;
           final content = GestureDetector(
             behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: enabled
-                ? (_) => _reducedDragDx = 0
-                : null,
+            onHorizontalDragStart: enabled ? (_) => _reducedDragDx = 0 : null,
             onHorizontalDragUpdate: enabled
                 ? (details) => _reducedDragDx += details.delta.dx
                 : null,

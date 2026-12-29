@@ -29,17 +29,21 @@ import 'haptics.dart';
 import 'input_controller_notifier.dart';
 import 'motion.dart';
 import 'tabular_figures.dart';
+import 'typography.dart';
 import 'widgets/book_code_scheme_card.dart';
 import 'widgets/book_codes_sheet.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/letter_keypad.dart';
 import 'widgets/metallic_shimmer.dart';
 import 'widgets/numeric_keypad.dart';
+import 'widgets/recent_passages_bar.dart';
 import 'widgets/responsive_container.dart';
 import 'widgets/app_surface_motion.dart';
 
 enum _MoreMenuAction {
   translation,
+  addBookmark,
+  bookmarks,
   verseList,
   memorization,
   settings,
@@ -206,6 +210,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   final SecretTapCounter _secretTaps = SecretTapCounter();
   Timer? _autoOpenTimer;
 
+  /// Whether the scheme/continuation card is collapsed on the home screen.
+  /// The idle scheme starts collapsed; live continuations expand
+  /// automatically as soon as a book-code prefix is present.
+  bool _schemeCollapsed = true;
+
+  /// Whether a book-code prefix was present at the last scheme sync; drives
+  /// the automatic expand/collapse when the user starts or clears a code.
+  bool _hadCodePrefix = false;
+
   @override
   void initState() {
     super.initState();
@@ -223,7 +236,29 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     _startLetters = _notifier.value.allowedCodeKeys;
     _booksById = <int, Book>{for (final b in widget.books) b.id: b};
     _lastPrefetchKey = null;
+    _schemeCollapsed = true;
+    _hadCodePrefix = false;
     _notifier.addListener(_maybePrefetchChapter);
+    _notifier.addListener(_handleSchemeModeChange);
+  }
+
+  void _handleSchemeModeChange() {
+    if (!mounted) {
+      return;
+    }
+    final state = _notifier.value;
+    final hasPrefix =
+        state.phase == InputPhase.selectingBook &&
+        state.bookCodePrefix.isNotEmpty;
+    if (hasPrefix == _hadCodePrefix) {
+      return;
+    }
+    _hadCodePrefix = hasPrefix;
+    setState(() => _schemeCollapsed = !hasPrefix);
+  }
+
+  void _toggleSchemeCollapsed() {
+    setState(() => _schemeCollapsed = !_schemeCollapsed);
   }
 
   String? _lastPrefetchKey;
@@ -497,9 +532,14 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       key: const Key('collect_banner'),
       elevation: 0,
       color: colorScheme.primaryContainer,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.sm,
+          AppSpacing.xs,
+        ),
         child: Row(
           children: <Widget>[
             Icon(
@@ -563,6 +603,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         SnackBar(
           content: Text(
             'Закладка добавлена: $abbr ${resolvedRef.chapter}:${resolvedRef.verse}',
+            style: AppTypography.reference(null),
           ),
         ),
       );
@@ -592,16 +633,11 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final hasOverflowMenu =
-        _hasTranslationAction ||
-        widget.onOpenMemorization != null ||
-        widget.onOpenVerseList != null ||
-        widget.onOpenSettings != null ||
-        widget.onCheckUpdates != null ||
-        widget.onOpenAbout != null;
+    // The watercolor paper pattern is a light-theme decoration only: in dark
+    // themes it would wash the tonal umber or black page with pale beige.
     final showBackgroundImage =
         widget.backgroundAssetPath != null &&
-        theme.scaffoldBackgroundColor != Colors.black;
+        theme.brightness == Brightness.light;
 
     return Focus(
       autofocus: true,
@@ -622,6 +658,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   widget.onAddBookmark != null &&
                   state.selectedBook != null &&
                   state.chapterInput.isNotEmpty;
+              final hasOverflowMenu =
+                  _hasTranslationAction ||
+                  canAddBookmark ||
+                  widget.onOpenBookmarks != null ||
+                  widget.onOpenMemorization != null ||
+                  widget.onOpenVerseList != null ||
+                  widget.onOpenSettings != null ||
+                  widget.onCheckUpdates != null ||
+                  widget.onOpenAbout != null;
 
               final scaffold = Scaffold(
                 appBar: AppBar(
@@ -638,7 +683,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                           }
                         },
                         child: Padding(
-                          padding: const EdgeInsets.all(4),
+                          padding: const EdgeInsets.all(AppSpacing.xs),
                           child: Icon(
                             Icons.auto_stories,
                             size: 26,
@@ -660,8 +705,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                                   : null,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 8,
+                                  horizontal: AppSpacing.xs,
+                                  vertical: AppSpacing.sm,
                                 ),
                                 child: AnimatedSwitcher(
                                   duration: AppMotion.resolveDuration(
@@ -671,8 +716,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                                     ),
                                   ),
                                   switchInCurve: AppMotion.defaultEffectsCurve,
-                                  switchOutCurve:
-                                      AppMotion.defaultEffectsCurve,
+                                  switchOutCurve: AppMotion.defaultEffectsCurve,
                                   child: Text(
                                     widget.activeTranslation.shortLabel,
                                     key: ValueKey<String>(
@@ -696,7 +740,9 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   ),
                   actions: isDesktopWorkspace
                       ? <Widget>[
-                          if (widget.onAddBookmark != null)
+                          // Never render a disabled action: the bookmark button
+                          // only exists once there is a chapter to bookmark.
+                          if (widget.onAddBookmark != null && canAddBookmark)
                             IconButton(
                               key: const Key('quick_add_bookmark_button'),
                               tooltip: 'Добавить закладку',
@@ -705,9 +751,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                                 minHeight: 48,
                               ),
                               icon: const Icon(Icons.bookmark_add_outlined),
-                              onPressed: canAddBookmark
-                                  ? _handleQuickAddBookmark
-                                  : null,
+                              onPressed: _handleQuickAddBookmark,
                             ),
                         ]
                       : _buildMobileAppBarActions(
@@ -722,9 +766,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                       Positioned.fill(
                         child: IgnorePointer(
                           child: Opacity(
-                            opacity: theme.brightness == Brightness.dark
-                                ? 0.08
-                                : 0.35,
+                            opacity: 0.35,
                             child: Image.asset(
                               widget.backgroundAssetPath!,
                               fit: BoxFit.cover,
@@ -776,6 +818,10 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     required bool hasOverflowMenu,
     required bool canAddBookmark,
   }) {
+    // Quiet chrome: the bar carries only the two everyday destinations -
+    // search and records. Everything else lives in the overflow menu, and no
+    // action is ever rendered in a disabled state (items appear only when
+    // they can actually run).
     return <Widget>[
       if (widget.onOpenSearch != null)
         IconButton(
@@ -788,29 +834,10 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             widget.onOpenSearch!();
           },
         ),
-      if (widget.onAddBookmark != null)
-        IconButton(
-          key: const Key('quick_add_bookmark_button'),
-          tooltip: 'Добавить закладку',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.bookmark_add_outlined),
-          onPressed: canAddBookmark ? _handleQuickAddBookmark : null,
-        ),
-      if (widget.onOpenBookmarks != null)
-        IconButton(
-          key: const Key('open_bookmarks_button'),
-          tooltip: 'Закладки',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: const Icon(Icons.bookmarks_outlined),
-          onPressed: () {
-            _cancelAutoOpen();
-            widget.onOpenBookmarks!();
-          },
-        ),
       if (widget.onOpenNotebook != null)
         IconButton(
           key: const Key('open_notebook_button'),
-          tooltip: 'Блокнот',
+          tooltip: 'Записи',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.edit),
           onPressed: () {
@@ -829,6 +856,10 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             switch (action) {
               case _MoreMenuAction.translation:
                 _handleTranslationAction();
+              case _MoreMenuAction.addBookmark:
+                _handleQuickAddBookmark();
+              case _MoreMenuAction.bookmarks:
+                widget.onOpenBookmarks?.call();
               case _MoreMenuAction.verseList:
                 widget.onOpenVerseList?.call();
               case _MoreMenuAction.memorization:
@@ -854,6 +885,20 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   title: const Text('Сменить перевод'),
                   subtitle: Text(widget.activeTranslation.displayName),
                 ),
+              ),
+            // Only offered once a chapter is typed, so the menu never carries
+            // a greyed-out "add bookmark" entry.
+            if (widget.onAddBookmark != null && canAddBookmark)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_add_bookmark'),
+                value: _MoreMenuAction.addBookmark,
+                child: Text('Добавить закладку'),
+              ),
+            if (widget.onOpenBookmarks != null)
+              const PopupMenuItem<_MoreMenuAction>(
+                key: Key('menu_item_bookmarks'),
+                value: _MoreMenuAction.bookmarks,
+                child: Text('Закладки'),
               ),
             if (widget.onOpenVerseList != null)
               const PopupMenuItem<_MoreMenuAction>(
@@ -910,48 +955,45 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     required InputState state,
     required bool hasInput,
   }) {
+    final display = state.formattedDisplay;
+    final hasValue = display.isNotEmpty;
+    final placeholder = widget.bookGridInput ? 'Книга' : 'Код книги';
+    // Hero input: a real reference is the largest, boldest text on the screen,
+    // while the placeholder stays muted and smaller so it never competes.
+    final valueStyle = hasValue
+        ? theme.textTheme.displaySmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: colorScheme.onSurface,
+          )
+        : theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w500,
+            color: colorScheme.onSurfaceVariant,
+          );
     return Card(
       elevation: 0,
       color: colorScheme.surfaceContainerHighest,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.xs,
+          AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Row(
               children: <Widget>[
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        _phaseLabel(state),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        state.formattedDisplay.isEmpty
-                            ? (widget.bookGridInput ? 'Книга' : 'Код книги')
-                            : state.formattedDisplay,
-                        key: const Key('input_display_text'),
-                        maxLines: 2,
-                        softWrap: true,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineSmall
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: state.formattedDisplay.isEmpty
-                                  ? colorScheme.onSurfaceVariant
-                                  : colorScheme.onSurface,
-                            )
-                            .withTabularFigures,
-                      ),
-                    ],
+                  child: Text(
+                    _phaseLabel(state),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (hasInput)
@@ -999,43 +1041,61 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   ),
               ],
             ),
-            if (state.phase == InputPhase.selectingBook &&
-                state.livePreview.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 4),
-              Text(
-                state.livePreview,
-                key: const Key('live_preview_text'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    )
-                    .withTabularFigures,
-              ),
-            ],
-            if (state.errorMessage != null) ...<Widget>[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.errorContainer,
-                  borderRadius: AppRadii.smallAll,
-                ),
-                child: Text(
-                  state.errorMessage!,
-                  key: const Key('input_error_text'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w600,
+            const SizedBox(height: AppSpacing.xs),
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    hasValue ? display : placeholder,
+                    key: const Key('input_display_text'),
+                    maxLines: 2,
+                    softWrap: true,
+                    overflow: TextOverflow.ellipsis,
+                    style: valueStyle.withTabularFigures,
                   ),
-                ),
+                  if (state.phase == InputPhase.selectingBook &&
+                      state.livePreview.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      state.livePreview,
+                      key: const Key('live_preview_text'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          )
+                          .withTabularFigures,
+                    ),
+                  ],
+                  if (state.errorMessage != null) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        borderRadius: AppRadii.smallAll,
+                      ),
+                      child: Text(
+                        state.errorMessage!,
+                        key: const Key('input_error_text'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onErrorContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -1061,16 +1121,14 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     if (!MetallicShimmer.enabled) return keypad;
     final reduceMotion = AppMotion.reduceMotionOf(context);
     // Letter → digit layout change: soft fade + rise, keyed by phase.
-    final faded = keypad
-        .animate()
-        .fadeIn(
-          duration: reduceMotion
-              ? AppMotion.fastEffectsDuration
-              : AppMotion.defaultEffectsDuration,
-          curve: reduceMotion
-              ? AppMotion.fastEffectsCurve
-              : AppMotion.defaultEffectsCurve,
-        );
+    final faded = keypad.animate().fadeIn(
+      duration: reduceMotion
+          ? AppMotion.fastEffectsDuration
+          : AppMotion.defaultEffectsDuration,
+      curve: reduceMotion
+          ? AppMotion.fastEffectsCurve
+          : AppMotion.defaultEffectsCurve,
+    );
     final animated = reduceMotion
         ? faded
         : faded
@@ -1318,7 +1376,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           if (widget.collectingVerseList)
             _buildCollectBanner(theme, colorScheme),
           if (widget.recentPassages.isNotEmpty) ...<Widget>[
-            _RecentPassagesBar(
+            RecentPassagesBar(
               recentPassages: widget.recentPassages,
               formatLabel: _formatRecentLabel,
               onOpenRecent: widget.onOpenRecent,
@@ -1348,7 +1406,12 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           : SingleChildScrollView(child: _buildKeypadWidget(state)),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
       child: LayoutBuilder(
         builder: (context, box) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1368,12 +1431,16 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   ),
                 ]
               : <Widget>[
-                  // Keys: the keypad keeps its natural height at the bottom
-                  // (at most 62%), and the hint card with the possible
-                  // continuations gets all the space above it.
-                  Expanded(
-                    child: Align(alignment: Alignment.topCenter, child: header),
+                  // Keys: the header sits directly above the keypad and the
+                  // whole group is anchored to the bottom, so tall phones do
+                  // not keep a dead gap between the input and the keyboard.
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: header,
+                    ),
                   ),
+                  const SizedBox(height: AppSpacing.sm),
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: box.maxHeight * 0.62,
@@ -1497,7 +1564,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1080),
               child: Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -1508,7 +1575,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: <Widget>[
                             if (widget.recentPassages.isNotEmpty) ...<Widget>[
-                              _RecentPassagesBar(
+                              RecentPassagesBar(
                                 recentPassages: widget.recentPassages,
                                 formatLabel: _formatRecentLabel,
                                 onOpenRecent: widget.onOpenRecent,
@@ -1529,7 +1596,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                               elevation: 0,
                               color: colorScheme.surfaceContainerLow,
                               child: Padding(
-                                padding: const EdgeInsets.all(12),
+                                padding: const EdgeInsets.all(AppSpacing.md),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
@@ -1569,7 +1636,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                               elevation: 0,
                               color: colorScheme.surfaceContainerLow,
                               child: Padding(
-                                padding: const EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(AppSpacing.lg),
                                 child: _buildKeypadWidget(state),
                               ),
                             ),
@@ -1594,12 +1661,16 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       if (state.bookCodePrefix.isEmpty) {
         return BookCodeSchemeCard(
           translation: widget.activeTranslation,
+          collapsed: _schemeCollapsed,
+          onToggleCollapsed: _toggleSchemeCollapsed,
           onTap: _openBookCodesSheet,
         );
       }
       return BookCodeSchemeCard.continuations(
         prefix: state.bookCodePrefix,
         matchingBooks: state.matchingBooks,
+        collapsed: _schemeCollapsed,
+        onToggleCollapsed: _toggleSchemeCollapsed,
         onTap: _openBookCodesSheet,
       );
     }
@@ -1629,76 +1700,6 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             ? 'Введите стих (1–${state.currentChapterMaxVerse})'
             : 'Введите стих',
     };
-  }
-}
-
-class _RecentPassagesBar extends StatelessWidget {
-  const _RecentPassagesBar({
-    required this.recentPassages,
-    required this.formatLabel,
-    required this.onOpenRecent,
-  });
-
-  final List<RecentPassage> recentPassages;
-  final String Function(RecentPassage) formatLabel;
-  final ValueChanged<RecentPassage>? onOpenRecent;
-
-  @override
-  Widget build(BuildContext context) {
-    final latest = recentPassages.first;
-    final latestLabel = formatLabel(latest);
-    final rest = recentPassages.skip(1).take(4).toList(growable: false);
-
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: 1 + rest.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Semantics(
-              button: true,
-              label: 'Вернуться к последнему месту $latestLabel',
-              child: HapticPress(
-                kind: HapticKind.tap,
-                enabled: onOpenRecent != null,
-                child: ExpressivePress(
-                  pressedScale: ExpressivePress.cardScale,
-                  child: FilledButton.tonalIcon(
-                    key: const Key('last_opened_button'),
-                    onPressed: onOpenRecent == null
-                        ? null
-                        : () => onOpenRecent!(latest),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    icon: const Icon(Icons.history, size: 18),
-                    label: Text('Последнее: $latestLabel'),
-                  ),
-                ),
-              ),
-            );
-          }
-
-          final item = rest[index - 1];
-          final label = formatLabel(item);
-          return Center(
-            child: HapticPress(
-              enabled: onOpenRecent != null,
-              child: ActionChip(
-                key: Key('recent_chip_${index - 1}'),
-                label: Text(label),
-                onPressed: onOpenRecent == null
-                    ? null
-                    : () => onOpenRecent!(item),
-              ),
-            ),
-          );
-        },
-      ),
-    );
   }
 }
 

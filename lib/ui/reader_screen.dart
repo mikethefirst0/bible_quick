@@ -36,6 +36,7 @@ import 'motion.dart';
 import 'recent_passages_notifier.dart';
 import 'settings_sheet.dart';
 import 'tabular_figures.dart';
+import 'typography.dart';
 import 'verse_highlights_notifier.dart';
 import 'verse_selection_notifier.dart';
 import 'widgets/add_verses_to_record_sheet.dart';
@@ -364,7 +365,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
               maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7,
             ),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                0,
+                AppSpacing.xl,
+                AppSpacing.xxl,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -377,9 +383,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   const SizedBox(height: 4),
                   Text(
                     heading,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: AppTypography.reference(theme.textTheme.labelMedium)
+                        .copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -429,7 +434,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    0,
+                    AppSpacing.xl,
+                    AppSpacing.sm,
+                  ),
                   child: Text(
                     'Сноски главы',
                     style: theme.textTheme.titleMedium?.copyWith(
@@ -440,7 +450,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 Flexible(
                   child: ListView.separated(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.xl,
+                      0,
+                      AppSpacing.xl,
+                      AppSpacing.xxl,
+                    ),
                     itemCount: sorted.length,
                     separatorBuilder: (context, index) =>
                         const Divider(height: 20),
@@ -459,15 +474,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           unawaited(_openFootnote(footnote));
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.sm,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
                                 heading,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                                style:
+                                    AppTypography.reference(
+                                      theme.textTheme.labelMedium,
+                                    ).copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -810,215 +830,220 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = AppTheme.resolveReaderTheme(
+      widget.settings.readerTheme,
+      Theme.of(context),
+    );
     final colorScheme = theme.colorScheme;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final fontFamilyName = widget.settings.fontFamily == ReaderFontFamily.serif
-        ? 'serif'
-        : 'Roboto';
-    final verseTextStyle = TextStyle(
+    final columnWidth = AppTypography.readingWidth(
       fontSize: widget.settings.fontSize,
-      height: widget.settings.lineHeight,
-      fontFamily: fontFamilyName,
+      preferredWidth: widget.settings.readingWidth,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final verseTextStyle = AppTypography.verse(
+      family: widget.settings.fontFamily,
+      fontSize: widget.settings.fontSize,
+      lineHeight: widget.settings.lineHeight,
       color: colorScheme.onSurface,
     );
 
-    return ValueListenableBuilder<Set<int>>(
-      valueListenable: _selectionNotifier,
-      builder: (context, selectedVerses, _) {
-        final inSelectionMode = selectedVerses.isNotEmpty;
+    return Theme(
+      data: theme,
+      child: ValueListenableBuilder<Set<int>>(
+        valueListenable: _selectionNotifier,
+        builder: (context, selectedVerses, _) {
+          final inSelectionMode = selectedVerses.isNotEmpty;
 
-        return Focus(
-          autofocus: true,
-          onKeyEvent: _handleHardwareKeyEvent,
-          child: Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerDown: _handlePointerDown,
-            onPointerMove: _handlePointerMove,
-            onPointerUp: _handlePointerUp,
-            onPointerCancel: _handlePointerCancel,
-            child: Scaffold(
-              appBar: AppBar(
-                leading: inSelectionMode
-                    ? IconButton(
-                        key: const Key('clear_selection_button'),
-                        tooltip: 'Снять выделение',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        icon: const Icon(Icons.close),
-                        onPressed: _selectionNotifier.clear,
-                      )
-                    : null,
-                title: inSelectionMode || widget.verses.isEmpty
-                    ? Text(
-                        inSelectionMode
-                            ? 'Выбрано: ${selectedVerses.length}'
-                            : '${widget.book.name} ${widget.chapter}',
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.withTabularFigures,
-                      )
-                    : ReaderCollapsingTitle(
-                        controller: _scrollController,
-                        text: '${widget.book.name} ${widget.chapter}',
-                      ),
-                bottom: widget.verses.isEmpty
-                    ? null
-                    : ReaderProgressBar(controller: _scrollController),
-                actions: inSelectionMode
-                    ? <Widget>[
-                        IconButton(
-                          key: const Key('selection_copy_button'),
-                          tooltip: 'Копировать',
+          return Focus(
+            autofocus: true,
+            onKeyEvent: _handleHardwareKeyEvent,
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: _handlePointerDown,
+              onPointerMove: _handlePointerMove,
+              onPointerUp: _handlePointerUp,
+              onPointerCancel: _handlePointerCancel,
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: inSelectionMode
+                      ? IconButton(
+                          key: const Key('clear_selection_button'),
+                          tooltip: 'Снять выделение',
                           constraints: const BoxConstraints(
                             minWidth: 48,
                             minHeight: 48,
                           ),
-                          icon: const Icon(Icons.copy),
-                          onPressed: () {
-                            final selected = _selectionNotifier
-                                .selectedVersesFrom(widget.verses);
-                            _copyVerses(selected);
-                          },
+                          icon: const Icon(Icons.close),
+                          onPressed: _selectionNotifier.clear,
+                        )
+                      : null,
+                  title: inSelectionMode || widget.verses.isEmpty
+                      ? Text(
+                          inSelectionMode
+                              ? 'Выбрано: ${selectedVerses.length}'
+                              : '${widget.book.name} ${widget.chapter}',
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.withTabularFigures,
+                        )
+                      : ReaderCollapsingTitle(
+                          controller: _scrollController,
+                          text: '${widget.book.name} ${widget.chapter}',
                         ),
-                      ]
-                    : <Widget>[
-                        if (widget.footnotes.isNotEmpty)
+                  bottom: widget.verses.isEmpty
+                      ? null
+                      : ReaderProgressBar(controller: _scrollController),
+                  actions: inSelectionMode
+                      ? <Widget>[
                           IconButton(
-                            key: const Key('reader_footnotes_button'),
-                            tooltip: 'Сноски главы',
+                            key: const Key('selection_copy_button'),
+                            tooltip: 'Копировать',
                             constraints: const BoxConstraints(
                               minWidth: 48,
                               minHeight: 48,
                             ),
-                            icon: const Icon(Icons.notes),
-                            onPressed: _openChapterFootnotes,
+                            icon: const Icon(Icons.copy),
+                            onPressed: () {
+                              final selected = _selectionNotifier
+                                  .selectedVersesFrom(widget.verses);
+                              _copyVerses(selected);
+                            },
                           ),
-                        if (widget.activeTranslation != null &&
-                            widget.onToggleTranslation != null)
-                          Tooltip(
-                            message: 'Переключить перевод',
-                            child: ExpressivePress(
-                              pressedScale: ExpressivePress.cardScale,
-                              child: TextButton(
-                                key: const Key('reader_translation_toggle'),
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
+                        ]
+                      : <Widget>[
+                          if (widget.footnotes.isNotEmpty)
+                            IconButton(
+                              key: const Key('reader_footnotes_button'),
+                              tooltip: 'Сноски главы',
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: const Icon(Icons.notes),
+                              onPressed: _openChapterFootnotes,
+                            ),
+                          if (widget.activeTranslation != null &&
+                              widget.onToggleTranslation != null)
+                            Tooltip(
+                              message: 'Переключить перевод',
+                              child: ExpressivePress(
+                                pressedScale: ExpressivePress.cardScale,
+                                child: TextButton(
+                                  key: const Key('reader_translation_toggle'),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                    ),
                                   ),
-                                ),
-                                onPressed: widget.onToggleTranslation,
-                                child: Text(
-                                  widget.activeTranslation!.shortLabel,
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: colorScheme.onSurfaceVariant,
+                                  onPressed: widget.onToggleTranslation,
+                                  child: Text(
+                                    widget.activeTranslation!.shortLabel,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (widget.onOpenSettings != null)
-                          IconButton(
-                            key: const Key('reader_settings_button'),
-                            tooltip: 'Настройки чтения',
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
+                          if (widget.onOpenSettings != null)
+                            IconButton(
+                              key: const Key('reader_settings_button'),
+                              tooltip: 'Настройки чтения',
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: const Icon(Icons.tune),
+                              onPressed: widget.onOpenSettings,
                             ),
-                            icon: const Icon(Icons.tune),
-                            onPressed: widget.onOpenSettings,
-                          ),
-                      ],
-              ),
-              body: WarmFilterOverlay(
-                enabled: widget.settings.warmFilter,
-                child: SafeArea(
-                  bottom: widget.verses.isEmpty,
-                  child: ChapterPager(
-                    key: ValueKey<String>(
-                      'reader_pager_${widget.book.id}_${widget.chapter}',
-                    ),
-                    scrollEnabled: !_twoFingerSelectionActive,
-                    onPreviousChapter: widget.onPreviousChapter,
-                    onNextChapter: widget.onNextChapter,
-                    previousPage: widget.onPreviousChapter == null
-                        ? null
-                        : _buildChapterPreview(
-                            chapter: widget.chapter - 1,
-                            verseTextStyle: verseTextStyle,
-                            bottomInset: bottomInset,
-                          ),
-                    nextPage: widget.onNextChapter == null
-                        ? null
-                        : _buildChapterPreview(
-                            chapter: widget.chapter + 1,
-                            verseTextStyle: verseTextStyle,
-                            bottomInset: bottomInset,
-                          ),
-                    currentPage: widget.verses.isEmpty
-                        ? EmptyStateView(
-                            icon: Icons.menu_book_outlined,
-                            title: 'Стихи не найдены',
-                            message: 'В выбранном переводе эта глава пока отсутствует.',
-                            actionLabel: widget.onToggleTranslation != null
-                                ? 'Переключить перевод'
-                                : 'Назад',
-                            actionKey: Key(
-                              widget.onToggleTranslation != null
-                                  ? 'empty_chapter_switch_translation_button'
-                                  : 'empty_chapter_back_button',
+                        ],
+                ),
+                body: WarmFilterOverlay(
+                  enabled: widget.settings.warmFilter,
+                  child: SafeArea(
+                    bottom: widget.verses.isEmpty,
+                    child: ChapterPager(
+                      key: ValueKey<String>(
+                        'reader_pager_${widget.book.id}_${widget.chapter}',
+                      ),
+                      scrollEnabled: !_twoFingerSelectionActive,
+                      onPreviousChapter: widget.onPreviousChapter,
+                      onNextChapter: widget.onNextChapter,
+                      previousPage: widget.onPreviousChapter == null
+                          ? null
+                          : _buildChapterPreview(
+                              chapter: widget.chapter - 1,
+                              verseTextStyle: verseTextStyle,
+                              bottomInset: bottomInset,
                             ),
-                            onAction:
-                                widget.onToggleTranslation ??
-                                () => Navigator.of(context).maybePop(),
-                          )
-                        : ValueListenableBuilder<bool>(
-                            valueListenable: _highlightActive,
-                            builder: (context, highlightActive, _) {
-                              return SingleChildScrollView(
-                                controller: _scrollController,
-                                physics: _twoFingerSelectionActive
-                                    ? const NeverScrollableScrollPhysics()
-                                    : null,
-                                padding: EdgeInsets.fromLTRB(
-                                  14,
-                                  8,
-                                  14,
-                                  8 + bottomInset,
-                                ),
-                                child: ResponsiveContainer(
-                                  maxWidth: widget.settings.readingWidth,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: <Widget>[
-                                      ReaderLargeHeader(
-                                        bookName: widget.book.name,
-                                        chapter: widget.chapter,
-                                      ),
-                                      ..._buildChapterContent(
-                                        selectedVerses: selectedVerses,
-                                        highlightActive: highlightActive,
-                                        verseTextStyle: verseTextStyle,
-                                        theme: theme,
-                                        colorScheme: colorScheme,
-                                      ),
-                                    ],
+                      nextPage: widget.onNextChapter == null
+                          ? null
+                          : _buildChapterPreview(
+                              chapter: widget.chapter + 1,
+                              verseTextStyle: verseTextStyle,
+                              bottomInset: bottomInset,
+                            ),
+                      currentPage: widget.verses.isEmpty
+                          ? EmptyStateView(
+                              icon: Icons.menu_book_outlined,
+                              title: 'Стихи не найдены',
+                              message: 'В выбранном переводе эта глава пока отсутствует.',
+                              actionLabel: widget.onToggleTranslation != null
+                                  ? 'Переключить перевод'
+                                  : 'Назад',
+                              actionKey: Key(
+                                widget.onToggleTranslation != null
+                                    ? 'empty_chapter_switch_translation_button'
+                                    : 'empty_chapter_back_button',
+                              ),
+                              onAction:
+                                  widget.onToggleTranslation ??
+                                  () => Navigator.of(context).maybePop(),
+                            )
+                          : ValueListenableBuilder<bool>(
+                              valueListenable: _highlightActive,
+                              builder: (context, highlightActive, _) {
+                                return SingleChildScrollView(
+                                  controller: _scrollController,
+                                  physics: _twoFingerSelectionActive
+                                      ? const NeverScrollableScrollPhysics()
+                                      : null,
+                                  padding: AppSpacing.reader(bottomInset),
+                                  child: ResponsiveContainer(
+                                    maxWidth: columnWidth,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: <Widget>[
+                                        ReaderLargeHeader(
+                                          bookName: widget.book.name,
+                                          chapter: widget.chapter,
+                                          fontFamily:
+                                              widget.settings.fontFamily,
+                                        ),
+                                        ..._buildChapterContent(
+                                          selectedVerses: selectedVerses,
+                                          highlightActive: highlightActive,
+                                          verseTextStyle: verseTextStyle,
+                                          theme: theme,
+                                          colorScheme: colorScheme,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
-                          ),
+                                );
+                              },
+                            ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1039,7 +1064,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
           behavior: HitTestBehavior.opaque,
           onTap: () => unawaited(_openFootnote(footnote)),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.xs,
+            ),
             child: Transform.translate(
               offset: const Offset(0, -3),
               child: Text(
@@ -1207,32 +1235,50 @@ class _ReaderScreenState extends State<ReaderScreen> {
     switch (heading.kind) {
       case HeadingKind.superscription:
         fontSize = (baseSize * 0.95).clamp(14.0, 26.0);
-        style = TextStyle(
+        style = AppTypography.scripture(
+          family: widget.settings.fontFamily,
           fontSize: fontSize,
           fontStyle: FontStyle.italic,
           fontWeight: FontWeight.w600,
           height: 1.35,
           color: colorScheme.onSurfaceVariant,
         );
-        padding = const EdgeInsets.fromLTRB(12, 0, 12, 8);
+        padding = const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          0,
+          AppSpacing.md,
+          AppSpacing.sm,
+        );
       case HeadingKind.section:
         fontSize = (baseSize * 0.85).clamp(12.0, 22.0);
-        style = TextStyle(
+        style = AppTypography.scripture(
+          family: widget.settings.fontFamily,
           fontSize: fontSize,
           fontWeight: FontWeight.w700,
           height: 1.3,
           color: colorScheme.onSurface,
         );
-        padding = const EdgeInsets.fromLTRB(12, 12, 12, 4);
+        padding = const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.xs,
+        );
       case HeadingKind.note:
         fontSize = (baseSize * 0.8).clamp(12.0, 20.0);
-        style = TextStyle(
+        style = AppTypography.scripture(
+          family: widget.settings.fontFamily,
           fontSize: fontSize,
           fontStyle: FontStyle.italic,
           height: 1.35,
           color: colorScheme.onSurfaceVariant,
         );
-        padding = const EdgeInsets.fromLTRB(12, 12, 12, 4);
+        padding = const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.xs,
+        );
     }
     return Padding(
       key: Key(
@@ -1279,7 +1325,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     } else if (isTarget && highlightActive) {
       backgroundColor = colorScheme.secondaryContainer;
     } else {
-      backgroundColor = Colors.transparent;
+      backgroundColor = AppPalette.transparent;
     }
 
     final superscriptSize = (widget.settings.fontSize * 0.65).clamp(10.0, 16.0);
@@ -1287,7 +1333,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
     return Padding(
       key: isTarget ? _highlightedVerseKey : null,
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: AnimatedContainer(
         key: verseKey,
         duration: AppMotion.defaultEffectsDuration,
@@ -1297,7 +1343,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           borderRadius: AppRadii.smallAll,
         ),
         child: Material(
-          color: Colors.transparent,
+          color: AppPalette.transparent,
           borderRadius: AppRadii.smallAll,
           child: InkWell(
             key: Key('verse_tile_${verse.verse}'),
@@ -1322,8 +1368,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1341,14 +1387,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   child: Transform.translate(
                                     offset: const Offset(0, -3),
                                     child: Padding(
-                                      padding: const EdgeInsets.only(right: 4),
+                                      padding: const EdgeInsets.only(
+                                        right: AppSpacing.xs,
+                                      ),
                                       child: Text(
                                         '${verse.verse}',
                                         key: Key('verse_number_${verse.verse}'),
                                         style: TextStyle(
                                           fontSize: superscriptSize,
                                           fontWeight: FontWeight.w700,
-                                          color: colorScheme.onSurfaceVariant,
+                                          color: colorScheme.primary,
                                           height: 1.0,
                                         ).withTabularFigures,
                                       ),
@@ -1369,7 +1417,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           ),
                           if (verseNote != null)
                             Padding(
-                              padding: const EdgeInsets.only(top: 8),
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.sm,
+                              ),
                               child: InkWell(
                                 key: Key('verse_note_preview_${verse.verse}'),
                                 borderRadius: AppRadii.smallAll,
@@ -1378,14 +1428,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     : () => widget.onEditNote!(verse),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
+                                    vertical: AppSpacing.xs,
                                   ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: <Widget>[
                                       Padding(
-                                        padding: const EdgeInsets.only(top: 4),
+                                        padding: const EdgeInsets.only(
+                                          top: AppSpacing.xs,
+                                        ),
                                         child: Icon(
                                           Icons.sticky_note_2_outlined,
                                           size: 14,
@@ -1415,7 +1467,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     ),
                     if (verseBookmarked)
                       Padding(
-                        padding: const EdgeInsets.only(left: 8, top: 4),
+                        padding: const EdgeInsets.only(
+                          left: AppSpacing.sm,
+                          top: AppSpacing.xs,
+                        ),
                         child: Icon(
                           Icons.bookmark,
                           key: Key('verse_bookmarked_icon_${verse.verse}'),
@@ -1463,28 +1518,33 @@ class _ChapterPreviewPage extends StatelessWidget {
     return SingleChildScrollView(
       key: Key('chapter_preview_$chapter'),
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(14, 8, 14, 8 + bottomInset),
+      padding: AppSpacing.reader(bottomInset),
       child: ResponsiveContainer(
-        maxWidth: settings.readingWidth,
+        maxWidth: AppTypography.readingWidth(
+          fontSize: settings.fontSize,
+          preferredWidth: settings.readingWidth,
+          textScaler: MediaQuery.textScalerOf(context),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             ReaderLargeHeader(
               bookName: bookName,
               chapter: chapter,
+              fontFamily: settings.fontFamily,
               headerKey: Key('reader_preview_header_$chapter'),
             ),
             if (verses != null)
               for (final verse in verses)
                 Padding(
                   key: Key('chapter_preview_verse_${chapter}_${verse.verse}'),
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
                       ),
                       child: Text.rich(
                         TextSpan(
@@ -1495,13 +1555,15 @@ class _ChapterPreviewPage extends StatelessWidget {
                               child: Transform.translate(
                                 offset: const Offset(0, -3),
                                 child: Padding(
-                                  padding: const EdgeInsets.only(right: 4),
+                                  padding: const EdgeInsets.only(
+                                    right: AppSpacing.xs,
+                                  ),
                                   child: Text(
                                     '${verse.verse}',
                                     style: TextStyle(
                                       fontSize: superscriptSize,
                                       fontWeight: FontWeight.w700,
-                                      color: colorScheme.onSurfaceVariant,
+                                      color: colorScheme.primary,
                                       height: 1.0,
                                     ).withTabularFigures,
                                   ),
@@ -1798,6 +1860,7 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
               content: Text(
                 '${target.shortLabel}: ${localizedNewBook.abbr} ${mapped.chapter}:${mapped.verse} '
                 '(в ${oldTranslation.shortLabel}: ${localizedOldBook.abbr} $oldChapter:$oldVerse)',
+                style: AppTypography.reference(null),
               ),
             ),
           );
@@ -2177,14 +2240,28 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
         );
         if (chapterState.isLoading && chapterState.verses.isEmpty) {
           final loadingSettings = _settingsNotifier.value;
-          return Scaffold(
-            appBar: AppBar(
-              title: Text('${localizedBook.name} ${chapterState.chapter}'),
+          return Theme(
+            data: AppTheme.resolveReaderTheme(
+              loadingSettings.readerTheme,
+              Theme.of(context),
             ),
-            body: ReaderSkeleton(
-              maxWidth: loadingSettings.readingWidth,
-              fontSize: loadingSettings.fontSize,
-              lineHeight: loadingSettings.lineHeight,
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(
+                  '${localizedBook.name} ${chapterState.chapter}',
+                  style: AppTypography.reference(null),
+                ),
+              ),
+              body: ReaderSkeleton(
+                maxWidth: AppTypography.readingWidth(
+                  fontSize: loadingSettings.fontSize,
+                  preferredWidth: loadingSettings.readingWidth,
+                  textScaler: MediaQuery.textScalerOf(context),
+                ),
+                fontSize: loadingSettings.fontSize,
+                lineHeight: loadingSettings.lineHeight,
+                fontFamily: loadingSettings.fontFamily,
+              ),
             ),
           );
         }

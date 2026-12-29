@@ -99,11 +99,21 @@ class BookGridKeypad extends StatelessWidget {
       child: ListView(
         shrinkWrap: true,
         key: const Key('book_grid_keypad'),
-        padding: const EdgeInsets.fromLTRB(_sidePadding, 4, _sidePadding, 8),
+        padding: const EdgeInsets.fromLTRB(
+          _sidePadding,
+          AppSpacing.xs,
+          _sidePadding,
+          AppSpacing.sm,
+        ),
         children: [
           if (frequent.isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.xs,
+                AppSpacing.xs,
+              ),
               child: Text(
                 'Частые',
                 key: const Key('book_grid_heading_frequent'),
@@ -129,7 +139,12 @@ class BookGridKeypad extends StatelessWidget {
           ],
           for (final (i, entry) in groups.entries.indexed) ...[
             Padding(
-              padding: EdgeInsets.fromLTRB(4, i == 0 ? 4 : 12, 4, 4),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.xs,
+                i == 0 ? AppSpacing.xs : AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.xs,
+              ),
               child: Row(
                 children: <Widget>[
                   Expanded(
@@ -228,7 +243,9 @@ class _BookTile extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
                           child: Text(
                             abbr,
                             maxLines: 1,

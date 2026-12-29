@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/input_controller.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../app_theme.dart';
+import '../tabular_figures.dart';
 
 /// Renders personal record text with light block/inline markup:
 /// `# ` headings, `- ` bullet lists, `1. ` numbered lists, `**bold**` and
@@ -51,14 +53,17 @@ class RecordFormattedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final baseStyle = style ?? theme.textTheme.bodyMedium!;
+    // Reference links always use tabular digits: they carry chapter:verse
+    // numbers and must not jitter while the note is edited.
     final effectiveLinkStyle =
-        linkStyle ??
-        baseStyle.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w600,
-          decoration: TextDecoration.underline,
-          decorationColor: theme.colorScheme.primary,
-        );
+        (linkStyle ??
+                baseStyle.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.underline,
+                  decorationColor: theme.colorScheme.primary,
+                ))
+            .withTabularFigures!;
     final ordinal = _OrdinalCounter();
     final lines = text.split('\n');
     final blocks = <Widget>[];
@@ -83,7 +88,10 @@ class RecordFormattedText extends StatelessWidget {
         );
         blocks.add(
           Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            padding: const EdgeInsets.only(
+              top: AppSpacing.xs,
+              bottom: AppSpacing.xs,
+            ),
             child: Text.rich(
               TextSpan(
                 style: lineStyle,
@@ -277,7 +285,7 @@ class RecordFormattedText extends StatelessWidget {
               child: Container(
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 child: Text(token.text, style: linkStyleForRun),
               ),
             ),

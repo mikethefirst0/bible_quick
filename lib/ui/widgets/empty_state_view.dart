@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_theme.dart';
 import '../haptics.dart';
 import '../motion.dart';
 import 'expressive_press.dart';
@@ -49,7 +50,7 @@ class EmptyStateView extends StatelessWidget {
     final reduceMotion = AppMotion.reduceMotionOf(context);
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(AppSpacing.xxxl),
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.85, end: 1),
           duration: AppMotion.resolveDuration(

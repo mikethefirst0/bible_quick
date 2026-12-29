@@ -14,7 +14,7 @@ void main() {
       expect(defaults.fontSize, 18.0);
       expect(defaults.lineHeight, 1.5);
       expect(defaults.themeMode, AppThemeMode.goldLight);
-      expect(defaults.fontFamily, ReaderFontFamily.roboto);
+      expect(defaults.fontFamily, ReaderFontFamily.serif);
       expect(defaults.keepScreenOn, isFalse);
       expect(defaults.autoOpenVerse, isTrue);
       expect(defaults.leftHandedMode, isFalse);

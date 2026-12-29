@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
+
 /// App-wide system bar styling for edge-to-edge layouts.
 ///
 /// The app draws behind transparent status and navigation bars. Backgrounds
@@ -19,11 +21,11 @@ abstract final class AppSystemUi {
         ? Brightness.light
         : Brightness.dark;
     return SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
+      statusBarColor: AppPalette.transparent,
       statusBarIconBrightness: iconBrightness,
       statusBarBrightness: brightness,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarColor: AppPalette.transparent,
+      systemNavigationBarDividerColor: AppPalette.transparent,
       systemNavigationBarIconBrightness: iconBrightness,
       systemStatusBarContrastEnforced: false,
       systemNavigationBarContrastEnforced: false,

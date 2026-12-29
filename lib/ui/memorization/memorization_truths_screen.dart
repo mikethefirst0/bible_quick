@@ -11,6 +11,7 @@ import '../../domain/models/book.dart';
 import '../../domain/models/verse.dart';
 import '../../domain/versification_mapper.dart';
 import '../app_settings_notifier.dart';
+import '../app_theme.dart';
 import '../bookmarks_notifier.dart';
 import '../haptics.dart';
 import '../fast_page_route.dart';
@@ -130,7 +131,12 @@ class MemorizationTruthsScreen extends StatelessWidget {
             valueListenable: hubNotifier,
             builder: (context, hubState, _) {
               return ListView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xxl,
+                ),
                 itemCount: memoryTopics.length,
                 itemBuilder: (context, topicIndex) {
                   final topic = memoryTopics[topicIndex];
@@ -140,9 +146,9 @@ class MemorizationTruthsScreen extends StatelessWidget {
 
                   return Card(
                     key: Key('truths_topic_card_${topic.id.name}'),
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.md),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[

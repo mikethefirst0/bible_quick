@@ -10,6 +10,7 @@ import '../../domain/models/book.dart';
 import '../../domain/study_notes_exporter.dart';
 import '../../domain/versification_mapper.dart';
 import '../haptics.dart';
+import '../typography.dart';
 import 'expressive_press.dart';
 import 'app_surface_motion.dart';
 import 'loading_state.dart';
@@ -217,7 +218,12 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xs,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -225,9 +231,9 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                     '${_showTranslations ? 'Другие переводы' : 'Перекрёстные ссылки'}'
                     ' · ${widget.sourceTitle}',
                     key: const Key('parallel_passages_title'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: AppTypography.reference(
+                      theme.textTheme.titleMedium,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -258,7 +264,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
 
                   return ListView(
                     shrinkWrap: true,
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
                     children: <Widget>[
                       if (_showTranslations) ...<Widget>[
                         if (currentText != null && currentText.isNotEmpty)
@@ -269,7 +275,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                               width: 48,
                               height: 28,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
+                                horizontal: AppSpacing.xs,
                               ),
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
@@ -290,11 +296,16 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                             title: Text(
                               '${widget.sourceTitle} · '
                               '${widget.translation.displayName}',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                              style: AppTypography.reference(
+                                theme.textTheme.titleSmall,
+                              ).copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              currentText,
+                              style: AppTypography.scripture(
+                                base: theme.textTheme.bodyMedium,
                               ),
                             ),
-                            subtitle: Text(currentText),
                           ),
                         _SectionHeader(
                           title: 'В других переводах',
@@ -312,8 +323,8 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                         else if (translationEntries.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.md,
                             ),
                             child: Text(
                               'Другие переводы ещё не загружены.',
@@ -336,7 +347,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                   width: 48,
                                   height: 28,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
+                                    horizontal: AppSpacing.xs,
                                   ),
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
@@ -357,15 +368,20 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                 ),
                                 title: Text(
                                   '${entry.referenceLabel} · ${entry.translation.displayName}',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style: AppTypography.reference(
+                                    theme.textTheme.titleSmall,
+                                  ).copyWith(fontWeight: FontWeight.w700),
                                 ),
                                 subtitle:
                                     entry.verseText != null &&
                                         entry.verseText!.isNotEmpty
                                     // Full text: a cut verse cannot be compared.
-                                    ? Text(entry.verseText!)
+                                    ? Text(
+                                        entry.verseText!,
+                                        style: AppTypography.scripture(
+                                          base: theme.textTheme.bodyMedium,
+                                        ),
+                                      )
                                     : const Text(
                                         'Стих отсутствует в этом переводе',
                                       ),
@@ -391,8 +407,8 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                         if (widget.parallels.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
+                              horizontal: AppSpacing.lg,
+                              vertical: AppSpacing.md,
                             ),
                             child: Text(
                               'Перекрёстные ссылки для этого стиха не добавлены.',
@@ -430,9 +446,9 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                     book != null
                                         ? '$refLabel · ${book.name}'
                                         : refLabel,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                    style: AppTypography.reference(
+                                      theme.textTheme.titleSmall,
+                                    ).copyWith(fontWeight: FontWeight.w700),
                                   ),
                                   subtitle:
                                       verseText != null && verseText.isNotEmpty
@@ -440,6 +456,9 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                           verseText,
                                           maxLines: 3,
                                           overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.scripture(
+                                            base: theme.textTheme.bodyMedium,
+                                          ),
                                         )
                                       : isWaiting
                                       ? const Text('Загрузка стиха...')
@@ -454,7 +473,12 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                               );
                             }(),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.md,
+                            AppSpacing.lg,
+                            0,
+                          ),
                           child: Text(
                             'Данные ссылок: OpenBible.info, CC BY 4.0',
                             key: const Key('cross_refs_attribution'),
@@ -490,7 +514,12 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.xs,
+      ),
       child: Text(
         title,
         style: theme.textTheme.labelMedium?.copyWith(

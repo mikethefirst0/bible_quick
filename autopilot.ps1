@@ -83,7 +83,7 @@ function Invoke-AgentStep([string]$Name, [string]$Timeout, [string]$Prompt) {
             --timeout $Timeout --no-mark-viewed --json -o $answer --events-file $events `
             "$Rules $Prompt" > $null 2>&1
         $code = $LASTEXITCODE
-        $task = (Select-String -Path memory.md -Pattern '^- \[ \] (F\d+)' -EA SilentlyContinue | Select-Object -First 1).Matches.Groups[1].Value
+        $task = (Select-String -Path memory.md -Pattern '^- \[ \] ([FD]\d+)' -EA SilentlyContinue | Select-Object -First 1).Matches.Groups[1].Value
         $title = "${TitlePrefix}: $Name" + $(if ($task) { " ($task)" } else { "" })
         & perplexity computer session rename last --title $title > $null 2>&1
         switch ($code) {
@@ -102,7 +102,7 @@ function Invoke-AgentStep([string]$Name, [string]$Timeout, [string]$Prompt) {
 function Cleanup { Remove-Item $Lock -EA SilentlyContinue }
 $ReleasedFile = Join-Path $Dir "released_tasks"
 function Get-UnreleasedDone {
-    $done = (Select-String -Path memory.md -Pattern '^- \[x\] (F\d+)' -EA SilentlyContinue | ForEach-Object { $_.Matches[0].Groups[1].Value })
+    $done = (Select-String -Path memory.md -Pattern '^- \[x\] ([FD]\d+)' -EA SilentlyContinue | ForEach-Object { $_.Matches[0].Groups[1].Value })
     $released = @(Get-Content $ReleasedFile -EA SilentlyContinue)
     @($done | Where-Object { $released -notcontains $_ })
 }
@@ -147,3 +147,4 @@ Invoke-AutoRelease
 
 Log "Autopilot finished"
 Cleanup
+

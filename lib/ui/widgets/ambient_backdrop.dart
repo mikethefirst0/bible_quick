@@ -20,8 +20,7 @@ class StaggeredEntrance extends StatelessWidget {
     if (reduce || !MetallicShimmer.enabled) return child;
     final total = AppMotion.entranceBase + AppMotion.entranceStep * index;
     final start =
-        (AppMotion.entranceStep * index).inMilliseconds /
-        total.inMilliseconds;
+        (AppMotion.entranceStep * index).inMilliseconds / total.inMilliseconds;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: total,

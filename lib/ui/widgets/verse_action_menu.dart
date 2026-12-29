@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app_theme.dart';
 import 'expressive_press.dart';
 import 'app_surface_motion.dart';
 
@@ -62,7 +63,7 @@ Future<VerseMenuAction?> showVerseActionMenu(
       }
 
       const groupGap = Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Divider(height: 1, indent: 16, endIndent: 16),
       );
 
@@ -128,13 +129,18 @@ Future<VerseMenuAction?> showVerseActionMenu(
 
       return SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                ),
                 child: Text(
                   referenceTitle,
                   key: const Key('verse_menu_title'),

@@ -217,11 +217,13 @@ class _AppSwipeActionState extends State<AppSwipeAction>
 
   Future<void> _fadeOut() async {
     try {
-      await _fade.animateTo(
-        0,
-        duration: AppMotion.fastEffectsDuration,
-        curve: AppMotion.fastEffectsCurve,
-      ).orCancel;
+      await _fade
+          .animateTo(
+            0,
+            duration: AppMotion.fastEffectsDuration,
+            curve: AppMotion.fastEffectsCurve,
+          )
+          .orCancel;
     } on TickerCanceled {
       // Disposed mid-fade.
     }
@@ -244,9 +246,7 @@ class _AppSwipeActionState extends State<AppSwipeAction>
             animation: Listenable.merge(<Listenable>[_move, _fade]),
             child: widget.child,
             builder: (context, child) {
-              final dx = reduceMotion
-                  ? 0.0
-                  : _move.value.clamp(-_width, 0.0);
+              final dx = reduceMotion ? 0.0 : _move.value.clamp(-_width, 0.0);
               final revealing = dx < -0.5;
               Widget content = child!;
               if (dx != 0.0) {

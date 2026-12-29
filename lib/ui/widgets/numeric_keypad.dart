@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'expressive_press.dart';
+import 'key_preview.dart';
+import 'key_style.dart';
 
 import '../../domain/input_controller.dart';
 import '../app_theme.dart';
@@ -67,18 +69,40 @@ class NumericKeypad extends StatelessWidget {
     final row2 = leftHandedMode ? const <int>[6, 5, 4] : const <int>[4, 5, 6];
     final row3 = leftHandedMode ? const <int>[9, 8, 7] : const <int>[7, 8, 9];
 
-    final colonButton = ExpressivePress(child: _buildColonButton(context));
-    final zeroButton = HapticPress(
-      enabled: allowed.contains(0),
+    final scheme = Theme.of(context).colorScheme;
+    final tone = AppKeyStyle.pressedTone(scheme);
+    final dashEnabled = state.canEnterDash && onDashPressed != null;
+    final zeroEnabled = allowed.contains(0);
+    final colonButton = KeyPreview(
+      enabled: state.canEnterColon,
+      label: ':',
       child: ExpressivePress(
-        child: _buildDigitButton(context, 0, allowed.contains(0)),
+        enabled: state.canEnterColon,
+        pressedTone: tone,
+        toneBorderRadius: AppRadii.largeAll,
+        child: _buildColonButton(context),
       ),
     );
+    final zeroButton = _digitKey(context, 0, zeroEnabled, tone);
     final dashButton = showDashKey
-        ? ExpressivePress(child: _buildDashButton(context))
+        ? KeyPreview(
+            enabled: dashEnabled,
+            label: '-',
+            child: ExpressivePress(
+              enabled: dashEnabled,
+              pressedTone: tone,
+              toneBorderRadius: AppRadii.largeAll,
+              child: _buildDashButton(context),
+            ),
+          )
         : null;
-    final backspaceButton = ExpressivePress(
-      child: _buildBackspaceButton(context),
+    final backspaceButton = KeyPreview(
+      label: onClearAll != null ? 'Очистить всё' : 'Стереть',
+      child: ExpressivePress(
+        pressedTone: tone,
+        toneBorderRadius: AppRadii.largeAll,
+        child: _buildBackspaceButton(context),
+      ),
     );
 
     final bottomRow = leftHandedMode
@@ -125,33 +149,40 @@ class NumericKeypad extends StatelessWidget {
             label: submitLabel,
             child: _MetalButtonFrame(
               enabled: state.canSubmit,
-              child: HapticPress(
-                kind: HapticKind.tap,
+              child: KeyPreview(
                 enabled: state.canSubmit,
-                child: ExpressivePress(
-                  pressedScale: ExpressivePress.cardScale,
-                  child: FilledButton.icon(
-                    key: const Key('num_open_key'),
-                    onPressed: state.canSubmit ? onSubmit : null,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 56),
-                      backgroundColor: state.canSubmit
-                          ? Colors.transparent
-                          : null,
-                      foregroundColor: state.canSubmit
-                          ? _MetalButtonFrame.foregroundFor(context)
-                          : null,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppRadii.largeAll,
+                label: submitLabel,
+                child: HapticPress(
+                  kind: HapticKind.tap,
+                  enabled: state.canSubmit,
+                  child: ExpressivePress(
+                    enabled: state.canSubmit,
+                    pressedScale: ExpressivePress.cardScale,
+                    pressedTone: tone,
+                    toneBorderRadius: AppRadii.largeAll,
+                    child: FilledButton.icon(
+                      key: const Key('num_open_key'),
+                      onPressed: state.canSubmit ? onSubmit : null,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 56),
+                        backgroundColor: state.canSubmit
+                            ? AppPalette.transparent
+                            : null,
+                        foregroundColor: state.canSubmit
+                            ? _MetalButtonFrame.foregroundFor(context)
+                            : null,
+                        overlayColor: AppPalette.transparent,
+                        splashFactory: NoSplash.splashFactory,
+                        shadowColor: AppPalette.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadii.largeAll,
+                        ),
+                        textStyle: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                      textStyle: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      icon: Icon(submitIcon),
+                      label: Text(submitLabel),
                     ),
-                    icon: Icon(submitIcon),
-                    label: Text(submitLabel),
                   ),
                 ),
               ),
@@ -159,6 +190,22 @@ class NumericKeypad extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _digitKey(BuildContext context, int digit, bool enabled, Color tone) {
+    return HapticPress(
+      enabled: enabled,
+      child: KeyPreview(
+        enabled: enabled,
+        label: '$digit',
+        child: ExpressivePress(
+          enabled: enabled,
+          pressedTone: tone,
+          toneBorderRadius: AppRadii.largeAll,
+          child: _buildDigitButton(context, digit, enabled),
+        ),
+      ),
     );
   }
 
@@ -171,19 +218,20 @@ class NumericKeypad extends StatelessWidget {
         label: 'Двоеточие, переход к стиху',
         child: HapticPress(
           enabled: state.canEnterColon,
-          child: FilledButton.tonal(
+          child: FilledButton(
             key: const Key('num_colon_key'),
             onPressed: state.canEnterColon ? onColonPressed : null,
-            style: FilledButton.styleFrom(
+            style: AppKeyStyle.button(
+              context,
               minimumSize: const Size(48, 56),
-              padding: EdgeInsets.zero,
-              shape: RoundedRectangleBorder(
-                borderRadius: AppRadii.largeAll,
+              textStyle: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-              textStyle: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            child: const Text(':'),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(':'),
+            ),
           ),
         ),
       ),
@@ -200,19 +248,20 @@ class NumericKeypad extends StatelessWidget {
         label: 'Дефис, диапазон стихов',
         child: HapticPress(
           enabled: enabled,
-          child: FilledButton.tonal(
+          child: FilledButton(
             key: const Key('num_dash_key'),
             onPressed: enabled ? onDashPressed : null,
-            style: FilledButton.styleFrom(
+            style: AppKeyStyle.button(
+              context,
               minimumSize: const Size(48, 56),
-              padding: EdgeInsets.zero,
-              shape: RoundedRectangleBorder(
-                borderRadius: AppRadii.largeAll,
+              textStyle: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-              textStyle: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
-            child: const Text('-'),
+            child: const FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('-'),
+            ),
           ),
         ),
       ),
@@ -226,7 +275,7 @@ class NumericKeypad extends StatelessWidget {
         button: true,
         label: 'Стереть, долгое нажатие очищает всё',
         child: HapticPress(
-          child: OutlinedButton(
+          child: FilledButton(
             key: const Key('num_backspace_key'),
             onPressed: onBackspace,
             onLongPress: onClearAll != null
@@ -235,17 +284,15 @@ class NumericKeypad extends StatelessWidget {
                     onClearAll!();
                   }
                 : null,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(48, 56),
-              padding: EdgeInsets.zero,
-              // The long press has its own AppHaptics.longPress(); Material's
-              // Feedback.forLongPress vibration would duplicate it.
+            style: AppKeyStyle.button(
+              context,
+              accent: true,
+              // The long press has its own AppHaptics.longPress();
+              // Material's Feedback.forLongPress would duplicate it.
               enableFeedback: false,
-              shape: RoundedRectangleBorder(
-                borderRadius: AppRadii.largeAll,
-              ),
+              minimumSize: const Size(48, 56),
             ),
-            child: const Icon(Icons.backspace_outlined, size: 22),
+            child: const Icon(Icons.backspace_outlined, size: 24),
           ),
         ),
       ),
@@ -253,20 +300,17 @@ class NumericKeypad extends StatelessWidget {
   }
 
   Widget _digitRow(BuildContext context, List<int> digits, Set<int> allowed) {
+    final tone = AppKeyStyle.pressedTone(Theme.of(context).colorScheme);
     return Row(
       children: <Widget>[
         for (var i = 0; i < digits.length; i++) ...<Widget>[
           if (i > 0) const SizedBox(width: 8),
           Expanded(
-            child: HapticPress(
-              enabled: allowed.contains(digits[i]),
-              child: ExpressivePress(
-                child: _buildDigitButton(
-                  context,
-                  digits[i],
-                  allowed.contains(digits[i]),
-                ),
-              ),
+            child: _digitKey(
+              context,
+              digits[i],
+              allowed.contains(digits[i]),
+              tone,
             ),
           ),
         ],
@@ -281,20 +325,20 @@ class NumericKeypad extends StatelessWidget {
         button: true,
         enabled: enabled,
         label: 'Цифра $digit',
-        child: FilledButton.tonal(
+        child: FilledButton(
           key: Key('num_key_$digit'),
           onPressed: enabled ? () => onDigitPressed(digit) : null,
-          style: FilledButton.styleFrom(
+          style: AppKeyStyle.button(
+            context,
             minimumSize: const Size(48, 56),
-            padding: EdgeInsets.zero,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppRadii.largeAll,
-            ),
             textStyle: Theme.of(context).textTheme.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w600)
                 .withTabularFigures,
           ),
-          child: Text('$digit'),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('$digit'),
+          ),
         ),
       ),
     );
@@ -318,8 +362,8 @@ class _MetalButtonFrame extends StatelessWidget {
   static Color foregroundFor(BuildContext context) {
     final mid = _metal(context).colors[2];
     return mid.computeLuminance() > 0.45
-        ? const Color(0xFF231A06)
-        : Colors.white;
+        ? AppPalette.onLightMetal
+        : AppPalette.white;
   }
 
   @override

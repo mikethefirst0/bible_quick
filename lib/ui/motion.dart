@@ -107,6 +107,11 @@ abstract final class AppMotion {
   /// operations finish without showing anything.
   static const Duration loadingDelay = Duration(milliseconds: 400);
 
+  /// Hold time before a keypad key shows its magnified preview bubble (D5).
+  /// Shorter than the long press (500 ms) so the bubble appears before the
+  /// backspace clear-all gesture commits.
+  static const Duration keyPreviewDelay = Duration(milliseconds: 350);
+
   /// Default cycle of [MetallicShimmer] (glint moves in the first 40%).
   static const Duration shimmerLoop = Duration(milliseconds: 3600);
 

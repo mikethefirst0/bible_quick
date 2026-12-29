@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
+import 'typography.dart';
 import 'widgets/empty_state_view.dart';
 import 'widgets/expressive_press.dart';
 
@@ -988,7 +990,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             ),
           ],
           bottom: const TabBar(
-            labelPadding: EdgeInsets.symmetric(horizontal: 8),
+            labelPadding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             tabs: <Tab>[
               Tab(key: Key('tab_bookmarks'), text: 'Закладки'),
               Tab(key: Key('tab_notes'), text: 'Заметки'),
@@ -1067,7 +1069,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 key: Key('bookmark_tile_$keySuffix'),
                 minTileHeight: 48,
                 leading: const Icon(Icons.bookmark),
-                title: Text(title),
+                title: Text(
+                  title,
+                  style: AppTypography.reference(null),
+                ),
                 subtitle: subtitleParts.isNotEmpty
                     ? Text(
                         subtitleParts.join(' · '),
@@ -1113,7 +1118,9 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         background: Container(
                           color: colorScheme.errorContainer,
                           alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xl,
+                          ),
                           child: Icon(
                             Icons.delete,
                             color: colorScheme.onErrorContainer,
@@ -1174,12 +1181,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                   leading: const Icon(Icons.sticky_note_2_outlined),
                   title: Text(
                     book != null ? '$title · ${book.name}' : title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: AppTypography.reference(
+                      theme.textTheme.titleSmall,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
                     child: Text(noteText),
                   ),
                   trailing: IconButton(
@@ -1205,7 +1212,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   Widget _buildRecordsTab(ThemeData theme) {
     final hasQuery = _recordSearchQuery.isNotEmpty;
     final searchField = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        0,
+      ),
       child: TextField(
         key: const Key('record_search_input'),
         controller: _recordSearchController,
@@ -1227,7 +1239,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 )
               : null,
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         ),
       ),
     );
@@ -1235,7 +1247,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       children: <Widget>[
         searchField,
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
           child: Row(
             children: <Widget>[
               Expanded(
@@ -1304,7 +1321,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       key: const Key('inline_record_editor_card'),
       elevation: 0,
       color: theme.colorScheme.surfaceContainerLow,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(color: theme.colorScheme.outlineVariant),
@@ -1370,7 +1387,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             records.every((r) => r.id == _editorRecordId) &&
             _collapsingRecords.isEmpty) {
           return ListView(
-            padding: const EdgeInsets.only(top: 4, bottom: 24),
+            padding: const EdgeInsets.only(
+              top: AppSpacing.xs,
+              bottom: AppSpacing.xxl,
+            ),
             children: <Widget>[_buildInlineRecordEditor(theme)],
           );
         }
@@ -1394,11 +1414,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             if (hasFilterChips)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                ),
                 child: Row(
                   children: <Widget>[
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.only(right: AppSpacing.sm),
                       child: HapticPress(
                         child: ChoiceChip(
                           key: const Key('record_filter_all'),
@@ -1412,7 +1437,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     ),
                     for (final folder in folders)
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: HapticPress(
                           child: ChoiceChip(
                             key: Key('record_filter_folder_$folder'),
@@ -1434,7 +1459,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       ),
                     for (final tag in tags)
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: HapticPress(
                           child: ChoiceChip(
                             key: Key('record_filter_tag_$tag'),
@@ -1518,7 +1543,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.only(top: 4, bottom: 24),
+      padding: const EdgeInsets.only(
+        top: AppSpacing.xs,
+        bottom: AppSpacing.xxl,
+      ),
       itemCount: rows.length + editorSlots,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
@@ -1543,8 +1571,12 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     onConfirmDismiss: () => _confirmDeleteRecord(record),
                     onDismissed: () => _deleteRecordWithUndo(record),
                     background: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 16),
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xxl,
+                      ),
                       alignment: Alignment.centerRight,
                       decoration: BoxDecoration(
                         color: colorScheme.errorContainer,
@@ -1571,9 +1603,14 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         key: Key('record_card_$recordId'),
         elevation: 0,
         color: colorScheme.surfaceContainerLow,
-        margin: const EdgeInsets.symmetric(horizontal: 16),
+        margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.xs,
+            AppSpacing.sm,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -1588,7 +1625,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                             ) &&
                             !record.text.trim().contains('\n')))
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                         child: Text(
                           record.title,
                           key: Key('record_title_$recordId'),
@@ -1796,15 +1833,18 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       ),
                       title: Text(
                         '$refTitle · ${highlight.color.labelRu}',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppTypography.reference(
+                          theme.textTheme.titleSmall,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
                       subtitle: excerpt.isNotEmpty
                           ? Text(
                               '«$excerpt»',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
+                              style: AppTypography.scripture(
+                                base: theme.textTheme.bodyMedium,
+                              ),
                             )
                           : null,
                       trailing: IconButton(
@@ -1952,15 +1992,23 @@ class _RecordsListSkeleton extends StatelessWidget {
     return SkeletonShimmer(
       child: ListView.separated(
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(top: 4, bottom: 24),
+        padding: const EdgeInsets.only(
+          top: AppSpacing.xs,
+          bottom: AppSpacing.xxl,
+        ),
         itemCount: _cardCount,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) => Card(
           elevation: 0,
           color: colorScheme.surfaceContainerLow,
-          margin: const EdgeInsets.symmetric(horizontal: 16),
+          margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.xs,
+              AppSpacing.sm,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

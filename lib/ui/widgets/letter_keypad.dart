@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../haptics.dart';
+import '../tabular_figures.dart';
 import 'expressive_press.dart';
+import 'key_preview.dart';
+import 'key_style.dart';
 
 import '../../domain/input_controller.dart';
 
@@ -142,7 +145,7 @@ class LetterKeypad extends StatelessWidget {
                       child: c >= rows[r].length || rows[r][c].isEmpty
                           ? const SizedBox(height: keyHeight)
                           : rows[r][c] == _backspaceCell
-                          ? _buildBackspace(hasPrefix, keyHeight)
+                          ? _buildBackspace(context, hasPrefix, keyHeight)
                           : _buildCodeButton(
                               context,
                               label: rows[r][c],
@@ -164,7 +167,9 @@ class LetterKeypad extends StatelessWidget {
     );
   }
 
-  Widget _buildBackspace(bool hasPrefix, double keyHeight) {
+  Widget _buildBackspace(BuildContext context, bool hasPrefix, double keyHeight) {
+    final scheme = Theme.of(context).colorScheme;
+    final hasClearAll = onClearAll != null;
     return SizedBox(
       height: keyHeight,
       child: Semantics(
@@ -172,26 +177,34 @@ class LetterKeypad extends StatelessWidget {
         label: 'Стереть символ, удержание очищает ввод',
         child: HapticPress(
           enabled: hasPrefix,
-          child: OutlinedButton(
-            key: const Key('code_backspace_key'),
-            onPressed: hasPrefix ? onBackspace : null,
-            onLongPress: hasPrefix && onClearAll != null
-                ? () {
-                    AppHaptics.longPress();
-                    onClearAll!();
-                  }
-                : null,
-            style: OutlinedButton.styleFrom(
-              minimumSize: Size(48, keyHeight),
-              padding: EdgeInsets.zero,
-              // The long press has its own AppHaptics.longPress(); Material's
-              // Feedback.forLongPress vibration would duplicate it.
-              enableFeedback: false,
-              shape: const RoundedRectangleBorder(
-                borderRadius: AppRadii.mediumAll,
+          child: KeyPreview(
+            enabled: hasPrefix,
+            label: hasClearAll ? 'Очистить всё' : 'Стереть',
+            child: ExpressivePress(
+              enabled: hasPrefix,
+              pressedTone: AppKeyStyle.pressedTone(scheme),
+              toneBorderRadius: AppRadii.mediumAll,
+              child: FilledButton(
+                key: const Key('code_backspace_key'),
+                onPressed: hasPrefix ? onBackspace : null,
+                onLongPress: hasPrefix && hasClearAll
+                    ? () {
+                        AppHaptics.longPress();
+                        onClearAll!();
+                      }
+                    : null,
+                style: AppKeyStyle.button(
+                  context,
+                  accent: true,
+                  // The long press has its own AppHaptics.longPress();
+                  // Material's Feedback.forLongPress would duplicate it.
+                  enableFeedback: false,
+                  minimumSize: Size(48, keyHeight),
+                  borderRadius: AppRadii.mediumAll,
+                ),
+                child: const Icon(Icons.backspace_outlined, size: 24),
               ),
             ),
-            child: const Icon(Icons.backspace_outlined, size: 24),
           ),
         ),
       ),
@@ -206,31 +219,46 @@ class LetterKeypad extends StatelessWidget {
     TextStyle? textStyle,
   }) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDigit = _bookDigits.contains(label);
+    final style = isDigit
+        ? theme.textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700)
+              .withTabularFigures
+        : textStyle ??
+              theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              );
     return HapticPress(
       enabled: enabled,
-      child: ExpressivePress(
-        child: SizedBox(
-          height: height,
-          child: Semantics(
-            button: true,
-            enabled: enabled,
-            label: 'Клавиша кода $label',
-            child: FilledButton.tonal(
-              key: Key('code_key_$label'),
-              onPressed: enabled ? () => onCharPressed(label) : null,
-              style: FilledButton.styleFrom(
-                minimumSize: Size(48, height),
-                padding: EdgeInsets.zero,
-                shape: const RoundedRectangleBorder(
+      child: KeyPreview(
+        enabled: enabled,
+        label: label,
+        child: ExpressivePress(
+          enabled: enabled,
+          pressedTone: AppKeyStyle.pressedTone(scheme),
+          toneBorderRadius: AppRadii.mediumAll,
+          child: SizedBox(
+            height: height,
+            child: Semantics(
+              button: true,
+              enabled: enabled,
+              label: 'Клавиша кода $label',
+              child: FilledButton(
+                key: Key('code_key_$label'),
+                onPressed: enabled ? () => onCharPressed(label) : null,
+                style: AppKeyStyle.button(
+                  context,
+                  accent: isDigit,
+                  minimumSize: Size(48, height),
                   borderRadius: AppRadii.mediumAll,
+                  textStyle: style,
                 ),
-                textStyle:
-                    textStyle ??
-                    theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label),
+                ),
               ),
-              child: Text(label),
             ),
           ),
         ),

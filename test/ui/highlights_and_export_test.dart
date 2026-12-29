@@ -8,10 +8,14 @@ import 'package:bib_go/domain/models/verse.dart';
 import 'package:bib_go/domain/models/verse_highlight.dart';
 import 'package:bib_go/ui/bookmarks_screen.dart';
 import 'package:bib_go/ui/reader_screen.dart';
+import 'package:bib_go/ui/typography.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+bool _hasTabularFigures(TextStyle? style) =>
+    style?.fontFeatures?.any((feature) => feature.feature == 'tnum') ?? false;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -202,22 +206,51 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final bookmarkTitle = find.descendant(
+      of: find.byKey(const Key('bookmark_tile_40_6_33')),
+      matching: find.textContaining(':'),
+    );
+    expect(bookmarkTitle, findsOneWidget);
+    expect(
+      _hasTabularFigures(tester.widget<Text>(bookmarkTitle).style),
+      isTrue,
+    );
+
     // Switch to Заметки tab
     await tester.tap(find.byKey(const Key('tab_notes')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('note_tile_40_6_33')), findsOneWidget);
     expect(find.text('Личная заметка к стиху 33'), findsOneWidget);
+    final noteTitle = find.descendant(
+      of: find.byKey(const Key('note_tile_40_6_33')),
+      matching: find.textContaining(' · '),
+    );
+    expect(noteTitle, findsOneWidget);
+    expect(_hasTabularFigures(tester.widget<Text>(noteTitle).style), isTrue);
 
     // Switch to Выделения tab
     await tester.tap(find.byKey(const Key('tab_highlights')));
     await tester.pumpAndSettle();
+    final highlightTile = find.byKey(
+      Key('highlight_list_tile_${seededHighlight.id}'),
+    );
+    expect(highlightTile, findsOneWidget);
+    final highlightTitle = find.descendant(
+      of: highlightTile,
+      matching: find.textContaining('Жёлтый'),
+    );
+    expect(highlightTitle, findsOneWidget);
     expect(
-      find.byKey(Key('highlight_list_tile_${seededHighlight.id}')),
-      findsOneWidget,
+      _hasTabularFigures(tester.widget<Text>(highlightTitle).style),
+      isTrue,
     );
     // The quoted snippet is read from SQLite after the tile appears.
     await pumpUntilFound(tester, find.text('«Первый»'));
     expect(find.text('«Первый»'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('«Первый»')).style?.fontFamily,
+      AppTypography.serifFamily,
+    );
 
     // Delete highlight from tab
     await tester.tap(

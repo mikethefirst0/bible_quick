@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/models/app_settings.dart';
 import 'app_page_transition.dart';
 import 'system_ui.dart';
+import 'typography.dart';
 
 /// Gradient stops describing a polished metal surface used by
 /// selected states, the primary action, and the current verse.
@@ -71,6 +72,310 @@ class MetalPalette extends ThemeExtension<MetalPalette> {
   }
 }
 
+/// Core palette tokens: one ink accent, three tonal surface levels and the
+/// fixed semantic colors that must not follow the theme.
+abstract final class AppPalette {
+  /// Primary ink accent on paper surfaces (default light paper theme).
+  static const Color ink = Color(0xFF7A2E1E);
+
+  /// Text and icons drawn on top of [ink].
+  static const Color onInk = Color(0xFFFFF7F2);
+
+  /// Tonal container for selected and accent states on paper.
+  static const Color inkContainer = Color(0xFFF3DDD4);
+
+  /// Text and icons drawn on top of [inkContainer].
+  static const Color onInkContainer = Color(0xFF3B1208);
+
+  /// Primary ink accent on umber (dark paper) surfaces.
+  static const Color inkDark = Color(0xFFE7A392);
+
+  /// Text and icons drawn on top of [inkDark].
+  static const Color onInkDark = Color(0xFF43140A);
+
+  /// Tonal container for selected and accent states on umber.
+  static const Color inkContainerDark = Color(0xFF5B2417);
+
+  /// Text and icons drawn on top of [inkContainerDark].
+  static const Color onInkContainerDark = Color(0xFFFFDBD0);
+
+  // Paper world: exactly three surface levels.
+  /// Surface level 0 — the page itself.
+  static const Color paperBase = Color(0xFFF4EDDF);
+
+  /// Surface level 1 — cards, sheets and input cards lifted off the page.
+  static const Color paperRaised = Color(0xFFFFFCF5);
+
+  /// Surface level 2 — inputs, keys and chips that invite touch.
+  static const Color paperControl = Color(0xFFE6D8BF);
+
+  /// Panel tone between the page and raised cards.
+  static const Color paperPanel = Color(0xFFF7F0E4);
+
+  /// Primary text on paper surfaces.
+  static const Color paperText = Color(0xFF231B0F);
+
+  /// Secondary text on paper surfaces.
+  static const Color paperTextSecondary = Color(0xFF5A4C3E);
+
+  /// Outline strokes on paper surfaces.
+  static const Color paperOutline = Color(0xFF8C7A5B);
+
+  /// Hairline dividers on paper surfaces.
+  static const Color paperOutlineVariant = Color(0xFFD3C4A8);
+
+  // Umber world (dark paper): the same three surface levels.
+  /// Surface level 0 — the dark page.
+  static const Color umberBase = Color(0xFF14100A);
+
+  /// Surface level 1 — dark raised cards and sheets.
+  static const Color umberRaised = Color(0xFF211A11);
+
+  /// Surface level 2 — dark inputs, keys and chips.
+  static const Color umberControl = Color(0xFF32281A);
+
+  /// Dark panel tone between the page and raised cards.
+  static const Color umberPanel = Color(0xFF1B150D);
+
+  /// Deepest dark container behind raised cards.
+  static const Color umberShadow = Color(0xFF0E0B06);
+
+  /// Primary text on umber surfaces.
+  static const Color umberText = Color(0xFFF3E7D0);
+
+  /// Secondary text on umber surfaces.
+  static const Color umberTextSecondary = Color(0xFFD5C4A3);
+
+  /// Outline strokes on umber surfaces.
+  static const Color umberOutline = Color(0xFF9C8558);
+
+  /// Hairline dividers on umber surfaces.
+  static const Color umberOutlineVariant = Color(0xFF4F4128);
+
+  // Sepia world: a warm aged-paper page for long reading sessions.
+  /// Surface level 0 — the sepia reading page.
+  static const Color sepiaBase = Color(0xFFF2E3C4);
+
+  /// Surface level 1 — raised cards and sheets on sepia paper.
+  static const Color sepiaRaised = Color(0xFFF9EFD9);
+
+  /// Surface level 2 — inputs, keys and chips on sepia paper.
+  static const Color sepiaControl = Color(0xFFE4D0A8);
+
+  /// Panel tone between the sepia page and raised cards.
+  static const Color sepiaPanel = Color(0xFFF6EBD2);
+
+  /// Primary text on sepia paper.
+  static const Color sepiaText = Color(0xFF2E2114);
+
+  /// Secondary text on sepia paper.
+  static const Color sepiaTextSecondary = Color(0xFF64492F);
+
+  /// Outline strokes on sepia paper.
+  static const Color sepiaOutline = Color(0xFF8B7250);
+
+  /// Hairline dividers on sepia paper.
+  static const Color sepiaOutlineVariant = Color(0xFFD3BD93);
+
+  /// Deep rust ink accent on sepia paper.
+  static const Color sepiaAccent = Color(0xFF8A3A1C);
+
+  /// Text and icons drawn on top of [sepiaAccent].
+  static const Color sepiaOnAccent = Color(0xFFFFF7F0);
+
+  /// Tonal container for selected and accent states on sepia paper.
+  static const Color sepiaAccentContainer = Color(0xFFE8CFA9);
+
+  /// Text and icons drawn on top of [sepiaAccentContainer].
+  static const Color sepiaOnAccentContainer = Color(0xFF3A1B0C);
+
+  /// Tonal container for highlighted verses on sepia paper.
+  static const Color sepiaHighlightContainer = Color(0xFFDFC9A0);
+
+  /// Text drawn on top of [sepiaHighlightContainer].
+  static const Color sepiaOnHighlightContainer = Color(0xFF2E2114);
+
+  /// Pure black page of the AMOLED theme.
+  static const Color amoledBlack = Color(0xFF000000);
+
+  /// Raised card tone of the AMOLED theme.
+  static const Color amoledRaised = Color(0xFF121212);
+
+  /// Control tone of the AMOLED theme.
+  static const Color amoledControl = Color(0xFF181818);
+
+  // Fixed colors that do not follow the active theme.
+  /// Fully transparent.
+  static const Color transparent = Color(0x00000000);
+
+  /// Pure white for QR codes and marks drawn on metal.
+  static const Color white = Color(0xFFFFFFFF);
+
+  /// Dark label drawn on light metal surfaces.
+  static const Color onLightMetal = Color(0xFF231A06);
+
+  /// Warm evening-reading tint over the reader.
+  static const Color warmReaderFilter = Color(0x26FF9A3C);
+
+  /// Transparent stop of the metallic glint sweep.
+  static const Color glintClear = Color(0x00FFFFFF);
+
+  // Marker highlights: translucent display tint and solid swatch.
+  /// Yellow marker tint on a light background.
+  static const Color highlightYellowLight = Color(0x88FFF176);
+
+  /// Yellow marker tint on a dark background.
+  static const Color highlightYellowDark = Color(0x66FBC02D);
+
+  /// Green marker tint on a light background.
+  static const Color highlightGreenLight = Color(0x88A5D6A7);
+
+  /// Green marker tint on a dark background.
+  static const Color highlightGreenDark = Color(0x664CAF50);
+
+  /// Blue marker tint on a light background.
+  static const Color highlightBlueLight = Color(0x8890CAF9);
+
+  /// Blue marker tint on a dark background.
+  static const Color highlightBlueDark = Color(0x6642A5F5);
+
+  /// Pink marker tint on a light background.
+  static const Color highlightPinkLight = Color(0x88F48FB1);
+
+  /// Pink marker tint on a dark background.
+  static const Color highlightPinkDark = Color(0x66EC407A);
+
+  /// Purple marker tint on a light background.
+  static const Color highlightPurpleLight = Color(0x88CE93D8);
+
+  /// Purple marker tint on a dark background.
+  static const Color highlightPurpleDark = Color(0x66AB47BC);
+
+  /// Solid yellow swatch.
+  static const Color highlightYellowSwatch = Color(0xFFFBC02D);
+
+  /// Solid green swatch.
+  static const Color highlightGreenSwatch = Color(0xFF43A047);
+
+  /// Solid blue swatch.
+  static const Color highlightBlueSwatch = Color(0xFF1E88E5);
+
+  /// Solid pink swatch.
+  static const Color highlightPinkSwatch = Color(0xFFD81B60);
+
+  /// Solid purple swatch.
+  static const Color highlightPurpleSwatch = Color(0xFF8E24AA);
+}
+
+/// Three tonal surface levels shared by every theme.
+///
+/// Level 0 is the page, level 1 holds cards and sheets, level 2 holds inputs,
+/// keys and chips. Depth comes from tone, not from drop shadows.
+@immutable
+class AppSurfaces extends ThemeExtension<AppSurfaces> {
+  /// Creates [AppSurfaces].
+  const AppSurfaces({
+    required this.base,
+    required this.raised,
+    required this.control,
+  });
+
+  /// Level 0 — the page background.
+  final Color base;
+
+  /// Level 1 — cards, sheets and lists lifted off the page.
+  final Color raised;
+
+  /// Level 2 — inputs, keys and chips that invite touch.
+  final Color control;
+
+  /// Derives the three levels from a Material [scheme].
+  factory AppSurfaces.fromScheme(ColorScheme scheme) => AppSurfaces(
+    base: scheme.surface,
+    raised: scheme.surfaceContainerLow,
+    control: scheme.surfaceContainerHigh,
+  );
+
+  /// Reads the surfaces of the nearest [Theme], falling back to its scheme.
+  static AppSurfaces of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<AppSurfaces>() ??
+        AppSurfaces.fromScheme(theme.colorScheme);
+  }
+
+  @override
+  AppSurfaces copyWith({Color? base, Color? raised, Color? control}) =>
+      AppSurfaces(
+        base: base ?? this.base,
+        raised: raised ?? this.raised,
+        control: control ?? this.control,
+      );
+
+  @override
+  AppSurfaces lerp(ThemeExtension<AppSurfaces>? other, double t) {
+    if (other is! AppSurfaces) {
+      return this;
+    }
+    return AppSurfaces(
+      base: Color.lerp(base, other.base, t)!,
+      raised: Color.lerp(raised, other.raised, t)!,
+      control: Color.lerp(control, other.control, t)!,
+    );
+  }
+}
+
+/// 4/8 spacing scale and the shared paddings built from it.
+abstract final class AppSpacing {
+  /// 4 dp — smallest step on the grid.
+  static const double xs = 4;
+
+  /// 8 dp.
+  static const double sm = 8;
+
+  /// 12 dp.
+  static const double md = 12;
+
+  /// 16 dp — default page gutter and card padding.
+  static const double lg = 16;
+
+  /// 20 dp.
+  static const double xl = 20;
+
+  /// 24 dp.
+  static const double xxl = 24;
+
+  /// 32 dp.
+  static const double xxxl = 32;
+
+  /// Standard page gutter.
+  static const EdgeInsets page = EdgeInsets.symmetric(horizontal: lg);
+
+  /// Default card padding.
+  static const EdgeInsets card = EdgeInsets.all(lg);
+
+  /// Modal sheet body padding.
+  static const EdgeInsets sheet = EdgeInsets.fromLTRB(xl, xs, xl, xxl);
+
+  /// Reader scroll padding: 16 dp sides with a bottom-safe gap.
+  static EdgeInsets reader(double bottomInset) =>
+      EdgeInsets.fromLTRB(lg, sm, lg, sm + bottomInset);
+}
+
+/// Elevation scale. Tonal surfaces carry most of the depth; shadows are rare.
+abstract final class AppElevation {
+  /// No shadow — flat tonal surface (app bar, cards, bottom sheets).
+  static const double flat = 0;
+
+  /// A floating control (snackbar).
+  static const double raised = 1;
+
+  /// A popup or overlay (menus, tooltips).
+  static const double overlay = 3;
+
+  /// A modal dialog.
+  static const double modal = 6;
+}
+
 /// Shared corner-radius scale for quiet chrome.
 abstract final class AppRadii {
   static const double small = 8;
@@ -83,15 +388,11 @@ abstract final class AppRadii {
   static const BorderRadius mediumAll = BorderRadius.all(
     Radius.circular(medium),
   );
-  static const BorderRadius largeAll = BorderRadius.all(
-    Radius.circular(large),
-  );
+  static const BorderRadius largeAll = BorderRadius.all(Radius.circular(large));
   static const BorderRadius extraLargeAll = BorderRadius.all(
     Radius.circular(extraLarge),
   );
-  static const BorderRadius sheetAll = BorderRadius.all(
-    Radius.circular(sheet),
-  );
+  static const BorderRadius sheetAll = BorderRadius.all(Radius.circular(sheet));
   static const BorderRadius sheetTop = BorderRadius.vertical(
     top: Radius.circular(sheet),
   );
@@ -105,36 +406,37 @@ abstract final class AppTheme {
     ColorScheme scheme, {
     MetalPalette? metal,
     Color? scaffold,
+    AppSurfaces? surfaces,
   }) {
+    final resolvedSurfaces = surfaces ?? AppSurfaces.fromScheme(scheme);
+    final page = scaffold ?? resolvedSurfaces.base;
+    final textTheme = AppTypography.textTheme(scheme);
+    final isDark = scheme.brightness == Brightness.dark;
     const radius = AppRadii.largeAll;
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
-      fontFamily: 'Roboto',
-      scaffoldBackgroundColor: scaffold ?? scheme.surface,
-      canvasColor: scaffold ?? scheme.surface,
+      fontFamily: AppTypography.sansFamily,
+      textTheme: textTheme,
+      scaffoldBackgroundColor: page,
+      canvasColor: page,
       visualDensity: VisualDensity.standard,
       splashFactory: InkSparkle.splashFactory,
       extensions: <ThemeExtension<dynamic>>[
         metal ?? MetalPalette.fromScheme(scheme),
+        resolvedSurfaces,
       ],
       appBarTheme: AppBarTheme(
-        backgroundColor: scaffold ?? scheme.surface,
-        surfaceTintColor: Colors.transparent,
+        backgroundColor: page,
+        surfaceTintColor: AppPalette.transparent,
         systemOverlayStyle: AppSystemUi.overlayStyleFor(scheme.brightness),
-        scrolledUnderElevation: 0,
+        scrolledUnderElevation: AppElevation.flat,
         centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontFamily: 'Roboto',
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
-          color: scheme.onSurface,
-        ),
+        titleTextStyle: AppTypography.appBarTitle(scheme.onSurface),
       ),
       cardTheme: CardThemeData(
-        elevation: 0,
-        color: scheme.surfaceContainerLow,
+        elevation: AppElevation.flat,
+        color: resolvedSurfaces.raised,
         shape: RoundedRectangleBorder(borderRadius: radius),
         clipBehavior: Clip.antiAlias,
       ),
@@ -156,7 +458,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHigh,
+        fillColor: resolvedSurfaces.control,
         border: OutlineInputBorder(
           borderRadius: radius,
           borderSide: BorderSide.none,
@@ -164,18 +466,49 @@ abstract final class AppTheme {
       ),
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: resolvedSurfaces.raised,
+        elevation: AppElevation.flat,
+        modalElevation: AppElevation.flat,
         shape: const RoundedRectangleBorder(borderRadius: AppRadii.sheetTop),
+      ),
+      dialogTheme: DialogThemeData(
+        elevation: AppElevation.modal,
+        backgroundColor: resolvedSurfaces.control,
+        surfaceTintColor: AppPalette.transparent,
       ),
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: radius),
       ),
-      dividerTheme: DividerThemeData(
-        color: scheme.outlineVariant,
-      ),
+      dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+      // Dark themes keep overlays on real tonal surfaces: the default M3
+      // inverse surface would turn every snackbar and tooltip into a pale
+      // cream slab over the dark page.
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        elevation: AppElevation.raised,
         shape: RoundedRectangleBorder(borderRadius: radius),
+        backgroundColor: isDark ? resolvedSurfaces.control : null,
+        actionTextColor: isDark ? scheme.primary : null,
+        contentTextStyle: isDark
+            ? textTheme.bodyMedium?.copyWith(color: scheme.onSurface)
+            : null,
+      ),
+      tooltipTheme: isDark
+          ? TooltipThemeData(
+              decoration: BoxDecoration(
+                color: resolvedSurfaces.control,
+                borderRadius: AppRadii.smallAll,
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              textStyle: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurface,
+              ),
+            )
+          : null,
+      popupMenuTheme: PopupMenuThemeData(
+        color: resolvedSurfaces.raised,
+        surfaceTintColor: AppPalette.transparent,
+        elevation: AppElevation.overlay,
       ),
       pageTransitionsTheme: appPageTransitionsTheme,
     );
@@ -198,86 +531,133 @@ abstract final class AppTheme {
           seedColor: _seedColor,
           brightness: Brightness.dark,
         ).copyWith(
-          surface: Colors.black,
-          surfaceContainerLowest: Colors.black,
+          surface: AppPalette.amoledBlack,
+          surfaceContainerLowest: AppPalette.amoledBlack,
           surfaceContainerLow: const Color(0xFF0A0A0A),
-          surfaceContainer: const Color(0xFF121212),
-          surfaceContainerHigh: const Color(0xFF181818),
+          surfaceContainer: AppPalette.amoledRaised,
+          surfaceContainerHigh: AppPalette.amoledControl,
           surfaceContainerHighest: const Color(0xFF202020),
         );
-    return _build(scheme, scaffold: Colors.black).copyWith(
-      bottomAppBarTheme: const BottomAppBarThemeData(
-        color: Colors.black,
-        surfaceTintColor: Colors.transparent,
+    return _build(
+      scheme,
+      scaffold: AppPalette.amoledBlack,
+      surfaces: const AppSurfaces(
+        base: AppPalette.amoledBlack,
+        raised: AppPalette.amoledRaised,
+        control: AppPalette.amoledControl,
       ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        color: const Color(0xFF121212),
-        shape: const RoundedRectangleBorder(borderRadius: AppRadii.largeAll),
+    ).copyWith(
+      bottomAppBarTheme: const BottomAppBarThemeData(
+        color: AppPalette.amoledBlack,
+        surfaceTintColor: AppPalette.transparent,
       ),
     );
   }
 
-  /// Light "gilded edition" theme: warm parchment with gold accents.
+  /// Light "gilded edition" theme: warm paper, one deep red-brown ink accent
+  /// and three tonal surface levels; the gold metal stays as the brand glint.
   static ThemeData goldLightTheme() {
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: const Color(0xFFB8862A),
+          seedColor: AppPalette.ink,
           brightness: Brightness.light,
         ).copyWith(
-          primary: const Color(0xFF8A6116),
-          onPrimary: Colors.white,
-          primaryContainer: const Color(0xFFF6E3B4),
-          onPrimaryContainer: const Color(0xFF3A2804),
-          secondary: const Color(0xFF7A6545),
-          secondaryContainer: const Color(0xFFF1E4CA),
+          primary: AppPalette.ink,
+          onPrimary: AppPalette.onInk,
+          primaryContainer: AppPalette.inkContainer,
+          onPrimaryContainer: AppPalette.onInkContainer,
+          secondary: const Color(0xFF7A5C3E),
+          secondaryContainer: AppPalette.paperControl,
           onSecondaryContainer: const Color(0xFF2E2310),
-          tertiary: const Color(0xFF9C6B00),
+          tertiary: const Color(0xFF8A6116),
           tertiaryContainer: const Color(0xFFFFE6A6),
           onTertiaryContainer: const Color(0xFF332200),
-          surface: const Color(0xFFFBF6EC),
-          onSurface: const Color(0xFF231B0F),
-          onSurfaceVariant: const Color(0xFF55483A),
-          surfaceContainerLowest: const Color(0xFFFFFDF8),
-          surfaceContainerLow: const Color(0xFFF6EFE1),
-          surfaceContainer: const Color(0xFFF1E8D7),
-          surfaceContainerHigh: const Color(0xFFEBE1CD),
-          surfaceContainerHighest: const Color(0xFFE4D8C1),
-          outline: const Color(0xFF8C7A5B),
-          outlineVariant: const Color(0xFFD9CBB0),
+          surface: AppPalette.paperBase,
+          onSurface: AppPalette.paperText,
+          onSurfaceVariant: AppPalette.paperTextSecondary,
+          surfaceContainerLowest: AppPalette.paperRaised,
+          surfaceContainerLow: AppPalette.paperRaised,
+          surfaceContainer: AppPalette.paperPanel,
+          surfaceContainerHigh: AppPalette.paperControl,
+          surfaceContainerHighest: AppPalette.paperRaised,
+          outline: AppPalette.paperOutline,
+          outlineVariant: AppPalette.paperOutlineVariant,
         );
     return _build(scheme, metal: MetalPalette.gold);
   }
 
-  /// Dark "gilded edition" theme: deep umber surfaces with gold accents.
+  /// Dark "gilded edition" theme: deep umber paper, one warm ink accent and
+  /// three tonal surface levels; the gold metal stays as the brand glint.
   static ThemeData goldDarkTheme() {
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC9962B),
+          seedColor: AppPalette.inkDark,
           brightness: Brightness.dark,
         ).copyWith(
-          primary: const Color(0xFFE6C068),
-          onPrimary: const Color(0xFF3A2804),
-          primaryContainer: const Color(0xFF5C430F),
-          onPrimaryContainer: const Color(0xFFFFE6A8),
+          primary: AppPalette.inkDark,
+          onPrimary: AppPalette.onInkDark,
+          primaryContainer: AppPalette.inkContainerDark,
+          onPrimaryContainer: AppPalette.onInkContainerDark,
           secondary: const Color(0xFFD9BE86),
-          secondaryContainer: const Color(0xFF4A3A1C),
+          secondaryContainer: AppPalette.umberControl,
           onSecondaryContainer: const Color(0xFFF5E2BA),
           tertiary: const Color(0xFFF2D27A),
           tertiaryContainer: const Color(0xFF6B4E12),
           onTertiaryContainer: const Color(0xFFFFF0C7),
-          surface: const Color(0xFF14100A),
-          onSurface: const Color(0xFFF3E7D0),
-          onSurfaceVariant: const Color(0xFFD5C4A3),
-          surfaceContainerLowest: const Color(0xFF0E0B06),
-          surfaceContainerLow: const Color(0xFF1C160D),
-          surfaceContainer: const Color(0xFF221B10),
-          surfaceContainerHigh: const Color(0xFF2B2214),
-          surfaceContainerHighest: const Color(0xFF362B19),
-          outline: const Color(0xFF9C8558),
-          outlineVariant: const Color(0xFF4F4128),
+          surface: AppPalette.umberBase,
+          onSurface: AppPalette.umberText,
+          onSurfaceVariant: AppPalette.umberTextSecondary,
+          surfaceContainerLowest: AppPalette.umberShadow,
+          surfaceContainerLow: AppPalette.umberRaised,
+          surfaceContainer: AppPalette.umberPanel,
+          surfaceContainerHigh: AppPalette.umberControl,
+          surfaceContainerHighest: AppPalette.umberRaised,
+          outline: AppPalette.umberOutline,
+          outlineVariant: AppPalette.umberOutlineVariant,
         );
     return _build(scheme, metal: MetalPalette.gold);
+  }
+
+  /// Sepia reading theme: warm aged paper, dark umber text and rust ink accent.
+  static ThemeData sepiaTheme() {
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppPalette.sepiaAccent,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: AppPalette.sepiaAccent,
+          onPrimary: AppPalette.sepiaOnAccent,
+          primaryContainer: AppPalette.sepiaAccentContainer,
+          onPrimaryContainer: AppPalette.sepiaOnAccentContainer,
+          secondary: AppPalette.sepiaTextSecondary,
+          secondaryContainer: AppPalette.sepiaHighlightContainer,
+          onSecondaryContainer: AppPalette.sepiaOnHighlightContainer,
+          tertiary: const Color(0xFF8A6116),
+          tertiaryContainer: const Color(0xFFFFE6A6),
+          onTertiaryContainer: const Color(0xFF332200),
+          surface: AppPalette.sepiaBase,
+          onSurface: AppPalette.sepiaText,
+          onSurfaceVariant: AppPalette.sepiaTextSecondary,
+          surfaceContainerLowest: AppPalette.sepiaRaised,
+          surfaceContainerLow: AppPalette.sepiaRaised,
+          surfaceContainer: AppPalette.sepiaPanel,
+          surfaceContainerHigh: AppPalette.sepiaControl,
+          surfaceContainerHighest: AppPalette.sepiaRaised,
+          outline: AppPalette.sepiaOutline,
+          outlineVariant: AppPalette.sepiaOutlineVariant,
+        );
+    return _build(scheme, metal: MetalPalette.gold);
+  }
+
+  /// Resolves the reader page theme for [mode]; [ReaderThemeMode.auto] keeps
+  /// the surrounding application [base] theme.
+  static ThemeData resolveReaderTheme(ReaderThemeMode mode, ThemeData base) {
+    return switch (mode) {
+      ReaderThemeMode.auto => base,
+      ReaderThemeMode.paper => goldLightTheme(),
+      ReaderThemeMode.sepia => sepiaTheme(),
+      ReaderThemeMode.dark => goldDarkTheme(),
+    };
   }
 
   /// Light "silver edition" theme: pearl surfaces with steel accents.

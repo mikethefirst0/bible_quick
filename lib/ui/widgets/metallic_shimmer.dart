@@ -159,7 +159,7 @@ class MetallicIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return MetallicShimmer(
       phase: phase,
-      child: Icon(icon, size: size, color: Colors.white),
+      child: Icon(icon, size: size, color: AppPalette.white),
     );
   }
 }
@@ -188,21 +188,21 @@ class MetallicOrnament extends StatelessWidget {
                   height: 1.6,
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
-                      colors: <Color>[Color(0x00FFFFFF), Colors.white],
+                      colors: <Color>[AppPalette.glintClear, AppPalette.white],
                     ),
                   ),
                 ),
               ),
               const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Icon(Icons.diamond, size: 12, color: Colors.white),
+                padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Icon(Icons.diamond, size: 12, color: AppPalette.white),
               ),
               Expanded(
                 child: Container(
                   height: 1.6,
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
-                      colors: <Color>[Colors.white, Color(0x00FFFFFF)],
+                      colors: <Color>[AppPalette.white, AppPalette.glintClear],
                     ),
                   ),
                 ),
