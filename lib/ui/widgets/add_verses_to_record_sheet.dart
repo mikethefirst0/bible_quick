@@ -279,10 +279,21 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              'Не удалось загрузить записи',
-              style: theme.textTheme.bodyMedium,
+              'Записи не открылись',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 8),
+            Text(
+              'Попробуйте загрузить список ещё раз.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
             ExpressivePress(
               pressedScale: ExpressivePress.cardScale,
               child: OutlinedButton(
@@ -303,9 +314,12 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Text(
-          'Записей пока нет. Создайте новую запись.',
+          'Записей пока нет. Начните первую — она появится в этом списке.',
           key: const Key('add_to_record_empty_text'),
-          style: theme.textTheme.bodyMedium,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }

@@ -61,6 +61,7 @@ class ReaderLargeHeader extends StatelessWidget {
   const ReaderLargeHeader({
     required this.bookName,
     required this.chapter,
+    this.headerKey = const Key('reader_large_header'),
     super.key,
   });
 
@@ -70,12 +71,16 @@ class ReaderLargeHeader extends StatelessWidget {
   /// Chapter number.
   final int chapter;
 
+  /// Key of the header layout; chapter previews pass their own key so they
+  /// never duplicate the current chapter's `reader_large_header` key.
+  final Key headerKey;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      key: const Key('reader_large_header'),
+      key: headerKey,
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

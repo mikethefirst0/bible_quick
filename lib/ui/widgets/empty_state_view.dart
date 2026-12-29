@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../haptics.dart';
 import '../motion.dart';
+import 'expressive_press.dart';
 
 /// Quiet empty state: neutral glyph on a tonal surface, a title and a hint.
 class EmptyStateView extends StatelessWidget {
@@ -10,8 +12,14 @@ class EmptyStateView extends StatelessWidget {
     required this.title,
     this.message,
     this.titleKey,
+    this.actionLabel,
+    this.onAction,
+    this.actionKey,
     super.key,
-  });
+  }) : assert(
+         (actionLabel == null) == (onAction == null),
+         'actionLabel and onAction must be provided together',
+       );
 
   /// Illustration glyph.
   final IconData icon;
@@ -25,13 +33,22 @@ class EmptyStateView extends StatelessWidget {
   /// Key of the title [Text].
   final Key? titleKey;
 
+  /// Optional primary action label; requires [onAction].
+  final String? actionLabel;
+
+  /// Called when the primary action is tapped.
+  final VoidCallback? onAction;
+
+  /// Key of the primary action button.
+  final Key? actionKey;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final reduceMotion = AppMotion.reduceMotionOf(context);
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.85, end: 1),
@@ -74,6 +91,23 @@ class EmptyStateView extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              if (onAction != null) ...<Widget>[
+                const SizedBox(height: 20),
+                ExpressivePress(
+                  pressedScale: ExpressivePress.cardScale,
+                  child: FilledButton.tonal(
+                    key: actionKey,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: () {
+                      AppHaptics.tap();
+                      onAction!();
+                    },
+                    child: Text(actionLabel!, textAlign: TextAlign.center),
                   ),
                 ),
               ],

@@ -39,6 +39,8 @@ import 'tabular_figures.dart';
 import 'verse_highlights_notifier.dart';
 import 'verse_selection_notifier.dart';
 import 'widgets/add_verses_to_record_sheet.dart';
+import 'widgets/chapter_pager.dart';
+import 'widgets/empty_state_view.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/parallel_passages_sheet.dart';
 import 'widgets/reader_chrome.dart';
@@ -82,6 +84,7 @@ class ReaderScreen extends StatefulWidget {
     this.onAddVersesToRecord,
     this.copyToClipboard,
     this.onSetWakelock,
+    this.peekChapterVerses,
     super.key,
   });
 
@@ -172,6 +175,11 @@ class ReaderScreen extends StatefulWidget {
   /// Optional wakelock setter (primarily for tests); defaults to `WakelockPlus`.
   final Future<void> Function(bool enable)? onSetWakelock;
 
+  /// Optional cached verses lookup for a neighbour chapter shown as a static
+  /// preview while swiping between chapters. Returns `null` when the chapter
+  /// is not cached yet; the preview then shows only the chapter heading.
+  final List<Verse>? Function(int chapter)? peekChapterVerses;
+
   @override
   State<ReaderScreen> createState() => _ReaderScreenState();
 }
@@ -182,7 +190,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   late final ValueNotifier<bool> _highlightActive;
   final GlobalKey _highlightedVerseKey = GlobalKey();
   Timer? _highlightTimer;
-  double _horizontalDragDx = 0;
+  int _highlightGeneration = 0;
   final Map<int, Offset> _activePointers = <int, Offset>{};
   final Map<int, int?> _pointerStartVerses = <int, int?>{};
   final Set<int> _twoFingerPointers = <int>{};
@@ -199,7 +207,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     super.initState();
     _selectionNotifier = VerseSelectionNotifier();
     _scrollController = ScrollController();
-    _highlightActive = ValueNotifier<bool>(widget.highlightedVerse != null);
+    _highlightActive = ValueNotifier<bool>(false);
     _scheduleHighlightFade();
     _scheduleScrollToHighlightedVerse();
     _applyWakelock(widget.settings.keepScreenOn);
@@ -239,15 +247,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
   void _scheduleHighlightFade() {
     _highlightTimer?.cancel();
     _highlightTimer = null;
+    final generation = ++_highlightGeneration;
     if (widget.highlightedVerse == null) {
       _highlightActive.value = false;
       return;
     }
-    _highlightActive.value = true;
-    _highlightTimer = Timer(widget.highlightDuration, () {
-      if (mounted) {
-        _highlightActive.value = false;
+    // Start from the plain verse background so the target highlight fades in
+    // on defaultEffects once the frame with the verse is on screen, then hold
+    // it for [highlightDuration] and fade out again.
+    _highlightActive.value = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _highlightGeneration) {
+        return;
       }
+      _highlightActive.value = true;
+      _highlightTimer = Timer(widget.highlightDuration, () {
+        if (mounted && generation == _highlightGeneration) {
+          _highlightActive.value = false;
+        }
+      });
     });
   }
 
@@ -742,20 +760,19 @@ class _ReaderScreenState extends State<ReaderScreen> {
     return requireDirectHit ? null : nearestVerse;
   }
 
-  void _handleHorizontalDragEnd(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (velocity < -250 || _horizontalDragDx < -72) {
-      if (widget.onNextChapter != null) {
-        AppHaptics.selection();
-        widget.onNextChapter!();
-      }
-    } else if (velocity > 250 || _horizontalDragDx > 72) {
-      if (widget.onPreviousChapter != null) {
-        AppHaptics.selection();
-        widget.onPreviousChapter!();
-      }
-    }
-    _horizontalDragDx = 0;
+  Widget _buildChapterPreview({
+    required int chapter,
+    required TextStyle verseTextStyle,
+    required double bottomInset,
+  }) {
+    return _ChapterPreviewPage(
+      bookName: widget.book.name,
+      chapter: chapter,
+      peekVerses: widget.peekChapterVerses,
+      settings: widget.settings,
+      verseTextStyle: verseTextStyle,
+      bottomInset: bottomInset,
+    );
   }
 
   KeyEventResult _handleHardwareKeyEvent(FocusNode node, KeyEvent event) {
@@ -920,105 +937,81 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 enabled: widget.settings.warmFilter,
                 child: SafeArea(
                   bottom: widget.verses.isEmpty,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onHorizontalDragStart: (_) => _horizontalDragDx = 0,
-                    onHorizontalDragUpdate: (details) {
-                      _horizontalDragDx += details.delta.dx;
-                    },
-                    onHorizontalDragEnd: _handleHorizontalDragEnd,
-                    child: SizedBox.expand(
-                      child: widget.verses.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.menu_book_outlined,
-                                      size: 48,
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      'Стихи не найдены',
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'В выбранном переводе эта глава пока отсутствует.',
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                    if (widget.onToggleTranslation !=
-                                        null) ...<Widget>[
-                                      const SizedBox(height: 16),
-                                      ExpressivePress(
-                                        pressedScale: ExpressivePress.cardScale,
-                                        child: FilledButton.tonalIcon(
-                                          key: const Key(
-                                            'empty_chapter_switch_translation_button',
-                                          ),
-                                          style: FilledButton.styleFrom(
-                                            minimumSize: const Size(48, 48),
-                                          ),
-                                          onPressed: widget.onToggleTranslation,
-                                          icon: const Icon(Icons.translate),
-                                          label: const Text(
-                                            'Переключить перевод',
-                                          ),
-                                        ),
+                  child: ChapterPager(
+                    key: ValueKey<String>(
+                      'reader_pager_${widget.book.id}_${widget.chapter}',
+                    ),
+                    scrollEnabled: !_twoFingerSelectionActive,
+                    onPreviousChapter: widget.onPreviousChapter,
+                    onNextChapter: widget.onNextChapter,
+                    previousPage: widget.onPreviousChapter == null
+                        ? null
+                        : _buildChapterPreview(
+                            chapter: widget.chapter - 1,
+                            verseTextStyle: verseTextStyle,
+                            bottomInset: bottomInset,
+                          ),
+                    nextPage: widget.onNextChapter == null
+                        ? null
+                        : _buildChapterPreview(
+                            chapter: widget.chapter + 1,
+                            verseTextStyle: verseTextStyle,
+                            bottomInset: bottomInset,
+                          ),
+                    currentPage: widget.verses.isEmpty
+                        ? EmptyStateView(
+                            icon: Icons.menu_book_outlined,
+                            title: 'Стихи не найдены',
+                            message: 'В выбранном переводе эта глава пока отсутствует.',
+                            actionLabel: widget.onToggleTranslation != null
+                                ? 'Переключить перевод'
+                                : 'Назад',
+                            actionKey: Key(
+                              widget.onToggleTranslation != null
+                                  ? 'empty_chapter_switch_translation_button'
+                                  : 'empty_chapter_back_button',
+                            ),
+                            onAction:
+                                widget.onToggleTranslation ??
+                                () => Navigator.of(context).maybePop(),
+                          )
+                        : ValueListenableBuilder<bool>(
+                            valueListenable: _highlightActive,
+                            builder: (context, highlightActive, _) {
+                              return SingleChildScrollView(
+                                controller: _scrollController,
+                                physics: _twoFingerSelectionActive
+                                    ? const NeverScrollableScrollPhysics()
+                                    : null,
+                                padding: EdgeInsets.fromLTRB(
+                                  14,
+                                  8,
+                                  14,
+                                  8 + bottomInset,
+                                ),
+                                child: ResponsiveContainer(
+                                  maxWidth: widget.settings.readingWidth,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: <Widget>[
+                                      ReaderLargeHeader(
+                                        bookName: widget.book.name,
+                                        chapter: widget.chapter,
+                                      ),
+                                      ..._buildChapterContent(
+                                        selectedVerses: selectedVerses,
+                                        highlightActive: highlightActive,
+                                        verseTextStyle: verseTextStyle,
+                                        theme: theme,
+                                        colorScheme: colorScheme,
                                       ),
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            )
-                          : ValueListenableBuilder<bool>(
-                              valueListenable: _highlightActive,
-                              builder: (context, highlightActive, _) {
-                                return SingleChildScrollView(
-                                  controller: _scrollController,
-                                  physics: _twoFingerSelectionActive
-                                      ? const NeverScrollableScrollPhysics()
-                                      : null,
-                                  padding: EdgeInsets.fromLTRB(
-                                    14,
-                                    8,
-                                    14,
-                                    8 + bottomInset,
-                                  ),
-                                  child: ResponsiveContainer(
-                                    maxWidth: widget.settings.readingWidth,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: <Widget>[
-                                        ReaderLargeHeader(
-                                          bookName: widget.book.name,
-                                          chapter: widget.chapter,
-                                        ),
-                                        ..._buildChapterContent(
-                                          selectedVerses: selectedVerses,
-                                          highlightActive: highlightActive,
-                                          verseTextStyle: verseTextStyle,
-                                          theme: theme,
-                                          colorScheme: colorScheme,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
+                              );
+                            },
+                          ),
                   ),
                 ),
               ),
@@ -1435,6 +1428,94 @@ class _ReaderScreenState extends State<ReaderScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Static preview of a neighbouring chapter shown while the chapter pager
+/// follows the finger. It mirrors the reading geometry (header + verse
+/// tiles) but stays non-interactive and never reuses the current chapter's
+/// widget keys. When the neighbour is not cached yet, only the heading shows.
+class _ChapterPreviewPage extends StatelessWidget {
+  const _ChapterPreviewPage({
+    required this.bookName,
+    required this.chapter,
+    required this.peekVerses,
+    required this.settings,
+    required this.verseTextStyle,
+    required this.bottomInset,
+  });
+
+  final String bookName;
+  final int chapter;
+  final List<Verse>? Function(int chapter)? peekVerses;
+  final AppSettings settings;
+  final TextStyle verseTextStyle;
+  final double bottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final verses = peekVerses?.call(chapter);
+    final superscriptSize = (settings.fontSize * 0.65).clamp(10.0, 16.0);
+    return SingleChildScrollView(
+      key: Key('chapter_preview_$chapter'),
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(14, 8, 14, 8 + bottomInset),
+      child: ResponsiveContainer(
+        maxWidth: settings.readingWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            ReaderLargeHeader(
+              bookName: bookName,
+              chapter: chapter,
+              headerKey: Key('reader_preview_header_$chapter'),
+            ),
+            if (verses != null)
+              for (final verse in verses)
+                Padding(
+                  key: Key('chapter_preview_verse_${chapter}_${verse.verse}'),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Text.rich(
+                        TextSpan(
+                          style: verseTextStyle,
+                          children: <InlineSpan>[
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.top,
+                              child: Transform.translate(
+                                offset: const Offset(0, -3),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 4),
+                                  child: Text(
+                                    '${verse.verse}',
+                                    style: TextStyle(
+                                      fontSize: superscriptSize,
+                                      fontWeight: FontWeight.w700,
+                                      color: colorScheme.onSurfaceVariant,
+                                      height: 1.0,
+                                    ).withTabularFigures,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            TextSpan(text: verse.text),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+          ],
         ),
       ),
     );
@@ -2195,6 +2276,12 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
                           ? _handlePinChapterShortcut
                           : null,
                       copyToClipboard: widget.copyToClipboard,
+                      peekChapterVerses: (chapter) =>
+                          widget.repository.peekChapter(
+                            widget.book.id,
+                            chapter,
+                            translation: _loadedTranslation,
+                          ),
                     );
                   },
                 );

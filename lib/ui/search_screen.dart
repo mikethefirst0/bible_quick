@@ -100,6 +100,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   late final TextEditingController _textController;
+  late final FocusNode _searchFocusNode;
   late final ScrollController _scrollController;
   late SearchNotifier _notifier;
   late BibleTranslation _loadedTranslation;
@@ -127,6 +128,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     _textController = TextEditingController();
+    _searchFocusNode = FocusNode();
     _scrollController = ScrollController()..addListener(_handleScroll);
     _loadedTranslation = _effectiveTranslation;
     _notifier = _createSearchNotifier(_loadedTranslation);
@@ -160,6 +162,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _scrollController
       ..removeListener(_handleScroll)
       ..dispose();
+    _searchFocusNode.dispose();
     _textController.dispose();
     _notifier.dispose();
     super.dispose();
@@ -173,6 +176,15 @@ class _SearchScreenState extends State<SearchScreen> {
     if (position.pixels >= position.maxScrollExtent - 200) {
       _notifier.loadMore();
     }
+  }
+
+  void _editSearchQuery() {
+    _searchFocusNode.requestFocus();
+    final text = _textController.text;
+    _textController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: text.length,
+    );
   }
 
   Future<void> _openPassage(Book book, int chapter, int? verse) async {
@@ -254,6 +266,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: TextField(
                       key: const Key('search_input_field'),
                       controller: _textController,
+                      focusNode: _searchFocusNode,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: 'Мф 6:33 или слова из текста...',
@@ -382,27 +395,25 @@ class _SearchScreenState extends State<SearchScreen> {
 
     switch (parsed) {
       case EmptyQuery():
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Введите ссылку (например, Мф 6:33) или слово для поиска',
-              key: Key('search_prompt_text'),
-              textAlign: TextAlign.center,
-            ),
-          ),
+        return EmptyStateView(
+          icon: Icons.search,
+          title: 'Найдите стих',
+          titleKey: const Key('search_prompt_text'),
+          message: 'Введите ссылку вроде «Мф 6:33» или слова из текста стиха.',
+          actionLabel: 'Ввести запрос',
+          actionKey: const Key('search_prompt_action'),
+          onAction: _editSearchQuery,
         );
 
       case InvalidReferenceQuery():
-        return const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Ссылка не распознана. Пример: Мф 6:33, 1 Кор 13, Ин 3:16-18',
-              key: Key('search_invalid_reference_text'),
-              textAlign: TextAlign.center,
-            ),
-          ),
+        return EmptyStateView(
+          icon: Icons.edit_outlined,
+          title: 'Ссылка не распознана',
+          titleKey: const Key('search_invalid_reference_text'),
+          message: 'Попробуйте формат «Мф 6:33» или «Ин 3:16-18».',
+          actionLabel: 'Исправить запрос',
+          actionKey: const Key('search_invalid_reference_action'),
+          onAction: _editSearchQuery,
         );
 
       case ReferenceQuery():
@@ -438,19 +449,24 @@ class _SearchScreenState extends State<SearchScreen> {
           );
         }
         if (state.errorMessage != null) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(state.errorMessage!),
-            ),
+          return EmptyStateView(
+            icon: Icons.search_off,
+            title: 'Поиск не удался',
+            message: 'Проверьте запрос и попробуйте ещё раз.',
+            actionLabel: 'Повторить',
+            actionKey: const Key('search_retry_button'),
+            onAction: _notifier.retry,
           );
         }
         if (state.results.isEmpty) {
-          return const EmptyStateView(
+          return EmptyStateView(
             icon: Icons.search_off,
             title: 'Ничего не найдено',
-            titleKey: Key('search_empty_results'),
-            message: 'Попробуйте другую форму слова или уберите фильтр.',
+            titleKey: const Key('search_empty_results'),
+            message: 'Попробуйте другое слово или измените условия поиска.',
+            actionLabel: 'Изменить запрос',
+            actionKey: const Key('search_empty_action'),
+            onAction: _editSearchQuery,
           );
         }
 

@@ -17,6 +17,7 @@ import '../fast_page_route.dart';
 import '../haptics.dart';
 import '../recent_passages_notifier.dart';
 import '../tabular_figures.dart';
+import '../widgets/empty_state_view.dart';
 import '../widgets/expressive_press.dart';
 import '../widgets/loading_state.dart';
 import '../widgets/responsive_container.dart';
@@ -41,6 +42,7 @@ class MemorizationHubScreen extends StatefulWidget {
     this.random,
     this.nowProvider,
     this.onSwitchTranslation,
+    this.onOpenImport,
     this.hasNwtImported = true,
     this.importedTranslations,
     super.key,
@@ -75,6 +77,9 @@ class MemorizationHubScreen extends StatefulWidget {
 
   /// Optional callback invoked when switching translation inside a reader.
   final Future<bool> Function(BibleTranslation target)? onSwitchTranslation;
+
+  /// Optional callback that opens the EPUB import screen.
+  final Future<void> Function()? onOpenImport;
 
   /// Whether NWT verses are currently imported in the local database.
   final bool hasNwtImported;
@@ -119,6 +124,13 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
 
   int _nowMs() =>
       widget.nowProvider?.call() ?? DateTime.now().millisecondsSinceEpoch;
+
+  Future<void> _openImportAndReload() async {
+    await widget.onOpenImport?.call();
+    if (mounted) {
+      await _hubNotifier.retry();
+    }
+  }
 
   Future<void> _startRound({required bool onlyMistakes}) async {
     final state = _hubNotifier.value;
@@ -289,14 +301,13 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
               }
 
               if (state.errorMessage != null) {
-                return Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      state.errorMessage!,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
+                return EmptyStateView(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Тренажёр не загрузился',
+                  message: 'Не удалось прочитать сохранённый прогресс. Попробуйте ещё раз.',
+                  actionLabel: 'Повторить',
+                  actionKey: const Key('memory_retry_button'),
+                  onAction: _hubNotifier.retry,
                 );
               }
 
@@ -319,14 +330,51 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                     const SizedBox(height: 12),
                     Card(
                       key: const Key('memory_no_verses_banner'),
-                      color: colorScheme.errorContainer,
+                      color: colorScheme.surfaceContainerHigh,
                       child: Padding(
                         padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Стихи из списка пока не найдены в импортированной базе Библии.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onErrorContainer,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'В списке пока нет стихов',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'В выбранном переводе не нашлось стихов для '
+                              'тренажёра. Импортируйте EPUB или смените '
+                              'перевод.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            ExpressivePress(
+                              pressedScale: ExpressivePress.cardScale,
+                              child: widget.onOpenImport != null
+                                  ? FilledButton.tonal(
+                                      key: const Key('memory_import_button'),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size(48, 48),
+                                      ),
+                                      onPressed: _openImportAndReload,
+                                      child: const Text('Импортировать EPUB'),
+                                    )
+                                  : OutlinedButton(
+                                      key: const Key(
+                                        'memory_no_verses_retry_button',
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(48, 48),
+                                      ),
+                                      onPressed: _hubNotifier.retry,
+                                      child: const Text('Проверить снова'),
+                                    ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

@@ -1033,7 +1033,7 @@ class _AppRootState extends State<_AppRoot> {
 
     await Navigator.of(context).push<void>(
       FastPageRoute<void>(
-        builder: (_) => MemorizationHubScreen(
+        builder: (routeContext) => MemorizationHubScreen(
           repository: repository,
           books: books,
           maxVersesByChapter: _stateNotifier.value.maxVersesByChapter,
@@ -1042,6 +1042,10 @@ class _AppRootState extends State<_AppRoot> {
           recentPassagesNotifier: _recentPassagesNotifier,
           launcherBridge: _launcherBridge,
           onSwitchTranslation: _switchTranslation,
+          onOpenImport: () => _openReimport(
+            routeContext,
+            targetTranslation: _activeTranslation,
+          ),
           hasNwtImported: _stateNotifier.value.hasNwtVerses,
           importedTranslations: _stateNotifier.value.importedTranslations,
         ),
