@@ -98,7 +98,7 @@ class VerseListScreen extends StatelessWidget {
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  icon: const Icon(Icons.delete_sweep_outlined),
+                  icon: const Icon(Icons.delete_sweep_rounded),
                   onPressed: () => _confirmClear(context),
                 ),
             ],
@@ -110,7 +110,7 @@ class VerseListScreen extends StatelessWidget {
                 Expanded(
                   child: items.isEmpty
                       ? const EmptyStateView(
-                          icon: Icons.format_list_numbered,
+                          icon: Icons.format_list_numbered_rounded,
                           title: 'Список пока пуст',
                           titleKey: Key('verse_list_empty'),
                           message:
@@ -161,14 +161,14 @@ class VerseListScreen extends StatelessWidget {
                                     IconButton(
                                       key: Key('verse_list_remove_$index'),
                                       tooltip: 'Убрать из списка',
-                                      icon: const Icon(Icons.close),
+                                      icon: const Icon(Icons.close_rounded),
                                       onPressed: () => notifier.removeAt(index),
                                     ),
                                     ReorderableDragStartListener(
                                       index: index,
                                       child: const Padding(
                                         padding: EdgeInsets.all(AppSpacing.md),
-                                        child: Icon(Icons.drag_handle),
+                                        child: Icon(Icons.drag_handle_rounded),
                                       ),
                                     ),
                                   ],
@@ -198,14 +198,14 @@ class VerseListScreen extends StatelessWidget {
                                   ),
                                   onPressed: () =>
                                       Navigator.of(context).pop(true),
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(Icons.add_rounded),
                                   label: const Text('Добавить'),
                                 )
                               : OutlinedButton.icon(
                                   key: const Key('verse_list_add_button'),
                                   onPressed: () =>
                                       Navigator.of(context).pop(true),
-                                  icon: const Icon(Icons.add),
+                                  icon: const Icon(Icons.add_rounded),
                                   label: const Text('Добавить'),
                                 ),
                         ),
@@ -218,7 +218,7 @@ class VerseListScreen extends StatelessWidget {
                             child: FilledButton.icon(
                               key: const Key('verse_list_start_button'),
                               onPressed: () => _play(context, 0),
-                              icon: const Icon(Icons.play_arrow),
+                              icon: const Icon(Icons.play_arrow_rounded),
                               label: const Text('Начать'),
                             ),
                           ),
@@ -317,7 +317,7 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
                           minHeight: 48,
                         ),
                         onPressed: index == 0 ? null : () => _go(index - 1),
-                        icon: const Icon(Icons.chevron_left),
+                        icon: const Icon(Icons.chevron_left_rounded),
                       ),
                     ),
                     Text(

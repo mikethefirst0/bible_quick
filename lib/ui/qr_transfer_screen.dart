@@ -123,7 +123,7 @@ class QrTransferScreen extends StatelessWidget {
                     minimumSize: const Size(48, 56),
                   ),
                   onPressed: () => _sendData(context),
-                  icon: const Icon(Icons.qr_code_2),
+                  icon: const Icon(Icons.qr_code_2_rounded),
                   label: const Text('Отправить закладки, заметки и записи'),
                 ),
               ),
@@ -138,7 +138,7 @@ class QrTransferScreen extends StatelessWidget {
                     minimumSize: const Size(48, 56),
                   ),
                   onPressed: () => _sendEpub(context),
-                  icon: const Icon(Icons.menu_book_outlined),
+                  icon: const Icon(Icons.menu_book_rounded),
                   label: const Text('Отправить EPUB-файл'),
                 ),
               ),
@@ -157,7 +157,7 @@ class QrTransferScreen extends StatelessWidget {
                 key: const Key('qr_receive_button'),
                 style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
                 onPressed: () => _receive(context),
-                icon: const Icon(Icons.qr_code_scanner),
+                icon: const Icon(Icons.qr_code_scanner_rounded),
                 label: const Text('Получить'),
               ),
             ),
@@ -433,8 +433,8 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                           children: <Widget>[
                             Icon(
                               _failed
-                                  ? Icons.error_outline
-                                  : Icons.check_circle_outline,
+                                  ? Icons.error_outline_rounded
+                                  : Icons.check_circle_outline_rounded,
                               size: 56,
                               color: _failed
                                   ? theme.colorScheme.error
@@ -456,7 +456,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                                     minimumSize: const Size(48, 48),
                                   ),
                                   onPressed: _retry,
-                                  icon: const Icon(Icons.refresh),
+                                  icon: const Icon(Icons.refresh_rounded),
                                   label: const Text('Повторить'),
                                 ),
                               )

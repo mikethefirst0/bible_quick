@@ -277,7 +277,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         hintText: 'Мф 6:33 или слова из текста...',
-                        prefixIcon: const Icon(Icons.search),
+                        prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: state.rawQuery.isNotEmpty
                             ? IconButton(
                                 key: const Key('search_clear_button'),
@@ -286,7 +286,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                   minWidth: 48,
                                   minHeight: 48,
                                 ),
-                                icon: const Icon(Icons.close),
+                                icon: const Icon(Icons.close_rounded),
                                 onPressed: () {
                                   _textController.clear();
                                   _notifier.clear();
@@ -405,7 +405,7 @@ class _SearchScreenState extends State<SearchScreen> {
     switch (parsed) {
       case EmptyQuery():
         return EmptyStateView(
-          icon: Icons.search,
+          icon: Icons.search_rounded,
           title: 'Найдите стих',
           titleKey: const Key('search_prompt_text'),
           message: 'Введите ссылку вроде «Мф 6:33» или слова из текста стиха.',
@@ -416,7 +416,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
       case InvalidReferenceQuery():
         return EmptyStateView(
-          icon: Icons.edit_outlined,
+          icon: Icons.edit_rounded,
           title: 'Ссылка не распознана',
           titleKey: const Key('search_invalid_reference_text'),
           message: 'Попробуйте формат «Мф 6:33» или «Ин 3:16-18».',
@@ -437,13 +437,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: ListTile(
                   key: const Key('search_reference_tile'),
                   minTileHeight: 48,
-                  leading: const Icon(Icons.menu_book_outlined),
+                  leading: const Icon(Icons.menu_book_rounded),
                   title: Text(
                     referenceTitle,
                     style: AppTypography.reference(null),
                   ),
                   subtitle: Text(parsed.book.name),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () =>
                       _openPassage(parsed.book, parsed.chapter, parsed.verse),
                 ),
@@ -462,7 +462,7 @@ class _SearchScreenState extends State<SearchScreen> {
         }
         if (state.errorMessage != null) {
           return EmptyStateView(
-            icon: Icons.search_off,
+            icon: Icons.search_off_rounded,
             title: 'Поиск не удался',
             message: 'Проверьте запрос и попробуйте ещё раз.',
             actionLabel: 'Повторить',
@@ -472,7 +472,7 @@ class _SearchScreenState extends State<SearchScreen> {
         }
         if (state.results.isEmpty) {
           return EmptyStateView(
-            icon: Icons.search_off,
+            icon: Icons.search_off_rounded,
             title: 'Ничего не найдено',
             titleKey: const Key('search_empty_results'),
             message: 'Попробуйте другое слово или измените условия поиска.',
@@ -675,7 +675,7 @@ class _SearchHitTile extends StatelessWidget {
             ),
           ),
         ),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () => onTap(hit),
       ),
     );

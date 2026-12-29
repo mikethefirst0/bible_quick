@@ -99,7 +99,7 @@ class NumberGridKeypad extends StatelessWidget {
                     key: Key('${keyPrefix}_back'),
                     tooltip: backTooltip,
                     onPressed: onBack,
-                    icon: const Icon(Icons.arrow_back),
+                    icon: const Icon(Icons.arrow_back_rounded),
                   ),
                 ),
               ),

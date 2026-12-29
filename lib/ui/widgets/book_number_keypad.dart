@@ -156,7 +156,7 @@ class BookNumberKeypad extends StatelessWidget {
                           accent: true,
                           minimumSize: const Size(48, 56),
                         ),
-                        child: const Icon(Icons.backspace_outlined, size: 24),
+                        child: const Icon(Icons.backspace_rounded, size: 24),
                       ),
                     ),
                   ),

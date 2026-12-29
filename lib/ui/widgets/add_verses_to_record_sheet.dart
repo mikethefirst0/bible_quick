@@ -213,7 +213,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close_rounded),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
@@ -255,7 +255,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
                             strokeWidth: 2,
                           ),
                         )
-                      : const Icon(Icons.note_add_outlined),
+                      : const Icon(Icons.note_add_rounded),
                   label: const Text('Новая запись'),
                 ),
               ),
@@ -345,7 +345,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
               horizontal: AppSpacing.xs,
             ),
             leading: Icon(
-              record.pinned ? Icons.push_pin : Icons.sticky_note_2_outlined,
+              record.pinned ? Icons.push_pin_rounded : Icons.sticky_note_2_rounded,
             ),
             title: Text(
               title.isEmpty ? 'Запись без названия' : title,
@@ -368,7 +368,7 @@ class _AddVersesToRecordSheetState extends State<_AddVersesToRecordSheet> {
                       strokeWidth: 2,
                     ),
                   )
-                : const Icon(Icons.add),
+                : const Icon(Icons.add_rounded),
             onTap: _saving ? null : () => _addToExisting(record),
           ),
         );

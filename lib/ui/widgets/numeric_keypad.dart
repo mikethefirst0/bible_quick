@@ -25,7 +25,7 @@ class NumericKeypad extends StatelessWidget {
     this.onDashPressed,
     this.leftHandedMode = false,
     this.submitLabel = 'Открыть',
-    this.submitIcon = Icons.menu_book_outlined,
+    this.submitIcon = Icons.menu_book_rounded,
     super.key,
   });
 
@@ -292,7 +292,7 @@ class NumericKeypad extends StatelessWidget {
               enableFeedback: false,
               minimumSize: const Size(48, 56),
             ),
-            child: const Icon(Icons.backspace_outlined, size: 24),
+            child: const Icon(Icons.backspace_rounded, size: 24),
           ),
         ),
       ),

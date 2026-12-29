@@ -314,7 +314,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const Icon(Icons.check_circle_outline, size: 20),
+                      const Icon(Icons.check_circle_outline_rounded, size: 20),
                       const SizedBox(width: 4),
                       Text(
                         '${state.correctCount}',
@@ -324,7 +324,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                             .withTabularFigures,
                       ),
                       const SizedBox(width: 8),
-                      const Icon(Icons.local_fire_department, size: 20),
+                      const Icon(Icons.local_fire_department_rounded, size: 20),
                       const SizedBox(width: 4),
                       Text(
                         '${state.currentStreak}',
@@ -499,7 +499,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
         child: Row(
           children: <Widget>[
             Icon(
-              Icons.book_outlined,
+              Icons.book_rounded,
               size: 18,
               color: colorScheme.onSurfaceVariant,
             ),
@@ -551,8 +551,8 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   children: <Widget>[
                     Icon(
                       state.lastAnswerCorrect
-                          ? Icons.check_circle
-                          : Icons.info_outline,
+                          ? Icons.check_circle_rounded
+                          : Icons.info_outline_rounded,
                       color: onContainerColor,
                     ),
                     const SizedBox(width: 8),
@@ -601,7 +601,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                     minimumSize: const Size(48, 48),
                   ),
                   onPressed: () => _openInReader(targetCard),
-                  icon: const Icon(Icons.menu_book_outlined),
+                  icon: const Icon(Icons.menu_book_rounded),
                   label: const Text('В Библии'),
                 ),
               ),
@@ -616,7 +616,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                     minimumSize: const Size(48, 48),
                   ),
                   onPressed: _handleNextQuestion,
-                  icon: Icon(isLast ? Icons.done_all : Icons.arrow_forward),
+                  icon: Icon(isLast ? Icons.done_all_rounded : Icons.arrow_forward_rounded),
                   label: Text(isLast ? 'Итоги' : 'Дальше'),
                 ),
               ),
@@ -645,7 +645,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
               onPressed: state.hintLevel < 2
                   ? _sessionNotifier.revealNextHint
                   : null,
-              icon: const Icon(Icons.lightbulb_outline),
+              icon: const Icon(Icons.lightbulb_outline_rounded),
               label: Text(
                 state.hintLevel == 0
                     ? 'Подсказка'
@@ -756,7 +756,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   onPressed: state.hintLevel < 2
                       ? _sessionNotifier.revealNextHint
                       : null,
-                  icon: const Icon(Icons.lightbulb_outline),
+                  icon: const Icon(Icons.lightbulb_outline_rounded),
                 ),
                 const SizedBox(width: 4),
                 ExpressivePress(
@@ -812,7 +812,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                 leftHandedMode: leftHandedMode,
                 showDashKey: state.currentCard.verses.length >= 2,
                 submitLabel: 'Проверить',
-                submitIcon: Icons.check,
+                submitIcon: Icons.check_rounded,
                 onDigitPressed: _inputNotifier.inputDigit,
                 onColonPressed: _inputNotifier.inputColon,
                 onDashPressed: _inputNotifier.inputDash,
@@ -881,14 +881,14 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                   child: ListTile(
                     key: Key('memory_missed_tile_${card.id}'),
                     minTileHeight: 48,
-                    leading: const Icon(Icons.menu_book_outlined),
+                    leading: const Icon(Icons.menu_book_rounded),
                     title: Text(card.formatReference(book)),
                     subtitle: Text(
                       card.truthSummaries.join(' / '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _openInReader(card),
                   ),
                 ),
@@ -902,7 +902,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
               key: const Key('memory_retry_mistakes_button'),
               style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
               onPressed: () => _restartWithCards(state.missedCards),
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(Icons.refresh_rounded),
               label: const Text('Повторить ошибки'),
             ),
           ),
@@ -914,7 +914,7 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
             key: const Key('memory_play_again_button'),
             style: FilledButton.styleFrom(minimumSize: const Size(48, 52)),
             onPressed: _playFreshRound,
-            icon: const Icon(Icons.replay),
+            icon: const Icon(Icons.replay_rounded),
             label: const Text('Ещё раунд'),
           ),
         ),

@@ -356,7 +356,7 @@ Future<void> showReaderSettingsSheet(
                                 themeMode: AppSettings.defaultThemeMode,
                               ),
                             ),
-                      icon: const Icon(Icons.restart_alt),
+                      icon: const Icon(Icons.restart_alt_rounded),
                       label: const Text('Вернуть исходное оформление'),
                     ),
                   ),
@@ -489,7 +489,7 @@ class _ResetButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      icon: const Icon(Icons.restart_alt),
+      icon: const Icon(Icons.restart_alt_rounded),
       onPressed: enabled ? onPressed : null,
     );
   }

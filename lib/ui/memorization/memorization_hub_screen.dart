@@ -260,7 +260,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(Icons.workspace_premium_outlined, size: 24),
+            Icon(Icons.workspace_premium_rounded, size: 24),
             SizedBox(width: 8),
             Flexible(child: Text('Тренажёр стихов')),
           ],
@@ -302,7 +302,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
 
               if (state.errorMessage != null) {
                 return EmptyStateView(
-                  icon: Icons.cloud_off_outlined,
+                  icon: Icons.cloud_off_rounded,
                   title: 'Тренажёр не загрузился',
                   message: 'Не удалось прочитать сохранённый прогресс. Попробуйте ещё раз.',
                   actionLabel: 'Повторить',
@@ -433,7 +433,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                       onPressed: selectedStats.total > 0
                           ? () => _startRound(onlyMistakes: false)
                           : null,
-                      icon: const Icon(Icons.play_arrow),
+                      icon: const Icon(Icons.play_arrow_rounded),
                       label: Text(
                         state.selectedTopic == null
                             ? 'Начать тренировку'
@@ -455,7 +455,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                             onPressed: selectedStats.mistakes > 0
                                 ? () => _startRound(onlyMistakes: true)
                                 : null,
-                            icon: const Icon(Icons.error_outline),
+                            icon: const Icon(Icons.error_outline_rounded),
                             label: Text('Ошибки (${selectedStats.mistakes})'),
                           ),
                         ),
@@ -470,7 +470,7 @@ class _MemorizationHubScreenState extends State<MemorizationHubScreen> {
                               minimumSize: const Size(48, 48),
                             ),
                             onPressed: _openTruthsGuide,
-                            icon: const Icon(Icons.menu_book_outlined),
+                            icon: const Icon(Icons.menu_book_rounded),
                             label: const Text('34 истины'),
                           ),
                         ),

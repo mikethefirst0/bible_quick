@@ -175,7 +175,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                       minimumSize: const Size(48, 48),
                     ),
                     onPressed: widget.updater.openInstallPermissionSettings,
-                    icon: const Icon(Icons.settings),
+                    icon: const Icon(Icons.settings_rounded),
                     label: const Text('Открыть настройки'),
                   ),
                 ),

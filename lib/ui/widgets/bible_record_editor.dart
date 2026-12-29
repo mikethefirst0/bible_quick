@@ -490,7 +490,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 tooltip: 'Готово',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: Icon(
-                  widget.embedded ? Icons.expand_less : Icons.arrow_back,
+                  widget.embedded ? Icons.expand_less_rounded : Icons.arrow_back_rounded,
                 ),
                 onPressed: _close,
               ),
@@ -513,10 +513,10 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                       children: <Widget>[
                         Icon(
                           switch (_status) {
-                            _SaveStatus.saving => Icons.sync,
-                            _SaveStatus.saved => Icons.cloud_done_outlined,
-                            _SaveStatus.error => Icons.error_outline,
-                            _SaveStatus.idle => Icons.edit_outlined,
+                            _SaveStatus.saving => Icons.sync_rounded,
+                            _SaveStatus.saved => Icons.cloud_done_rounded,
+                            _SaveStatus.error => Icons.error_outline_rounded,
+                            _SaveStatus.idle => Icons.edit_rounded,
                           },
                           size: 16,
                           color: statusFg,
@@ -555,7 +555,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                               strokeWidth: 2,
                             ),
                           )
-                        : const Icon(Icons.save_outlined, size: 18),
+                        : const Icon(Icons.save_rounded, size: 18),
                     label: const Text('Сохранить'),
                   ),
                 ),
@@ -582,25 +582,25 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                     children: <Widget>[
                       _formatButton(
                         const Key('record_format_heading'),
-                        Icons.title,
+                        Icons.title_rounded,
                         'Заголовок строки',
                         () => _toggleLinePrefix('# '),
                       ),
                       _formatButton(
                         const Key('record_format_bold'),
-                        Icons.format_bold,
+                        Icons.format_bold_rounded,
                         'Жирный',
                         () => _wrapSelection('**'),
                       ),
                       _formatButton(
                         const Key('record_format_italic'),
-                        Icons.format_italic,
+                        Icons.format_italic_rounded,
                         'Курсив',
                         () => _wrapSelection('*'),
                       ),
                       _formatButton(
                         const Key('record_format_list'),
-                        Icons.format_list_bulleted,
+                        Icons.format_list_bulleted_rounded,
                         'Список',
                         () => _toggleLinePrefix('- '),
                       ),
@@ -654,7 +654,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                   maxLength: 100,
                   textInputAction: TextInputAction.next,
                   onChanged: _handleChanged,
-                  decoration: pill('Папка', Icons.folder_outlined),
+                  decoration: pill('Папка', Icons.folder_rounded),
                 ),
               ),
               const SizedBox(width: 8),
@@ -668,14 +668,14 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                     setState(() {});
                     _handleChanged(value);
                   },
-                  decoration: pill('Теги', Icons.sell_outlined),
+                  decoration: pill('Теги', Icons.sell_rounded),
                 ),
               ),
               IconButton(
                 key: const Key('bible_record_copy_button'),
                 tooltip: 'Копировать запись',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const Icon(Icons.copy_all_outlined),
+                icon: const Icon(Icons.copy_all_rounded),
                 onPressed: _copy,
               ),
               if (_id != null && widget.onDelete != null)
@@ -686,7 +686,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  icon: const Icon(Icons.delete_outline),
+                  icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: _delete,
                 ),
             ],

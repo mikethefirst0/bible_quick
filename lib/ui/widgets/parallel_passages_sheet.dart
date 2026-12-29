@@ -385,7 +385,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                     : const Text(
                                         'Стих отсутствует в этом переводе',
                                       ),
-                                trailing: const Icon(Icons.swap_horiz),
+                                trailing: const Icon(Icons.swap_horiz_rounded),
                                 onTap: () {
                                   AppHaptics.selection();
                                   Navigator.of(context).pop(
@@ -441,7 +441,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                     'parallel_passage_${item.bookId}_${item.chapter}_${item.verse}',
                                   ),
                                   minTileHeight: 48,
-                                  leading: const Icon(Icons.compare_arrows),
+                                  leading: const Icon(Icons.compare_arrows_rounded),
                                   title: Text(
                                     book != null
                                         ? '$refLabel · ${book.name}'
@@ -463,7 +463,7 @@ class _ParallelPassagesSheetState extends State<_ParallelPassagesSheet> {
                                       : isWaiting
                                       ? const Text('Загрузка стиха...')
                                       : null,
-                                  trailing: const Icon(Icons.chevron_right),
+                                  trailing: const Icon(Icons.chevron_right_rounded),
                                   onTap: () {
                                     AppHaptics.tap();
                                     Navigator.of(context)
