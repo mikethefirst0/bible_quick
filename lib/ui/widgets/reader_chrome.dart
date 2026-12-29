@@ -1,8 +1,10 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../domain/models/app_settings.dart';
 import '../app_theme.dart';
 import '../motion.dart';
 import '../tabular_figures.dart';
+import '../typography.dart';
 import 'loading_state.dart';
 import 'responsive_container.dart';
 
@@ -50,7 +52,11 @@ class ReaderCollapsingTitle extends StatelessWidget {
           ),
         );
       },
-      child: Text(text, overflow: TextOverflow.ellipsis),
+      child: Text(
+        text,
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.reference(null),
+      ),
     );
   }
 }
@@ -61,6 +67,7 @@ class ReaderLargeHeader extends StatelessWidget {
   const ReaderLargeHeader({
     required this.bookName,
     required this.chapter,
+    this.fontFamily = ReaderFontFamily.serif,
     this.headerKey = const Key('reader_large_header'),
     super.key,
   });
@@ -70,6 +77,9 @@ class ReaderLargeHeader extends StatelessWidget {
 
   /// Chapter number.
   final int chapter;
+
+  /// Typeface for the display-style chapter title.
+  final ReaderFontFamily fontFamily;
 
   /// Key of the header layout; chapter previews pass their own key so they
   /// never duplicate the current chapter's `reader_large_header` key.
@@ -81,7 +91,12 @@ class ReaderLargeHeader extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Padding(
       key: headerKey,
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        AppSpacing.lg,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -95,9 +110,14 @@ class ReaderLargeHeader extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Глава $chapter',
-            style: theme.textTheme.headlineMedium
-                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3)
-                .withTabularFigures,
+            style: AppTypography.scripture(
+              base: AppTypography.displaySmall,
+              family: fontFamily,
+              fontSize: 36,
+              height: 1.12,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ).copyWith(letterSpacing: -0.5).withTabularFigures,
           ),
           const SizedBox(height: 12),
           Container(
@@ -194,7 +214,7 @@ class WarmFilterOverlay extends StatelessWidget {
               ),
               child: const ColoredBox(
                 key: Key('warm_filter_overlay'),
-                color: Color(0x26FF9A3C),
+                color: AppPalette.warmReaderFilter,
               ),
             ),
           ),
@@ -214,6 +234,7 @@ class ReaderSkeleton extends StatelessWidget {
     this.maxWidth = 780,
     this.fontSize = 20,
     this.lineHeight = 1.6,
+    this.fontFamily = ReaderFontFamily.serif,
   });
 
   /// Maximum width of the reading column.
@@ -225,6 +246,9 @@ class ReaderSkeleton extends StatelessWidget {
   /// Line height multiplier used by the verse text.
   final double lineHeight;
 
+  /// Typeface used by the large chapter header.
+  final ReaderFontFamily fontFamily;
+
   @override
   Widget build(BuildContext context) {
     return DelayedLoading(
@@ -232,6 +256,7 @@ class ReaderSkeleton extends StatelessWidget {
         maxWidth: maxWidth,
         fontSize: fontSize,
         lineHeight: lineHeight,
+        fontFamily: fontFamily,
       ),
     );
   }
@@ -242,11 +267,13 @@ class _ReaderSkeletonBody extends StatelessWidget {
     required this.maxWidth,
     required this.fontSize,
     required this.lineHeight,
+    required this.fontFamily,
   });
 
   final double maxWidth;
   final double fontSize;
   final double lineHeight;
+  final ReaderFontFamily fontFamily;
 
   static const List<List<double>> _versePatterns = <List<double>>[
     <double>[0.98, 0.9],
@@ -266,10 +293,13 @@ class _ReaderSkeletonBody extends StatelessWidget {
     );
     final headlineLine = skeletonLineHeight(
       context,
-      theme.textTheme.headlineMedium?.copyWith(
+      AppTypography.scripture(
+        base: AppTypography.displaySmall,
+        family: fontFamily,
+        fontSize: 36,
+        height: 1.12,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.3,
-      ),
+      ).copyWith(letterSpacing: -0.5),
     );
     final verseLine = skeletonLineHeight(
       context,
@@ -278,7 +308,7 @@ class _ReaderSkeletonBody extends StatelessWidget {
     return SingleChildScrollView(
       key: const Key('reader_skeleton'),
       physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(14, 8, 14, 8 + bottomInset),
+      padding: AppSpacing.reader(bottomInset),
       child: ResponsiveContainer(
         maxWidth: maxWidth,
         child: SkeletonShimmer(
@@ -286,7 +316,12 @@ class _ReaderSkeletonBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xs,
+                  AppSpacing.sm,
+                  AppSpacing.xs,
+                  AppSpacing.lg,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -318,13 +353,13 @@ class _ReaderSkeletonBody extends StatelessWidget {
               ),
               for (final pattern in _versePatterns)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,7 +368,7 @@ class _ReaderSkeletonBody extends StatelessWidget {
                             Padding(
                               padding: EdgeInsets.only(
                                 bottom: (verseLine - _barHeight(verseLine))
-                                    .clamp(4.0, verseLine),
+                                    .clamp(AppSpacing.xs, verseLine),
                               ),
                               child: FractionallySizedBox(
                                 widthFactor: factor,

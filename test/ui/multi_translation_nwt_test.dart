@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:bib_go/data/bible_database.dart';
 import 'package:bib_go/data/bible_repository.dart';
@@ -239,6 +239,9 @@ void main() {
       // Latin keypad and English abbreviation scheme are active: M -> T -> 5:3 -> Открыть
       final enScheme = find.byKey(const Key('abbreviation_scheme_card'));
       expect(enScheme, findsOneWidget);
+      // D3: the idle scheme is collapsed by default; expand it to read it.
+      await tester.tap(find.byKey(const Key('scheme_toggle_button')));
+      await tester.pumpAndSettle();
       for (final label in const <String>[
         'M',
         'T',
@@ -252,6 +255,13 @@ void main() {
           findsOneWidget,
         );
       }
+
+      // The import result SnackBar floats over the bottom key row on phones;
+      // drop it so the numeric keypad can be tapped.
+      ScaffoldMessenger.of(
+        tester.element(enScheme),
+      ).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('code_key_M')), findsOneWidget);
       await tester.tap(find.byKey(const Key('code_key_M')));
@@ -312,6 +322,9 @@ void main() {
 
       final cvScheme = find.byKey(const Key('abbreviation_scheme_card'));
       expect(cvScheme, findsOneWidget);
+      // D3: the idle scheme is collapsed by default; expand it to read it.
+      await tester.tap(find.byKey(const Key('scheme_toggle_button')));
+      await tester.pumpAndSettle();
       expect(
         find.descendant(of: cvScheme, matching: find.text('Матфей')),
         findsOneWidget,

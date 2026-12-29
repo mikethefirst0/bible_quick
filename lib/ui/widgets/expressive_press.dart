@@ -11,6 +11,9 @@ class ExpressivePress extends StatefulWidget {
   const ExpressivePress({
     required this.child,
     this.pressedScale = keyScale,
+    this.enabled = true,
+    this.pressedTone,
+    this.toneBorderRadius,
     super.key,
   });
 
@@ -26,6 +29,18 @@ class ExpressivePress extends StatefulWidget {
   /// Scale applied while a pointer is down.
   final double pressedScale;
 
+  /// Whether presses show any feedback. A disabled control stays still.
+  final bool enabled;
+
+  /// Optional state-layer color painted over the child while pressed (D5).
+  ///
+  /// It fades on [AppMotion.fastEffectsDuration] without overshoot; under
+  /// reduced motion only this fade remains and the scale is dropped.
+  final Color? pressedTone;
+
+  /// Corner radius of the [pressedTone] layer; ignored without [pressedTone].
+  final BorderRadius? toneBorderRadius;
+
   @override
   State<ExpressivePress> createState() => _ExpressivePressState();
 }
@@ -38,14 +53,45 @@ class _ExpressivePressState extends State<ExpressivePress> {
   }
 
   @override
+  void didUpdateWidget(covariant ExpressivePress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) _pressed = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final reduceMotion = AppMotion.reduceMotionOf(context);
+    final active = _pressed && widget.enabled;
+    final tone = widget.pressedTone;
+    final child = tone == null
+        ? widget.child
+        : Stack(
+            fit: StackFit.passthrough,
+            children: <Widget>[
+              widget.child,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: active ? 1 : 0,
+                    duration: AppMotion.fastEffectsDuration,
+                    curve: AppMotion.fastEffectsCurve,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: tone,
+                        borderRadius: widget.toneBorderRadius,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
     return Listener(
-      onPointerDown: (_) => _set(true),
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
+      onPointerDown: widget.enabled ? (_) => _set(true) : null,
+      onPointerUp: widget.enabled ? (_) => _set(false) : null,
+      onPointerCancel: widget.enabled ? (_) => _set(false) : null,
       child: AnimatedScale(
-        scale: _pressed && !reduceMotion ? widget.pressedScale : 1,
+        scale: active && !reduceMotion ? widget.pressedScale : 1,
         duration: AppMotion.resolveDuration(
           AppMotion.fastSpatialDuration,
           reduceMotion: reduceMotion,
@@ -54,7 +100,7 @@ class _ExpressivePressState extends State<ExpressivePress> {
           AppMotion.fastSpatialCurve,
           reduceMotion: reduceMotion,
         ),
-        child: widget.child,
+        child: child,
       ),
     );
   }

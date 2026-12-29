@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/input_controller.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../app_theme.dart';
 
 /// Renders free-form text where recognized scripture references are normalized
 /// and displayed as tappable links with a 48dp touch target.
@@ -81,7 +82,7 @@ class ScriptureText extends StatelessWidget {
               child: Container(
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 child: Text(token.text, style: effectiveLinkStyle),
               ),
             ),

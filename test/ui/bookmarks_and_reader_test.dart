@@ -244,25 +244,19 @@ void main() {
         ),
       );
 
-      // Ensure new AppBar icon buttons are >= 48x48dp
-      for (final key in const <Key>[
-        Key('quick_add_bookmark_button'),
-        Key('open_bookmarks_button'),
-      ]) {
-        final size = tester.getSize(find.byKey(key));
-        expect(size.width, greaterThanOrEqualTo(48.0));
-        expect(size.height, greaterThanOrEqualTo(48.0));
-      }
+      // D4: the overflow menu button is a >= 48x48dp target in the app bar.
+      final menuButton = tester.getSize(find.byKey(const Key('app_more_menu')));
+      expect(menuButton.width, greaterThanOrEqualTo(48.0));
+      expect(menuButton.height, greaterThanOrEqualTo(48.0));
 
-      // Disabled before entering chapter
-      expect(
-        tester
-            .widget<IconButton>(
-              find.byKey(const Key('quick_add_bookmark_button')),
-            )
-            .onPressed,
-        isNull,
-      );
+      // Before entering a chapter the "add bookmark" entry is absent from the
+      // overflow menu (never a disabled item); bookmarks still opens.
+      await tester.tap(find.byKey(const Key('app_more_menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('menu_item_add_bookmark')), findsNothing);
+      expect(find.byKey(const Key('menu_item_bookmarks')), findsOneWidget);
+      await tester.tapAt(const Offset(20, 600));
+      await tester.pumpAndSettle();
 
       // Enter М Ф 6 : 3 3
       await tester.tap(find.byKey(const Key('code_key_М')));
@@ -278,7 +272,10 @@ void main() {
       await tester.tap(find.byKey(const Key('num_key_3')));
       await tester.pump();
 
-      await tester.tap(find.byKey(const Key('quick_add_bookmark_button')));
+      // Now the menu offers adding a bookmark for the typed reference.
+      await tester.tap(find.byKey(const Key('app_more_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_item_add_bookmark')));
       await flushFfiAndSettle(tester);
 
       expect(openedRef, isNull);
@@ -291,7 +288,9 @@ void main() {
       expect(saved, isTrue);
       expect(find.text('Закладка добавлена: Мф 6:33'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('open_bookmarks_button')));
+      await tester.tap(find.byKey(const Key('app_more_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_item_bookmarks')));
       await tester.pump();
       expect(openedBookmarksScreen, isTrue);
     },

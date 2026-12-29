@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/bible_record.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../app_theme.dart';
 import '../haptics.dart';
 import 'expressive_press.dart';
 import 'record_formatted_text.dart';
@@ -256,7 +257,7 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
                       .pop(const BibleRecordDialogResult.delete()),
             ),
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
             child: ExpressivePress(
               pressedScale: ExpressivePress.cardScale,
               child: FilledButton(
@@ -271,7 +272,12 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.xxl,
+          ),
           children: <Widget>[
             TextField(
               key: const Key('bible_record_title_input'),
@@ -380,7 +386,7 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
               Container(
                 key: const Key('bible_record_preview'),
                 width: double.infinity,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),

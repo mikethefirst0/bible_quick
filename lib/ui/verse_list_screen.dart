@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/verse_list.dart';
+import 'app_theme.dart';
 import 'fast_page_route.dart';
 import 'haptics.dart';
 import 'tabular_figures.dart';
+import 'typography.dart';
 import 'verse_list_notifier.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/app_surface_motion.dart';
@@ -118,7 +120,7 @@ class VerseListScreen extends StatelessWidget {
                       : ReorderableListView.builder(
                           key: const Key('verse_list_items'),
                           buildDefaultDragHandles: false,
-                          padding: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                           itemCount: items.length,
                           onReorderItem: notifier.move,
                           itemBuilder: (context, index) {
@@ -128,8 +130,8 @@ class VerseListScreen extends StatelessWidget {
                               pressedScale: ExpressivePress.cardScale,
                               child: ListTile(
                                 contentPadding: const EdgeInsets.only(
-                                  left: 16,
-                                  right: 4,
+                                  left: AppSpacing.lg,
+                                  right: AppSpacing.xs,
                                 ),
                                 leading: CircleAvatar(
                                   radius: 16,
@@ -148,6 +150,7 @@ class VerseListScreen extends StatelessWidget {
                                   key: Key('verse_list_item_$index'),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.reference(null),
                                 ),
                                 onTap: target == null
                                     ? null
@@ -164,7 +167,7 @@ class VerseListScreen extends StatelessWidget {
                                     ReorderableDragStartListener(
                                       index: index,
                                       child: const Padding(
-                                        padding: EdgeInsets.all(12),
+                                        padding: EdgeInsets.all(AppSpacing.md),
                                         child: Icon(Icons.drag_handle),
                                       ),
                                     ),
@@ -176,7 +179,12 @@ class VerseListScreen extends StatelessWidget {
                         ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.xs,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                  ),
                   child: Row(
                     children: <Widget>[
                       Expanded(
@@ -291,7 +299,12 @@ class _VerseListPlayerPageState extends State<VerseListPlayerPage> {
             child: SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xs,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
                 child: Row(
                   children: <Widget>[
                     ExpressivePress(

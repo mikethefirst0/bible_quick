@@ -452,7 +452,10 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
       fillColor: fieldFill,
       prefixIcon: Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
       prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 48),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
+      ),
       counterText: '',
       border: OutlineInputBorder(
         borderRadius: AppRadii.sheetAll,
@@ -474,7 +477,12 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xs,
+            AppSpacing.xs,
+            AppSpacing.xs,
+            0,
+          ),
           child: Row(
             children: <Widget>[
               IconButton(
@@ -491,8 +499,8 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 Flexible(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xs,
                     ),
                     decoration: BoxDecoration(
                       color: isError
@@ -529,7 +537,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
                 child: ExpressivePress(
                   pressedScale: ExpressivePress.cardScale,
                   child: FilledButton.tonalIcon(
@@ -567,7 +575,9 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xs,
+                  ),
                   child: Wrap(
                     children: <Widget>[
                       _formatButton(
@@ -619,7 +629,12 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                         'Напишите «MF 6 33» и пробел — вставится стих.',
                     hintMaxLines: 3,
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    contentPadding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                    ),
                     counterStyle: theme.textTheme.labelSmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -686,8 +701,8 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                 for (final tag in tagList)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xs,
                     ),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerHigh,
@@ -713,7 +728,12 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   Widget _content(List<Widget> children) {
     if (widget.embedded) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: children,
@@ -722,7 +742,12 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     }
     return Expanded(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.xxl,
+        ),
         children: children,
       ),
     );

@@ -153,7 +153,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('open_bookmarks_button')));
+      await tester.tap(find.byKey(const Key('app_more_menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_item_bookmarks')));
       await tester.pump();
       await pumpUntilFound(tester, find.byType(BookmarksScreen));
       await tester.pumpAndSettle();

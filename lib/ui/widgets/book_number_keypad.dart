@@ -7,6 +7,8 @@ import '../haptics.dart';
 import '../motion.dart';
 import '../tabular_figures.dart';
 import 'expressive_press.dart';
+import 'key_preview.dart';
+import 'key_style.dart';
 
 /// Numeric keypad for the advanced «ввод по номеру книги» mode.
 ///
@@ -50,6 +52,7 @@ class BookNumberKeypad extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tone = AppKeyStyle.pressedTone(scheme);
     final allowed = BookNumberInput.allowedDigits(buffer);
     final book = _bookFor(BookNumberInput.bookNumber(buffer));
 
@@ -58,23 +61,30 @@ class BookNumberKeypad extends StatelessWidget {
       return Expanded(
         child: HapticPress(
           enabled: enabled,
-          child: ExpressivePress(
-            child: SizedBox(
-              height: 56,
-              child: FilledButton.tonal(
-                key: Key('book_num_key_$digit'),
-                onPressed: enabled ? () => onDigit(digit) : null,
-                style: FilledButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(48, 56),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppRadii.largeAll,
+          child: KeyPreview(
+            enabled: enabled,
+            label: '$digit',
+            child: ExpressivePress(
+              enabled: enabled,
+              pressedTone: tone,
+              toneBorderRadius: AppRadii.largeAll,
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  key: Key('book_num_key_$digit'),
+                  onPressed: enabled ? () => onDigit(digit) : null,
+                  style: AppKeyStyle.button(
+                    context,
+                    minimumSize: const Size(48, 56),
+                    textStyle: theme.textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w600)
+                        .withTabularFigures,
                   ),
-                  textStyle: theme.textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w600)
-                      .withTabularFigures,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('$digit'),
+                  ),
                 ),
-                child: Text('$digit'),
               ),
             ),
           ),
@@ -83,7 +93,7 @@ class BookNumberKeypad extends StatelessWidget {
     }
 
     Widget row(List<int> digits) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Row(
         children: <Widget>[
           for (var i = 0; i < digits.length; i++) ...<Widget>[
@@ -105,7 +115,7 @@ class BookNumberKeypad extends StatelessWidget {
           switchOutCurve: AppMotion.fastEffectsCurve,
           child: Padding(
             key: ValueKey<String>(buffer),
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             child: Text(
               buffer.isEmpty
                   ? 'Номер книги: 1 — Бытие … 66 — Откровение'
@@ -129,20 +139,25 @@ class BookNumberKeypad extends StatelessWidget {
             Expanded(
               child: HapticPress(
                 enabled: buffer.isNotEmpty,
-                child: ExpressivePress(
-                  child: SizedBox(
-                    height: 56,
-                    child: OutlinedButton(
-                      key: const Key('book_num_backspace'),
-                      onPressed: buffer.isEmpty ? null : onBackspace,
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(48, 56),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppRadii.largeAll,
+                child: KeyPreview(
+                  enabled: buffer.isNotEmpty,
+                  label: 'Стереть',
+                  child: ExpressivePress(
+                    enabled: buffer.isNotEmpty,
+                    pressedTone: tone,
+                    toneBorderRadius: AppRadii.largeAll,
+                    child: SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        key: const Key('book_num_backspace'),
+                        onPressed: buffer.isEmpty ? null : onBackspace,
+                        style: AppKeyStyle.button(
+                          context,
+                          accent: true,
+                          minimumSize: const Size(48, 56),
                         ),
+                        child: const Icon(Icons.backspace_outlined, size: 24),
                       ),
-                      child: const Icon(Icons.backspace_outlined, size: 22),
                     ),
                   ),
                 ),
@@ -155,20 +170,29 @@ class BookNumberKeypad extends StatelessWidget {
               child: HapticPress(
                 kind: HapticKind.tap,
                 enabled: book != null,
-                child: ExpressivePress(
-                  child: SizedBox(
-                    height: 56,
-                    child: FilledButton(
-                      key: const Key('book_num_confirm'),
-                      onPressed: book == null ? null : onConfirm,
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(48, 56),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppRadii.largeAll,
+                child: KeyPreview(
+                  enabled: book != null,
+                  label: 'Далее',
+                  child: ExpressivePress(
+                    enabled: book != null,
+                    pressedTone: tone,
+                    toneBorderRadius: AppRadii.largeAll,
+                    child: SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        key: const Key('book_num_confirm'),
+                        onPressed: book == null ? null : onConfirm,
+                        style: FilledButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(48, 56),
+                          overlayColor: AppPalette.transparent,
+                          splashFactory: NoSplash.splashFactory,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadii.largeAll,
+                          ),
                         ),
+                        child: const Text('Далее'),
                       ),
-                      child: const Text('Далее'),
                     ),
                   ),
                 ),

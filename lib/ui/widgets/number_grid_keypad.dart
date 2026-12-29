@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_theme.dart';
 import '../haptics.dart';
 import '../tabular_figures.dart';
+import '../typography.dart';
 import 'expressive_press.dart';
 
 /// Grid of numbered tiles used in «выбор книги из списка» mode to pick a
@@ -107,7 +108,7 @@ class NumberGridKeypad extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                  style: AppTypography.reference(theme.textTheme.titleSmall),
                 ),
               ),
               ...actions,
@@ -115,7 +116,12 @@ class NumberGridKeypad extends StatelessWidget {
           ),
           if (hint != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
               child: Text(
                 hint!,
                 maxLines: 1,
@@ -128,7 +134,12 @@ class NumberGridKeypad extends StatelessWidget {
           Flexible(
             child: GridView.builder(
               shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sm,
+                0,
+                AppSpacing.sm,
+                AppSpacing.sm,
+              ),
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 64,
                 mainAxisExtent: 48,

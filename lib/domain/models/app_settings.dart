@@ -143,8 +143,23 @@ enum ReaderFontFamily {
   /// Clean sans-serif (`Roboto`) with crisp Cyrillic glyphs.
   roboto,
 
-  /// Book-style serif typeface (`serif`).
+  /// Bundled book-style serif typeface (`PT Serif`, SIL OFL).
   serif,
+}
+
+/// Reading page theme, independent from the surrounding app chrome.
+enum ReaderThemeMode {
+  /// Follow the active application theme.
+  auto,
+
+  /// Light paper page with ink accent.
+  paper,
+
+  /// Warm sepia page for long reading sessions.
+  sepia,
+
+  /// Dark umber page with warm ink accent.
+  dark,
 }
 
 /// Persisted user preferences for input, reading, and appearance.
@@ -154,7 +169,8 @@ class AppSettings {
     this.fontSize = defaultFontSize,
     this.lineHeight = defaultLineHeight,
     this.themeMode = defaultThemeMode,
-    this.fontFamily = ReaderFontFamily.roboto,
+    this.readerTheme = defaultReaderTheme,
+    this.fontFamily = defaultFontFamily,
     this.keepScreenOn = false,
     this.autoOpenVerse = true,
     this.leftHandedMode = false,
@@ -185,10 +201,16 @@ class AppSettings {
       ),
     };
 
+    final readerThemeName = map[_keyReaderTheme];
+    final readerTheme = ReaderThemeMode.values.firstWhere(
+      (mode) => mode.name == readerThemeName,
+      orElse: () => defaultReaderTheme,
+    );
+
     final fontName = map[_keyFontFamily];
     final fontFamily = ReaderFontFamily.values.firstWhere(
       (family) => family.name == fontName,
-      orElse: () => ReaderFontFamily.roboto,
+      orElse: () => defaultFontFamily,
     );
 
     bool parseBool(String? raw, bool fallback) {
@@ -201,6 +223,7 @@ class AppSettings {
       fontSize: clampFontSize(parsedFontSize),
       lineHeight: clampLineHeight(parsedLineHeight),
       themeMode: themeMode,
+      readerTheme: readerTheme,
       fontFamily: fontFamily,
       keepScreenOn: parseBool(map[_keyKeepScreenOn], false),
       autoOpenVerse: parseBool(map[_keyAutoOpenVerse], true),
@@ -241,11 +264,15 @@ class AppSettings {
   static const AppThemeMode defaultThemeMode = AppThemeMode.goldLight;
 
   /// Default scripture typeface.
-  static const ReaderFontFamily defaultFontFamily = ReaderFontFamily.roboto;
+  static const ReaderFontFamily defaultFontFamily = ReaderFontFamily.serif;
+
+  /// Default reading page theme: follows the app theme.
+  static const ReaderThemeMode defaultReaderTheme = ReaderThemeMode.auto;
 
   static const String _keyFontSize = 'font_size';
   static const String _keyLineHeight = 'line_height';
   static const String _keyThemeMode = 'theme_mode';
+  static const String _keyReaderTheme = 'reader_theme';
   static const String _keyFontFamily = 'font_family';
   static const String _keyKeepScreenOn = 'keep_screen_on';
   static const String _keyAutoOpenVerse = 'auto_open_verse';
@@ -281,6 +308,9 @@ class AppSettings {
 
   /// Active theme mode (`system`, `light`, `dark`, `amoled`).
   final AppThemeMode themeMode;
+
+  /// Reading page theme (auto, paper, sepia, dark).
+  final ReaderThemeMode readerTheme;
 
   /// Preferred typeface for scripture text.
   final ReaderFontFamily fontFamily;
@@ -326,6 +356,7 @@ class AppSettings {
     fontFamily: defaultFontFamily,
     readingWidth: defaultReadingWidth,
     warmFilter: false,
+    readerTheme: defaultReaderTheme,
   );
 
   /// Clamps [value] into `[minFontSize, maxFontSize]`.
@@ -341,6 +372,7 @@ class AppSettings {
     double? fontSize,
     double? lineHeight,
     AppThemeMode? themeMode,
+    ReaderThemeMode? readerTheme,
     ReaderFontFamily? fontFamily,
     bool? keepScreenOn,
     bool? autoOpenVerse,
@@ -360,6 +392,7 @@ class AppSettings {
           ? clampLineHeight(lineHeight)
           : this.lineHeight,
       themeMode: themeMode ?? this.themeMode,
+      readerTheme: readerTheme ?? this.readerTheme,
       fontFamily: fontFamily ?? this.fontFamily,
       keepScreenOn: keepScreenOn ?? this.keepScreenOn,
       autoOpenVerse: autoOpenVerse ?? this.autoOpenVerse,
@@ -383,6 +416,7 @@ class AppSettings {
       _keyFontSize: clampFontSize(fontSize).toStringAsFixed(1),
       _keyLineHeight: clampLineHeight(lineHeight).toStringAsFixed(2),
       _keyThemeMode: themeMode.name,
+      _keyReaderTheme: readerTheme.name,
       _keyFontFamily: fontFamily.name,
       _keyKeepScreenOn: keepScreenOn.toString(),
       _keyAutoOpenVerse: autoOpenVerse.toString(),
@@ -405,6 +439,7 @@ class AppSettings {
         other.fontSize == fontSize &&
         other.lineHeight == lineHeight &&
         other.themeMode == themeMode &&
+        other.readerTheme == readerTheme &&
         other.fontFamily == fontFamily &&
         other.keepScreenOn == keepScreenOn &&
         other.autoOpenVerse == autoOpenVerse &&
@@ -424,6 +459,7 @@ class AppSettings {
     fontSize,
     lineHeight,
     themeMode,
+    readerTheme,
     fontFamily,
     keepScreenOn,
     autoOpenVerse,
@@ -441,7 +477,8 @@ class AppSettings {
   @override
   String toString() =>
       'AppSettings(fontSize: $fontSize, lineHeight: $lineHeight, '
-      'themeMode: $themeMode, fontFamily: $fontFamily, '
+      'themeMode: $themeMode, readerTheme: $readerTheme, '
+      'fontFamily: $fontFamily, '
       'keepScreenOn: $keepScreenOn, autoOpenVerse: $autoOpenVerse, '
       'leftHandedMode: $leftHandedMode, translation: $translation, extendedMode: $extendedMode)';
 }

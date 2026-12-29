@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/models/verse.dart';
 import '../../domain/models/verse_highlight.dart';
 import '../../domain/verse_highlight_spans.dart';
+import '../app_theme.dart';
+import '../typography.dart';
 import '../verse_highlights_notifier.dart';
 import '../haptics.dart';
 import 'expressive_press.dart';
@@ -16,26 +18,26 @@ Color resolveHighlightDisplayColor(
   final isDark = brightness == Brightness.dark;
   return switch (color) {
     HighlightColor.yellow =>
-      isDark ? const Color(0x66FBC02D) : const Color(0x88FFF176),
+      isDark ? AppPalette.highlightYellowDark : AppPalette.highlightYellowLight,
     HighlightColor.green =>
-      isDark ? const Color(0x664CAF50) : const Color(0x88A5D6A7),
+      isDark ? AppPalette.highlightGreenDark : AppPalette.highlightGreenLight,
     HighlightColor.blue =>
-      isDark ? const Color(0x6642A5F5) : const Color(0x8890CAF9),
+      isDark ? AppPalette.highlightBlueDark : AppPalette.highlightBlueLight,
     HighlightColor.pink =>
-      isDark ? const Color(0x66EC407A) : const Color(0x88F48FB1),
+      isDark ? AppPalette.highlightPinkDark : AppPalette.highlightPinkLight,
     HighlightColor.purple =>
-      isDark ? const Color(0x66AB47BC) : const Color(0x88CE93D8),
+      isDark ? AppPalette.highlightPurpleDark : AppPalette.highlightPurpleLight,
   };
 }
 
 /// Solid accent dot color representing [color] in swatches and lists.
 Color resolveHighlightSwatchColor(HighlightColor color) {
   return switch (color) {
-    HighlightColor.yellow => const Color(0xFFFBC02D),
-    HighlightColor.green => const Color(0xFF43A047),
-    HighlightColor.blue => const Color(0xFF1E88E5),
-    HighlightColor.pink => const Color(0xFFD81B60),
-    HighlightColor.purple => const Color(0xFF8E24AA),
+    HighlightColor.yellow => AppPalette.highlightYellowSwatch,
+    HighlightColor.green => AppPalette.highlightGreenSwatch,
+    HighlightColor.blue => AppPalette.highlightBlueSwatch,
+    HighlightColor.pink => AppPalette.highlightPinkSwatch,
+    HighlightColor.purple => AppPalette.highlightPurpleSwatch,
   };
 }
 
@@ -192,7 +194,12 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
             );
 
             return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xs,
+                AppSpacing.lg,
+                AppSpacing.xl,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -226,10 +233,12 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                   const SizedBox(height: 8),
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(AppSpacing.md),
                       child: Text.rich(
                         TextSpan(
-                          style: theme.textTheme.bodyLarge,
+                          style: AppTypography.scripture(
+                            base: theme.textTheme.bodyLarge,
+                          ),
                           children: <InlineSpan>[
                             for (final seg in segments)
                               TextSpan(
@@ -303,15 +312,21 @@ class _VerseHighlightSheetState extends State<_VerseHighlightSheet> {
                                         border: Border.all(
                                           color: _selectedColor == color
                                               ? colorScheme.onSurface
-                                              : Colors.transparent,
+                                              : AppPalette.transparent,
                                           width: 2.5,
                                         ),
                                       ),
                                       child: _selectedColor == color
-                                          ? const Icon(
+                                          ? Icon(
                                               Icons.check,
                                               size: 18,
-                                              color: Colors.white,
+                                              color:
+                                                  resolveHighlightSwatchColor(
+                                                        color,
+                                                      ).computeLuminance() >
+                                                      0.45
+                                                  ? AppPalette.onLightMetal
+                                                  : AppPalette.white,
                                             )
                                           : null,
                                     ),

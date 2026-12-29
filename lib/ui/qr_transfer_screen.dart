@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../data/local_file_exists.dart';
 import '../domain/qr_transfer_codec.dart';
+import 'app_theme.dart';
 import 'epub_import_notifier.dart';
 import 'haptics.dart';
 import 'tabular_figures.dart';
@@ -104,7 +105,7 @@ class QrTransferScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Перенос через QR-код')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           children: <Widget>[
             Text(
               'Откройте этот экран на обоих устройствах. На первом нажмите '
@@ -229,7 +230,7 @@ class _QrSendScreenState extends State<QrSendScreen> {
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           children: <Widget>[
             Text(
               widget.payload.name,
@@ -239,15 +240,15 @@ class _QrSendScreenState extends State<QrSendScreen> {
             const SizedBox(height: 12),
             Center(
               child: Container(
-                color: Colors.white,
-                padding: const EdgeInsets.all(12),
+                color: AppPalette.white,
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: QrImageView(
                   key: const Key('qr_send_frame'),
                   data: _frames[_index],
                   errorCorrectionLevel: QrErrorCorrectLevel.L,
                   size: 320,
                   gapless: true,
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppPalette.white,
                 ),
               ),
             ),
@@ -413,7 +414,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                         onDetect: _onDetect,
                         errorBuilder: (context, error) => Center(
                           child: Padding(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(AppSpacing.xxl),
                             child: Text(
                               'Нет доступа к камере. Разрешите его в '
                               'настройках телефона.',
@@ -426,7 +427,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                     )
                   : Center(
                       child: Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(AppSpacing.xxl),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
@@ -476,7 +477,7 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
                     ),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[

@@ -11,6 +11,7 @@ import 'package:bib_go/domain/parallel_passages.dart';
 import 'package:bib_go/domain/versification_mapper.dart';
 import 'package:bib_go/ui/app_settings_notifier.dart';
 import 'package:bib_go/ui/reader_screen.dart';
+import 'package:bib_go/ui/typography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -197,6 +198,10 @@ void main() {
       }
       expect(lukeParallel, findsOneWidget);
       expect(expectedSnippet, findsOneWidget);
+      expect(
+        tester.widget<Text>(expectedSnippet).style?.fontFamily,
+        AppTypography.serifFamily,
+      );
 
       // Tap Luke 24:47 -> opens Reader on Luke 24 with synced bookmark icon
       await tester.tap(lukeParallel);

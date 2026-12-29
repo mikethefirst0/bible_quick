@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
 import 'widgets/empty_state_view.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/loading_state.dart';
@@ -23,6 +24,7 @@ import 'reader_screen.dart';
 import 'recent_passages_notifier.dart';
 import 'search_notifier.dart';
 import 'tabular_figures.dart';
+import 'typography.dart';
 import 'widgets/list_motion.dart';
 import 'widgets/responsive_container.dart';
 
@@ -262,7 +264,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.xs,
+                    ),
                     child: TextField(
                       key: const Key('search_input_field'),
                       controller: _textController,
@@ -304,7 +311,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     height: 48,
                     child: ListView(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
                       children: <Widget>[
                         Center(
                           child: HapticPress(
@@ -421,7 +430,7 @@ class _SearchScreenState extends State<SearchScreen> {
         return Align(
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(AppSpacing.md),
             child: ExpressivePress(
               pressedScale: ExpressivePress.cardScale,
               child: Card(
@@ -429,7 +438,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   key: const Key('search_reference_tile'),
                   minTileHeight: 48,
                   leading: const Icon(Icons.menu_book_outlined),
-                  title: Text(referenceTitle),
+                  title: Text(
+                    referenceTitle,
+                    style: AppTypography.reference(null),
+                  ),
                   subtitle: Text(parsed.book.name),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () =>
@@ -479,7 +491,12 @@ class _SearchScreenState extends State<SearchScreen> {
             if (index == 0) {
               return Padding(
                 key: const Key('search_total_count'),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                ),
                 child: Text(
                   'Найдено стихов: ${state.totalCount}',
                   style: theme.textTheme.labelLarge
@@ -493,7 +510,7 @@ class _SearchScreenState extends State<SearchScreen> {
               return DelayedLoading(
                 semanticLabel: 'Загрузка следующих результатов',
                 builder: (context) => const Padding(
-                  padding: EdgeInsets.all(16),
+                  padding: EdgeInsets.all(AppSpacing.lg),
                   child: Center(
                     child: CircularProgressIndicator(
                       key: Key('search_more_loading'),
@@ -579,7 +596,12 @@ class _SearchResultsSkeleton extends StatelessWidget {
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
               child: lineSlot(labelLine, 0.42),
             );
           }
@@ -588,7 +610,7 @@ class _SearchResultsSkeleton extends StatelessWidget {
             minTileHeight: 48,
             title: lineSlot(titleLine, 0.3),
             subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -640,14 +662,17 @@ class _SearchHitTile extends StatelessWidget {
         minTileHeight: 48,
         title: Text(
           '${hit.book.abbr} ${verse.chapter}:${verse.verse}',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
+          style: AppTypography.reference(
+            theme.textTheme.titleSmall,
+          ).copyWith(fontWeight: FontWeight.w700),
         ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text.rich(
-            TextSpan(style: theme.textTheme.bodyMedium, children: spans),
+            TextSpan(
+              style: AppTypography.scripture(base: theme.textTheme.bodyMedium),
+              children: spans,
+            ),
           ),
         ),
         trailing: const Icon(Icons.chevron_right),

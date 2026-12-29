@@ -239,7 +239,7 @@ void main() {
       final scroll = tester.widget<SingleChildScrollView>(
         find.byKey(const Key('reader_skeleton')),
       );
-      expect(scroll.padding, const EdgeInsets.fromLTRB(14, 8, 14, 8));
+      expect(scroll.padding, const EdgeInsets.fromLTRB(16, 8, 16, 8));
       final column = tester.widget<ResponsiveContainer>(
         find.descendant(
           of: find.byKey(const Key('reader_skeleton')),

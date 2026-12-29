@@ -126,7 +126,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
             children: <Widget>[
               for (final r in results)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                   child: Text(
                     _batchResultText(r),
                     key: Key('batch_result_${r.fileName}'),
@@ -357,7 +357,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
           builder: (context, state, _) {
             return Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(AppSpacing.xxl),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
@@ -445,7 +445,7 @@ class _ImportEpubScreenState extends State<ImportEpubScreen> {
                       ],
                       if (state.errorMessage != null) ...<Widget>[
                         Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(AppSpacing.md),
                           decoration: BoxDecoration(
                             color: colorScheme.errorContainer,
                             borderRadius: AppRadii.mediumAll,

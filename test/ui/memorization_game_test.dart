@@ -10,6 +10,7 @@ import 'package:bib_go/ui/memorization/memorization_hub_screen.dart';
 import 'package:bib_go/ui/memorization/memorization_truths_screen.dart';
 import 'package:bib_go/ui/quick_input_screen.dart';
 import 'package:bib_go/ui/reader_screen.dart';
+import 'package:bib_go/ui/typography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -422,6 +423,10 @@ void main() {
         'Первая часть текста. Вторая часть текста. Третья часть текста.',
       );
       expect(RegExp(r'\d').hasMatch(displayedText), isFalse);
+      expect(
+        tester.widget<Text>(verseTextFinder).style?.fontFamily,
+        AppTypography.serifFamily,
+      );
 
       for (final numStr in const <String>['3', '7', '8']) {
         expect(

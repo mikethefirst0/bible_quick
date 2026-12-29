@@ -13,6 +13,7 @@ import '../../domain/models/book.dart';
 import '../../domain/models/bookmark.dart';
 import '../../domain/models/verse_highlight.dart';
 import '../../domain/study_notes_exporter.dart';
+import '../app_theme.dart';
 import '../haptics.dart';
 import '../qr_transfer_screen.dart';
 import 'expressive_press.dart';
@@ -269,7 +270,12 @@ class _ExportStudySheetState extends State<_ExportStudySheet> {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

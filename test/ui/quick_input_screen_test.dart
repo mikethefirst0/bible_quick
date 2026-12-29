@@ -308,6 +308,14 @@ void main() {
         expect(schemeCard, findsOneWidget);
         expectAllButtonsAtLeast48dp(tester);
 
+        // D3: the idle scheme starts collapsed, so only its header is shown.
+        expect(
+          find.descendant(of: schemeCard, matching: find.text('Матфея')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const Key('scheme_toggle_button')));
+        await tester.pumpAndSettle();
+
         for (final label in const <String>[
           'М',
           'Ф',
@@ -326,7 +334,8 @@ void main() {
           );
         }
 
-        // Entering a prefix replaces the idle scheme with the live continuation scheme.
+        // Entering a prefix replaces the idle scheme with the live continuation
+        // scheme, which expands automatically.
         await tester.tap(find.byKey(const Key('code_key_П')));
         await tester.pump();
 
@@ -350,12 +359,16 @@ void main() {
           );
         }
 
-        // Backspacing back to empty prefix restores the idle scheme card.
+        // Backspacing back to empty prefix restores the collapsed idle scheme.
         await tester.tap(find.byKey(const Key('code_backspace_key')));
         await tester.pump();
 
         expect(contScheme, findsNothing);
         expect(schemeCard, findsOneWidget);
+        expect(
+          find.descendant(of: schemeCard, matching: find.text('Матфея')),
+          findsNothing,
+        );
       },
     );
 

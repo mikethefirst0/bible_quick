@@ -29,9 +29,7 @@ class AppSurfaceMotion extends StatefulWidget {
 
 class _AppSurfaceMotionState extends State<AppSurfaceMotion>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-  );
+  late final AnimationController _controller = AnimationController(vsync: this);
   bool _started = false;
 
   @override
