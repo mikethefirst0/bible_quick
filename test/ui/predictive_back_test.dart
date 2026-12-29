@@ -130,7 +130,11 @@ void main() {
       }
       expect(violations, isEmpty);
       expect(buildContextUses, contains('lib/ui/quick_input_screen.dart'));
-      expect(buildContextUses, contains('lib/ui/bookmarks_screen.dart'));
+      // The record editor now lives in its own widget and owns system back.
+      expect(
+        buildContextUses,
+        contains('lib/ui/widgets/bible_record_editor.dart'),
+      );
     });
   });
 

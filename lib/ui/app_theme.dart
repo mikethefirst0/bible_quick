@@ -361,6 +361,20 @@ abstract final class AppSpacing {
   /// 32 dp.
   static const double xxxl = 32;
 
+  /// Vertical rhythm scale between stacked blocks: 16 / 12 / 8 dp.
+  ///
+  /// Section gap — page edges: the top gutter under the app bar matches the
+  /// 16 dp horizontal gutter.
+  static const double sectionGap = lg;
+
+  /// Group gap — between blocks that belong together: the verse card and the
+  /// chips row, or the input header and the keyboard.
+  static const double groupGap = md;
+
+  /// Control gap — between tightly coupled controls: chips → input card →
+  /// scheme row, and the bottom gutter above the system bar.
+  static const double controlGap = sm;
+
   /// Standard page gutter.
   static const EdgeInsets page = EdgeInsets.symmetric(horizontal: lg);
 

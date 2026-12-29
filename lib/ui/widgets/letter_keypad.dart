@@ -170,6 +170,7 @@ class LetterKeypad extends StatelessWidget {
 
   Widget _buildBackspace(BuildContext context, bool hasPrefix, double keyHeight) {
     final scheme = Theme.of(context).colorScheme;
+    final shadow = AppKeyStyle.pressedShadow(scheme);
     final hasClearAll = onClearAll != null;
     return SizedBox(
       height: keyHeight,
@@ -184,6 +185,7 @@ class LetterKeypad extends StatelessWidget {
             child: ExpressivePress(
               enabled: hasPrefix,
               pressedTone: AppKeyStyle.pressedTone(scheme),
+              pressedShadow: shadow,
               toneBorderRadius: AppRadii.mediumAll,
               child: FilledButton(
                 key: const Key('code_backspace_key'),
@@ -196,7 +198,7 @@ class LetterKeypad extends StatelessWidget {
                     : null,
                 style: AppKeyStyle.button(
                   context,
-                  kind: AppKeyKind.accent,
+                  kind: AppKeyKind.action,
                   // The long press has its own AppHaptics.longPress();
                   // Material's Feedback.forLongPress would duplicate it.
                   enableFeedback: false,
@@ -238,6 +240,7 @@ class LetterKeypad extends StatelessWidget {
         child: ExpressivePress(
           enabled: enabled,
           pressedTone: AppKeyStyle.pressedTone(scheme),
+          pressedShadow: AppKeyStyle.pressedShadow(scheme),
           toneBorderRadius: AppRadii.mediumAll,
           child: SizedBox(
             height: height,

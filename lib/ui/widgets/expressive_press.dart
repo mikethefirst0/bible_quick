@@ -13,6 +13,7 @@ class ExpressivePress extends StatefulWidget {
     this.pressedScale = keyScale,
     this.enabled = true,
     this.pressedTone,
+    this.pressedShadow = const <BoxShadow>[],
     this.toneBorderRadius,
     super.key,
   });
@@ -38,7 +39,15 @@ class ExpressivePress extends StatefulWidget {
   /// reduced motion only this fade remains and the scale is dropped.
   final Color? pressedTone;
 
-  /// Corner radius of the [pressedTone] layer; ignored without [pressedTone].
+  /// Optional soft shadow painted under the child while pressed (G4).
+  ///
+  /// It is empty at rest and fades in on [AppMotion.fastEffectsDuration]
+  /// without overshoot; under reduced motion only this fade remains and the
+  /// scale is dropped. Needs [toneBorderRadius] to match the child's corners.
+  final List<BoxShadow> pressedShadow;
+
+  /// Corner radius of the [pressedTone] and [pressedShadow] layers; ignored
+  /// without either.
   final BorderRadius? toneBorderRadius;
 
   @override
@@ -63,7 +72,7 @@ class _ExpressivePressState extends State<ExpressivePress> {
     final reduceMotion = AppMotion.reduceMotionOf(context);
     final active = _pressed && widget.enabled;
     final tone = widget.pressedTone;
-    final child = tone == null
+    Widget child = tone == null
         ? widget.child
         : Stack(
             fit: StackFit.passthrough,
@@ -86,6 +95,19 @@ class _ExpressivePressState extends State<ExpressivePress> {
               ),
             ],
           );
+    if (widget.pressedShadow.isNotEmpty) {
+      // The shadow sits behind the child so the child's own fill hides the
+      // part under the key; only the soft halo shows while pressed.
+      child = AnimatedContainer(
+        duration: AppMotion.fastEffectsDuration,
+        curve: AppMotion.fastEffectsCurve,
+        decoration: BoxDecoration(
+          borderRadius: widget.toneBorderRadius,
+          boxShadow: active ? widget.pressedShadow : const <BoxShadow>[],
+        ),
+        child: child,
+      );
+    }
     return Listener(
       onPointerDown: widget.enabled ? (_) => _set(true) : null,
       onPointerUp: widget.enabled ? (_) => _set(false) : null,

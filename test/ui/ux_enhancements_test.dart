@@ -61,20 +61,37 @@ void main() {
             home: QuickInputScreen(
               books: allBooks,
               recentPassages: recents,
+              loadRecentVerseText: (RecentPassage p) async =>
+                  'Текст стиха для проверки карточки последнего чтения.',
               onOpenRecent: (p) => openedRecent = p,
             ),
           ),
         );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
 
-        // Quick-return «Последнее» button + remaining 4 recent chips
-        final lastButton = find.byKey(const Key('last_opened_button'));
-        expect(lastButton, findsOneWidget);
-        expect(find.text('Последнее: Мф 1:2'), findsOneWidget);
+        // The last-read card opens the newest passage; the mobile recent row
+        // only lists the four older places (no «Последнее» duplicate).
+        expect(find.byKey(const Key('last_opened_button')), findsNothing);
+        expect(find.textContaining('Последнее'), findsNothing);
+        final card = find.byKey(const Key('home_last_read_card'));
+        expect(card, findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('home_last_read_reference')))
+              .data,
+          'Мф 1:2',
+        );
         expect(find.byKey(const Key('recent_chip_0')), findsOneWidget);
 
-        await tester.tap(lastButton);
+        await tester.tap(card);
         await tester.pump();
         expect(openedRecent, recents.first);
+
+        await tester.tap(find.byKey(const Key('recent_chip_0')));
+        await tester.pump();
+        expect(openedRecent, recents[1]);
 
         await tester.scrollUntilVisible(
           find.byKey(const Key('recent_chip_3')),

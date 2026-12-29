@@ -303,7 +303,7 @@ void main() {
     );
 
     testWidgets(
-      'shows M branching abbreviation scheme initially and toggles with input',
+      'G6: idle has no scheme row; codes button opens the sheet; typing shows continuations',
       (WidgetTester tester) async {
         setPhoneViewport(tester);
 
@@ -311,42 +311,36 @@ void main() {
           MaterialApp(home: QuickInputScreen(books: allBooks)),
         );
 
+        // G6: the permanent idle scheme row is gone from between the input
+        // card and the keypad; its entry is the small «Сокращения» text button
+        // inside the input card.
         final schemeCard = find.byKey(const Key('abbreviation_scheme_card'));
-        expect(schemeCard, findsOneWidget);
+        expect(schemeCard, findsNothing);
+        expect(find.text('Схема ввода сокращений'), findsNothing);
+        final codesButton = find.byKey(const Key('input_codes_button'));
+        expect(codesButton, findsOneWidget);
+        expect(
+          find.descendant(of: codesButton, matching: find.text('Сокращения')),
+          findsOneWidget,
+        );
         expectAllButtonsAtLeast48dp(tester);
 
-        // D3: the idle scheme starts collapsed, so only its header is shown.
-        expect(
-          find.descendant(of: schemeCard, matching: find.text('Матфея')),
-          findsNothing,
-        );
-        await tester.tap(find.byKey(const Key('scheme_toggle_button')));
+        // The button opens the full abbreviations sheet.
+        await tester.tap(codesButton);
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('book_codes_list')), findsOneWidget);
+        expect(find.text('Список всех сокращений'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('close_codes_sheet_button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('book_codes_list')), findsNothing);
 
-        for (final label in const <String>[
-          'М',
-          'Ф',
-          'И',
-          'Л',
-          'Р',
-          'Матфея',
-          'Михея',
-          'Малахия',
-          'Марка',
-        ]) {
-          expect(
-            find.descendant(of: schemeCard, matching: find.text(label)),
-            findsOneWidget,
-            reason: 'Expected "$label" inside abbreviation scheme card',
-          );
-        }
-
-        // Entering a prefix replaces the idle scheme with the live continuation
-        // scheme, which expands automatically.
+        // Entering a prefix shows the live continuation scheme, which expands
+        // automatically, and takes the codes button away.
         await tester.tap(find.byKey(const Key('code_key_П')));
         await tester.pump();
 
         expect(schemeCard, findsNothing);
+        expect(codesButton, findsNothing);
         final contScheme = find.byKey(
           const Key('book_continuation_scheme_card'),
         );
@@ -366,16 +360,14 @@ void main() {
           );
         }
 
-        // Backspacing back to empty prefix restores the collapsed idle scheme.
+        // Backspacing back to empty prefix hides the continuation card and
+        // brings the codes button back — still without any idle scheme row.
         await tester.tap(find.byKey(const Key('code_backspace_key')));
         await tester.pump();
 
         expect(contScheme, findsNothing);
-        expect(schemeCard, findsOneWidget);
-        expect(
-          find.descendant(of: schemeCard, matching: find.text('Матфея')),
-          findsNothing,
-        );
+        expect(schemeCard, findsNothing);
+        expect(codesButton, findsOneWidget);
       },
     );
 
@@ -472,7 +464,7 @@ void main() {
     );
 
     testWidgets(
-      'scheme card opens full 66-book abbreviations sheet without top help button, filters NT, and selects book',
+      'codes button opens full 66-book abbreviations sheet without top help button, filters NT, and selects book',
       (WidgetTester tester) async {
         setPhoneViewport(tester);
 
@@ -481,12 +473,12 @@ void main() {
         );
 
         expect(find.byKey(const Key('open_codes_help_button')), findsNothing);
-        final schemeCard = find.byKey(const Key('abbreviation_scheme_card'));
-        expect(schemeCard, findsOneWidget);
+        expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+        final codesButton = find.byKey(const Key('input_codes_button'));
+        expect(codesButton, findsOneWidget);
+        expectAllButtonsAtLeast48dp(tester);
 
-        await tester.tap(
-          find.descendant(of: schemeCard, matching: find.text('Все 66')),
-        );
+        await tester.tap(codesButton);
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('book_codes_list')), findsOneWidget);

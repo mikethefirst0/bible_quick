@@ -1,10 +1,7 @@
 import 'extended_mode_notifier.dart';
 
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart'
-    show BoxConstraints, RenderObject, RenderProxyBox, TextBaseline;
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,6 +68,8 @@ class QuickInputScreen extends StatefulWidget {
     this.bookGridInput = false,
     this.onToggleBookGrid,
     this.frequentBookIds = const <int>[],
+    this.frequentBooksExpanded = false,
+    this.onToggleFrequentBooks,
     this.collectingVerseList = false,
     this.verseListCount = 0,
     this.onOpenVerseList,
@@ -122,6 +121,12 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Most opened books, shown as a row above the book list.
   final List<int> frequentBookIds;
+
+  /// Whether the «Частые» panel in the book list is open (closed by default).
+  final bool frequentBooksExpanded;
+
+  /// Opens or closes the «Частые» panel; the state lives in app settings.
+  final VoidCallback? onToggleFrequentBooks;
 
   /// While true every confirmed reference goes to the «список стихов»
   /// (through [onOpenReference]) and the input is cleared for the next one.
@@ -210,14 +215,20 @@ class QuickInputScreen extends StatefulWidget {
 /// digit (e.g. `1` in a chapter with 10+ verses).
 const Duration ambiguousVerseExtraDelay = Duration(milliseconds: 650);
 
-/// Header height budget at text scale 1.0 (recent bar, input card and the
-/// collapsed scheme card) used to size the home last-read card so the input
-/// block always stays pinned to the keypad.
-const double kHomeHeaderBudget = 192.0;
+/// Header height budget at text scale 1.0 used to size the home last-read
+/// card so the input block always stays pinned to the keypad: recent bar (48)
+/// + control gap (8) + input card (116: phase/action row 48 + gap 4 + hero
+/// row 48 + padding 16). The old permanent «Схема ввода сокращений» row (48 +
+/// 8) is gone (G6): its entry is the small «Сокращения» text button inside the
+/// input card.
+const double kHomeHeaderBudget = 172.0;
 
-/// Largest share of the free area above the keypad the last-read card may
-/// take on tall screens and tablets.
-const double kHomePreviewAreaShare = 0.62;
+/// Extra header height budget per unit of text scale above 1.0. Only the hero
+/// text line of the input card grows with the text scale (measured: 116 dp at
+/// 1.0, 164 dp at 2.0 → +48); the phase/action row stays 48 dp high because
+/// of the 48 dp «Сокращения» button, and the recent chips row keeps its
+/// height, so the real header at scale 2.0 is 220 dp rather than 2 × 172 dp.
+const double kHomeHeaderScaleGrowth = 48.0;
 
 /// Minimum free space above the header budget needed to show the home hint.
 const double kHomeHintMinRoom = 40.0;
@@ -290,9 +301,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         }
         final trimmed = text?.trim();
         setState(() {
-          _lastReadText = (trimmed == null || trimmed.isEmpty)
-              ? null
-              : trimmed;
+          _lastReadText = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
           _lastReadResolved = true;
         });
       },
@@ -1063,6 +1072,15 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     final display = state.formattedDisplay;
     final hasValue = display.isNotEmpty;
     final placeholder = widget.bookGridInput ? 'Книга' : 'Код книги';
+    // G6: the idle letter-code entry lives inside the input card instead of a
+    // permanent scheme row between the card and the keyboard. It is shown only
+    // when the letter keypad is the active input (not tile grids or numeric
+    // book-number entry) and nothing has been typed yet.
+    final showCodesButton =
+        state.phase == InputPhase.selectingBook &&
+        !hasInput &&
+        !widget.bookGridInput &&
+        !widget.bookNumberInput;
     final surfaces = AppSurfaces.of(context);
     // Hero input: a real reference is the largest, boldest text on the screen
     // and carries the accent colour, while the placeholder drops to a
@@ -1076,104 +1094,164 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
             fontWeight: FontWeight.w500,
             color: colorScheme.onSurfaceVariant,
           );
+    final actions = <Widget>[
+      if (hasInput)
+        IconButton(
+          key: const Key('clear_input_button'),
+          onPressed: _handleClearAll,
+          tooltip: 'Очистить',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.close_rounded),
+        )
+      else if (widget.onOpenReference != null)
+        IconButton(
+          key: const Key('paste_reference_button'),
+          onPressed: _openClipboardReference,
+          tooltip: 'Открыть ссылку из буфера обмена',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: const Icon(Icons.content_paste_go_rounded),
+        ),
+      if (!hasInput && widget.onToggleBookGrid != null)
+        // One tap between letter keys and the book list.
+        IconButton(
+          key: const Key('input_mode_toggle_button'),
+          onPressed: () {
+            AppHaptics.selection();
+            widget.onToggleBookGrid!();
+          },
+          tooltip: widget.bookGridInput
+              ? 'Буквенная клавиатура'
+              : 'Список книг',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(
+            widget.bookGridInput
+                ? Icons.keyboard_alt_rounded
+                : Icons.apps_rounded,
+          ),
+        ),
+    ];
+    final heroText = hasValue ? display : placeholder;
     return Card(
       elevation: AppElevation.raised,
       color: surfaces.raised,
       surfaceTintColor: AppPalette.transparent,
+      // Same 16 dp page gutter as the verse card, chips and keypad.
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
-          AppSpacing.md,
+          AppSpacing.sm,
           AppSpacing.xs,
-          AppSpacing.lg,
+          AppSpacing.sm,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: Text(
-                _phaseLabel(state),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            // Trailing actions share the title line and sit on its alphabetic
-            // baseline, so the card reads as one hero block instead of a
-            // toolbar stacked above the input.
             Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
               children: <Widget>[
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.md),
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
                     child: Text(
-                      hasValue ? display : placeholder,
-                      key: const Key('input_display_text'),
-                      maxLines: 2,
-                      softWrap: true,
+                      _phaseLabel(state),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: valueStyle.withTabularFigures,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
-                if (hasInput)
-                  _BaselineIconSlot(
-                    child: IconButton(
-                      key: const Key('clear_input_button'),
-                      onPressed: _handleClearAll,
-                      tooltip: 'Очистить',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
+                // Small text entry for the abbreviations: opens the full
+                // sheet of 66 codes (the low-value idle diagram row is gone).
+                if (showCodesButton)
+                  Tooltip(
+                    message: 'Схема ввода сокращений и все 66 кодов',
+                    child: TextButton(
+                      key: const Key('input_codes_button'),
+                      onPressed: _openBookCodesSheet,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.only(
+                          left: AppSpacing.sm,
+                          right: AppSpacing.md,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        textStyle: theme.textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  )
-                else if (widget.onOpenReference != null)
-                  _BaselineIconSlot(
-                    child: IconButton(
-                      key: const Key('paste_reference_button'),
-                      onPressed: _openClipboardReference,
-                      tooltip: 'Открыть ссылку из буфера обмена',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: const Icon(Icons.content_paste_go_rounded),
-                    ),
-                  ),
-                if (!hasInput && widget.onToggleBookGrid != null)
-                  // One tap between letter keys and the book list.
-                  _BaselineIconSlot(
-                    child: IconButton(
-                      key: const Key('input_mode_toggle_button'),
-                      onPressed: () {
-                        AppHaptics.selection();
-                        widget.onToggleBookGrid!();
-                      },
-                      tooltip: widget.bookGridInput
-                          ? 'Буквенная клавиатура'
-                          : 'Список книг',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: Icon(
-                        widget.bookGridInput
-                            ? Icons.keyboard_alt_rounded
-                            : Icons.apps_rounded,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          const Text('Сокращения'),
+                          const SizedBox(width: AppSpacing.xs),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ],
                       ),
                     ),
                   ),
               ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            // Trailing actions are vertically centred on the first line of
+            // the title (not on its baseline, which made the 48 dp slots hang
+            // below the line and stretched the card). When the title wraps,
+            // the actions stay on the first line instead of floating between
+            // the two lines.
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final resolvedStyle = DefaultTextStyle.of(context).style
+                    .merge(valueStyle.withTabularFigures);
+                final textWidth =
+                    constraints.maxWidth -
+                    actions.length * _heroActionSlot -
+                    AppSpacing.md;
+                final metrics = _measureHeroText(
+                  context,
+                  heroText,
+                  resolvedStyle,
+                  textWidth,
+                );
+                final shift = metrics.firstLineCenter < _heroActionSlot / 2
+                    ? _heroActionSlot / 2 - metrics.firstLineCenter
+                    : 0.0;
+                final iconTop =
+                    metrics.firstLineCenter - _heroActionSlot / 2 + shift;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: shift,
+                          right: AppSpacing.md,
+                        ),
+                        child: Text(
+                          heroText,
+                          key: const Key('input_display_text'),
+                          maxLines: 2,
+                          softWrap: true,
+                          overflow: TextOverflow.ellipsis,
+                          style: resolvedStyle,
+                        ),
+                      ),
+                    ),
+                    for (final action in actions)
+                      Padding(
+                        padding: EdgeInsets.only(top: iconTop),
+                        child: action,
+                      ),
+                  ],
+                );
+              },
             ),
             if (state.phase == InputPhase.selectingBook &&
                 state.livePreview.isNotEmpty) ...<Widget>[
@@ -1222,6 +1300,35 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
         ),
       ),
     );
+  }
+
+  /// Touch target of one trailing action in the input card (clear, paste,
+  /// book list): the icons are centred on the hero text's first line while
+  /// keeping a full 48 dp target.
+  static const double _heroActionSlot = 48;
+
+  /// Measures [text] with the same style and scaler as the hero [Text] and
+  /// returns the vertical centre of its first line and its total height.
+  ({double firstLineCenter, double height}) _measureHeroText(
+    BuildContext context,
+    String text,
+    TextStyle style,
+    double maxWidth,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 2,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout(maxWidth: maxWidth < 0 ? 0 : maxWidth);
+    final lines = painter.computeLineMetrics();
+    final center = lines.isEmpty
+        ? 0.0
+        : lines.first.baseline - (lines.first.ascent - lines.first.descent) / 2;
+    final result = (firstLineCenter: center, height: painter.height);
+    painter.dispose();
+    return result;
   }
 
   final ValueNotifier<String> _bookNumberBuffer = ValueNotifier<String>('');
@@ -1361,6 +1468,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           books: widget.books,
           recentBookIds: recentMarks.keys.toSet(),
           frequentBookIds: widget.frequentBookIds,
+          frequentExpanded: widget.frequentBooksExpanded,
+          onToggleFrequent: widget.onToggleFrequentBooks,
           newWorldNaming: widget.activeTranslation.id.startsWith('nwt'),
           onBookSelected: (b) {
             _gridUsesDigits = false;
@@ -1483,12 +1592,39 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           );
   }
 
-  /// Top block of the idle home screen: the last-read verse card when the
-  /// newest recent passage has text, otherwise a calm one-line hint. The card
-  /// grows with the free area above the keypad, so tall phones and tablets do
-  /// not keep a dead gap between the top of the screen and the input block;
-  /// when there is not enough room the panel is dropped and the header keeps
-  /// the whole area.
+  /// Free room (in dp) left above the input block for the last-read preview.
+  /// The header budget grows sublinearly with [scale] because only the input
+  /// card text scales; see [kHomeHeaderScaleGrowth].
+  double _homePreviewRoom(double areaHeight, double scale) {
+    final headerBudget =
+        kHomeHeaderBudget + kHomeHeaderScaleGrowth * (scale - 1);
+    return areaHeight - headerBudget - AppSpacing.groupGap;
+  }
+
+  /// Number of verse lines (0..[kLastReadPreviewMaxLines]) the content-sized
+  /// home card can show inside [room] dp. Returns 0 when even the minimum
+  /// card does not fit, so the input block keeps its room on short screens.
+  int _lastReadCardLines(double room, double scale) {
+    if (room < kLastReadPreviewMinHeight) {
+      return 0;
+    }
+    final labelMedium = AppTypography.labelMedium;
+    final referenceHeight =
+        (labelMedium.fontSize ?? 12) * (labelMedium.height ?? 1.33) * scale;
+    final verseLineHeight =
+        kLastReadPreviewFontSize * kLastReadPreviewLineHeight * scale;
+    // Card padding (top and bottom), the reference row and the gap before the
+    // verse text; 1 dp guards against sub-pixel rounding.
+    final chrome =
+        AppSpacing.card.vertical + referenceHeight + AppSpacing.sm + 1;
+    final fits = ((room - chrome) / verseLineHeight).floor();
+    return fits.clamp(0, kLastReadPreviewMaxLines);
+  }
+
+  /// Top block of the idle home screen: the content-sized last-read verse
+  /// card when the newest recent passage has text, otherwise a calm one-line
+  /// hint. The card is dropped (or shows fewer lines) when free room above the
+  /// input block is short, so the input always keeps its room.
   List<Widget> _buildHomeTopPreview(
     double areaHeight,
     ThemeData theme,
@@ -1498,41 +1634,33 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       return const <Widget>[];
     }
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
-    final headerBudget = kHomeHeaderBudget * scale;
+    final room = _homePreviewRoom(areaHeight, scale);
     final latest = widget.recentPassages.isEmpty
         ? null
         : widget.recentPassages.first;
     final text = _lastReadText;
     if (latest != null && text != null) {
-      final cardHeight = math.min(
-        math.min(
-          areaHeight - headerBudget - AppSpacing.lg,
-          areaHeight * kHomePreviewAreaShare,
-        ),
-        kLastReadPreviewMaxHeight,
-      );
-      if (cardHeight >= kLastReadPreviewMinHeight) {
+      final lines = _lastReadCardLines(room, scale);
+      if (lines > 0) {
         return <Widget>[
-          SizedBox(
-            height: cardHeight,
-            child: LastReadPreview(
-              reference: _formatRecentLabel(latest),
-              verseText: text,
-              onTap: widget.onOpenRecent == null
-                  ? null
-                  : () => widget.onOpenRecent!(latest),
-            ),
+          LastReadPreview(
+            reference: _formatRecentLabel(latest),
+            verseText: text,
+            maxLines: lines,
+            onTap: widget.onOpenRecent == null
+                ? null
+                : () => widget.onOpenRecent!(latest),
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.groupGap),
         ];
       }
       // A last-read verse exists but the area is too short for the card.
       return const <Widget>[];
     }
-    if (areaHeight - headerBudget >= kHomeHintMinRoom) {
+    if (room >= kHomeHintMinRoom) {
       return const <Widget>[
         LastReadHint(),
-        SizedBox(height: AppSpacing.lg),
+        SizedBox(height: AppSpacing.groupGap),
       ];
     }
     return const <Widget>[];
@@ -1545,15 +1673,25 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     required bool hasInput,
   }) {
     final isGrid = _gridStep(state) != null;
+    // The last-read card above already opens the newest passage, so the
+    // mobile recent row only lists older places (no «Последнее» duplicate)
+    // and disappears when there is nothing older to show.
+    final hasOlderRecents = widget.recentPassages.length > 1;
+    final panel = _buildHintOrCandidatePanel(state);
+    // Vertical rhythm: control gap (8) inside the input group, group gap (12)
+    // between the input group and the keyboard. Gaps are only emitted for
+    // blocks that are actually present, so a hidden panel never leaves a
+    // stray 4 dp pair behind.
     final headerChildren = <Widget>[
       if (widget.collectingVerseList) _buildCollectBanner(theme, colorScheme),
-      if (widget.recentPassages.isNotEmpty) ...<Widget>[
+      if (hasOlderRecents) ...<Widget>[
         RecentPassagesBar(
           recentPassages: widget.recentPassages,
           formatLabel: _formatRecentLabel,
           onOpenRecent: widget.onOpenRecent,
+          showLatest: false,
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppSpacing.controlGap),
       ],
       StaggeredEntrance(
         index: 1,
@@ -1564,9 +1702,10 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           hasInput: hasInput,
         ),
       ),
-      const SizedBox(height: 4),
-      _buildHintOrCandidatePanel(state),
-      const SizedBox(height: 4),
+      if (panel != null) ...<Widget>[
+        const SizedBox(height: AppSpacing.controlGap),
+        panel,
+      ],
     ];
     final keypad = StaggeredEntrance(
       index: 3,
@@ -1576,17 +1715,20 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           : SingleChildScrollView(child: _buildKeypadWidget(state)),
     );
     return Padding(
+      // One 16 dp page gutter on the top and sides, 8 dp control gap at the
+      // bottom: the verse card, recent chips, input card, scheme row and
+      // keypad share the same gutters.
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.xs,
-        AppSpacing.md,
-        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.sectionGap,
+        AppSpacing.lg,
+        AppSpacing.controlGap,
       ),
       child: LayoutBuilder(
         builder: (context, box) {
           if (isGrid) {
             // Tile grids: the header is capped at 40% and the grid takes
-            // everything below it.
+            // everything below it, separated by the group gap.
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -1600,6 +1742,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(height: AppSpacing.groupGap),
                 Expanded(
                   child: Align(
                     alignment: Alignment.bottomCenter,
@@ -1638,7 +1781,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.groupGap),
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: box.maxHeight * 0.62),
                 child: keypad,
@@ -1729,6 +1872,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
               action: widget.onOpenAbout,
             ),
         ];
+    final panel = _buildHintOrCandidatePanel(state);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1785,9 +1929,11 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                               state: state,
                               hasInput: hasInput,
                             ),
-                            const SizedBox(height: 12),
-                            _buildHintOrCandidatePanel(state),
-                            const SizedBox(height: 12),
+                            if (panel != null) ...<Widget>[
+                              const SizedBox(height: AppSpacing.md),
+                              panel,
+                            ],
+                            const SizedBox(height: AppSpacing.md),
                             Card(
                               key: const Key('desktop_keyboard_hints'),
                               elevation: 0,
@@ -1851,19 +1997,20 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     );
   }
 
-  Widget _buildHintOrCandidatePanel(InputState state) {
+  /// Scheme/continuation card or the selected-book chip bar above the keypad.
+  /// Returns null when there is no panel, so callers only insert a gap when
+  /// the panel really takes vertical space and the rhythm stays even.
+  Widget? _buildHintOrCandidatePanel(InputState state) {
     // Tile grids need the room; the letter-code scheme is irrelevant there.
-    if (_gridStep(state) != null) return const SizedBox.shrink();
+    if (_gridStep(state) != null) return null;
     if (state.phase == InputPhase.selectingBook) {
-      if (state.bookCodePrefix.isEmpty) {
-        return BookCodeSchemeCard(
-          translation: widget.activeTranslation,
-          collapsed: _schemeCollapsed,
-          onToggleCollapsed: _toggleSchemeCollapsed,
-          onTap: _openBookCodesSheet,
-        );
-      }
-      return BookCodeSchemeCard.continuations(
+      // Idle: no permanent scheme row under the input card (G6). The codes
+      // entry is the small text button inside the input card; the space goes
+      // to the keyboard side of the home layout.
+      if (state.bookCodePrefix.isEmpty) return null;
+      // The continuation card renders nothing when no book matches the prefix.
+      if (state.matchingBooks.isEmpty) return null;
+      return BookCodeSchemeCard(
         prefix: state.bookCodePrefix,
         matchingBooks: state.matchingBooks,
         collapsed: _schemeCollapsed,
@@ -1874,7 +2021,7 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     if (state.selectedBook != null) {
       return _SelectedBookChipBar(book: state.selectedBook!);
     }
-    return const SizedBox.shrink();
+    return null;
   }
 
   String _phaseLabel(InputState state) {
@@ -1911,6 +2058,7 @@ class _SelectedBookChipBar extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return SizedBox(
+      key: const Key('selected_book_chip_bar'),
       height: 44,
       child: Align(
         alignment: Alignment.centerLeft,
@@ -1934,34 +2082,3 @@ class _SelectedBookChipBar extends StatelessWidget {
 
 /// Tile grids of the «выбор книги из списка» mode.
 enum _GridStep { book, chapter, verse }
-
-/// Reports the midpoint of its 48dp action slot (the icon centre) as the
-/// alphabetic baseline, so a baseline-aligned [Row] puts the trailing icon on
-/// the title baseline even when the title wraps to a second line.
-class _BaselineIconSlot extends SingleChildRenderObjectWidget {
-  const _BaselineIconSlot({required Widget super.child});
-
-  static const double baseline = 24;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderBaselineIconSlot();
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderBaselineIconSlot renderObject,
-  ) {}
-}
-
-class _RenderBaselineIconSlot extends RenderProxyBox {
-  @override
-  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
-      _BaselineIconSlot.baseline;
-
-  @override
-  double? computeDryBaseline(
-    covariant BoxConstraints constraints,
-    TextBaseline baseline,
-  ) => _BaselineIconSlot.baseline;
-}

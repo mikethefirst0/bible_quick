@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show BoxHeightStyle;
 
 import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/models/book.dart';
@@ -101,6 +102,32 @@ void main() {
     return paragraph.localToGlobal(Offset(0, baseline)).dy;
   }
 
+  /// Line boxes of the title paragraph, one per laid-out line.
+  List<TextBox> titleLineBoxes(WidgetTester tester) {
+    final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(
+      find.byKey(_displayKey),
+    );
+    final int length = paragraph.text.toPlainText().length;
+    return paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: length),
+      boxHeightStyle: BoxHeightStyle.max,
+    );
+  }
+
+  /// Vertical centre of the title's first line, in global coordinates.
+  ///
+  /// G3 centres the trailing actions on the title line instead of sitting them
+  /// on its alphabetic baseline, which looked low next to the CJK-like glyph
+  /// metrics of Cyrillic text.
+  double titleFirstLineCenterY(WidgetTester tester) {
+    final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(
+      find.byKey(_displayKey),
+    );
+    final TextBox first = titleLineBoxes(tester).first;
+    final double localCenter = (first.top + first.bottom) / 2;
+    return paragraph.localToGlobal(Offset(0, localCenter)).dy;
+  }
+
   double iconCenterY(WidgetTester tester, Key buttonKey, IconData icon) {
     final Finder iconFinder = find.descendant(
       of: find.byKey(buttonKey),
@@ -190,12 +217,13 @@ void main() {
     }
   });
 
-  testWidgets('E2: clipboard and grid icons sit on the title baseline', (
+  testWidgets('G3: clipboard and grid icons centre on the title line', (
     tester,
   ) async {
     await pumpHome(tester);
 
     final double baseline = titleBaselineY(tester);
+    final double lineCenter = titleFirstLineCenterY(tester);
     final double pasteCenter = iconCenterY(
       tester,
       _pasteKey,
@@ -207,8 +235,10 @@ void main() {
       Icons.apps_rounded,
     );
 
-    expect(pasteCenter, moreOrLessEquals(baseline, epsilon: 0.5));
-    expect(gridCenter, moreOrLessEquals(baseline, epsilon: 0.5));
+    expect(pasteCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
+    expect(gridCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
+    // Centred, not riding the alphabetic baseline (which sat the icons low).
+    expect((lineCenter - baseline).abs(), greaterThan(0.5));
 
     // The actions live on the title line, to the right of the placeholder.
     final Rect titleRect = tester.getRect(find.byKey(_displayKey));
@@ -226,7 +256,7 @@ void main() {
     expect(gridRect.height, greaterThanOrEqualTo(48));
   });
 
-  testWidgets('E2: clear icon replaces the idle actions and rides the baseline', (
+  testWidgets('G3: clear icon replaces the idle actions and centres on the line', (
     tester,
   ) async {
     await pumpHome(tester);
@@ -240,13 +270,13 @@ void main() {
     expect(find.byKey(_pasteKey), findsNothing);
     expect(find.byKey(_gridKey), findsNothing);
 
-    final double baseline = titleBaselineY(tester);
+    final double lineCenter = titleFirstLineCenterY(tester);
     final double clearCenter = iconCenterY(
       tester,
       _clearKey,
       Icons.close_rounded,
     );
-    expect(clearCenter, moreOrLessEquals(baseline, epsilon: 0.5));
+    expect(clearCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
   });
 
   testWidgets('E2: hero card sits one level above the page surface', (
@@ -284,7 +314,7 @@ void main() {
     );
   });
 
-  testWidgets('E2: 360 dp phone at 2x scale wraps the title under the icons', (
+  testWidgets('G3: 360 dp phone at 2x scale wraps the title under the icons', (
     tester,
   ) async {
     await pumpHome(tester, size: const Size(360, 640), textScale: 2.0);
@@ -301,15 +331,16 @@ void main() {
     expect(cardRect.width, lessThanOrEqualTo(360));
     expect(titleRect.height, greaterThan(0));
 
-    // Even when the reference wraps, the clear action stays on the first
-    // line's baseline instead of floating between the lines.
-    final double baseline = titleBaselineY(tester);
+    // Even when the reference wraps, the clear action stays centred on the
+    // first line instead of floating between the lines.
+    expect(titleLineBoxes(tester).length, greaterThanOrEqualTo(2));
+    final double lineCenter = titleFirstLineCenterY(tester);
     final double clearCenter = iconCenterY(
       tester,
       _clearKey,
       Icons.close_rounded,
     );
-    expect(clearCenter, moreOrLessEquals(baseline, epsilon: 0.5));
+    expect(clearCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
   });
 
   testWidgets('E2: card without trailing actions keeps title padding', (

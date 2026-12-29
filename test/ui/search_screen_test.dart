@@ -219,15 +219,18 @@ void main() {
 
       expect(hasHighlightedSpan('любви'), isTrue);
 
-      await tester.ensureVisible(
-        find.byKey(const Key('search_word_forms_chip')),
-      );
+      await tester.tap(find.byKey(const Key('search_filters_button')));
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search_word_forms_chip')), findsOneWidget);
+      expect(find.byKey(const Key('search_scope_all')), findsOneWidget);
+
       await tester.tap(find.byKey(const Key('search_word_forms_chip')));
       await flushFfiAndSettle(tester);
       expect(find.text('Найдено стихов: 1'), findsOneWidget);
       await tester.tap(find.byKey(const Key('search_word_forms_chip')));
       await flushFfiAndSettle(tester);
+      await tester.tap(find.byKey(const Key('search_filters_done')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('search_hit_43_15_13')));
       await tester.pump();

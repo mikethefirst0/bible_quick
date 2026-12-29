@@ -72,18 +72,29 @@ void main() {
     final card = find.byKey(const Key('home_last_read_card'));
     expect(card, findsOneWidget);
     expect(find.byKey(const Key('home_preview_hint')), findsNothing);
-    expect(tester.getRect(card).height, greaterThanOrEqualTo(132));
+    // Content-sized card: tall enough for the text, never stretched to the
+    // free area above the keypad (at most chrome + 4 verse lines).
+    final cardHeight = tester.getRect(card).height;
+    expect(cardHeight, greaterThanOrEqualTo(132));
+    expect(cardHeight, lessThanOrEqualTo(180));
 
     final reference = tester.widget<Text>(
       find.byKey(const Key('home_last_read_reference')),
     );
     expect(reference.data, 'Мф 6:33');
+    await tester.pump();
+    final primary = Theme.of(tester.element(card)).colorScheme.primary;
+    expect(reference.style?.color, primary);
+    expect(reference.style?.fontWeight, FontWeight.w600);
+    expect(reference.style?.fontSize, AppTypography.labelMedium.fontSize);
 
     final text = tester.widget<Text>(
       find.byKey(const Key('home_last_read_text')),
     );
     expect(text.data, _verseText);
-    expect(text.maxLines, 2);
+    expect(text.maxLines, kLastReadPreviewMaxLines);
+    expect(text.maxLines, 4);
+    expect(text.overflow, TextOverflow.ellipsis);
     expect(text.style?.fontFamily, AppTypography.serifFamily);
     expect(tester.takeException(), isNull);
 
@@ -170,9 +181,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('E1: no dead gap and pinned header across 360-900 dp heights', (
+  testWidgets('E1: content-sized card and pinned header across 360-900 dp heights', (
     tester,
   ) async {
+    final cardHeights = <double>[];
     for (final Size size in const <Size>[
       Size(360, 640),
       Size(360, 800),
@@ -188,8 +200,13 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$size');
 
       final appBar = tester.getRect(find.byType(AppBar));
-      final scheme = tester.getRect(
-        find.byKey(const Key('abbreviation_scheme_card')),
+      final inputCard = tester.getRect(
+        find
+            .ancestor(
+              of: find.byKey(const Key('input_display_text')),
+              matching: find.byType(Card),
+            )
+            .first,
       );
       final keypadTop = tester
           .getRect(find.byKey(const Key('code_key_А')))
@@ -198,26 +215,42 @@ void main() {
         find.byKey(const Key('input_display_text')),
       );
 
-      // Header group stays pinned above the keypad at every height.
-      expect(keypadTop - scheme.bottom, inInclusiveRange(8, 12.5));
-      expect(scheme.bottom, lessThanOrEqualTo(keypadTop));
+      // Header group stays pinned above the keypad at every height: the input
+      // card ends 12 dp above the keypad, with no idle scheme row in between
+      // since G6.
+      expect(find.byKey(const Key('abbreviation_scheme_card')), findsNothing);
+      expect(keypadTop - inputCard.bottom, inInclusiveRange(8, 12.5));
+      expect(inputCard.bottom, lessThanOrEqualTo(keypadTop));
 
       final card = find.byKey(const Key('home_last_read_card'));
       if (size.height >= 800) {
         expect(card, findsOneWidget, reason: '$size');
         final cardRect = tester.getRect(card);
-        // Card fills the free top area without being clipped.
+        // Card hugs the block below it and is never clipped.
         expect(cardRect.top, greaterThanOrEqualTo(appBar.bottom));
         expect(cardRect.bottom, lessThan(input.top));
-        // It occupies most of the former dead space above the header.
-        final gapAbove = cardRect.top - appBar.bottom;
-        expect(gapAbove, lessThan(64), reason: '$size');
+        // Content-sized: at most card chrome plus four verse lines, so no
+        // dead space inside the card and no gap above the header group.
+        expect(cardRect.height, lessThanOrEqualTo(180), reason: '$size');
+        final chipsTop = tester
+            .getRect(find.byKey(const Key('recent_chips_fade')))
+            .top;
+        expect(chipsTop - cardRect.bottom, inInclusiveRange(12, 20),
+            reason: '$size');
+        if (size.width == 360) {
+          cardHeights.add(cardRect.height);
+        }
       } else {
-        // 360x640 is too short for the full card; the input keeps priority.
+        // 360x640 leaves only ~116 dp above the header budget — below the
+        // 132 dp minimum card height — so the card is hidden and the input
+        // keeps priority.
         expect(card, findsNothing, reason: '$size');
         expect(input.bottom, lessThanOrEqualTo(keypadTop));
       }
     }
+    // The same width at 800 and 900 dp keeps the same content height.
+    expect(cardHeights, hasLength(2));
+    expect(cardHeights[0], cardHeights[1]);
   });
 
   testWidgets('E1: 360 dp at 2x text scale renders the card without overflow', (

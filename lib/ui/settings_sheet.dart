@@ -34,6 +34,7 @@ Future<void> showReaderSettingsSheet(
           valueListenable: notifier,
           builder: (context, settings, _) {
             final theme = Theme.of(context);
+            final colorScheme = theme.colorScheme;
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.xl,
@@ -51,42 +52,78 @@ Future<void> showReaderSettingsSheet(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text('Перевод Библии', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.lg),
+                  const _SectionHeader('Перевод Библии'),
+                  const SizedBox(height: AppSpacing.sm),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
                     children: <Widget>[
                       for (final translation in visibleTranslations())
-                        HapticPress(
-                          child: ChoiceChip(
-                            key: Key('settings_translation_${translation.id}'),
-                            label: Text(
-                              translation.requiresEpubImport &&
-                                      !effectiveImported.contains(translation)
-                                  ? '${translation.shortLabel} (импорт EPUB)'
+                        Builder(
+                          builder: (context) {
+                            final requiresImport =
+                                translation.requiresEpubImport &&
+                                !effectiveImported.contains(translation);
+                            return Tooltip(
+                              message: requiresImport
+                                  ? '${translation.displayName} · '
+                                        'требуется импорт EPUB'
                                   : translation.displayName,
-                            ),
-                            selected: settings.translation == translation,
-                            onSelected: (_) async {
-                              if (settings.translation == translation) {
-                                return;
-                              }
-                              if (onSelectTranslation != null) {
-                                await onSelectTranslation(translation);
-                              } else {
-                                await notifier.update(
-                                  settings.copyWith(translation: translation),
-                                );
-                              }
-                            },
-                          ),
+                              child: HapticPress(
+                                child: ChoiceChip(
+                                  key: Key(
+                                    'settings_translation_${translation.id}',
+                                  ),
+                                  label: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Flexible(
+                                        child: Text(
+                                          translation.shortName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (requiresImport)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: AppSpacing.xs,
+                                          ),
+                                          child: Icon(
+                                            Icons.download_rounded,
+                                            size: 16,
+                                            color: colorScheme.onSurfaceVariant,
+                                            semanticLabel:
+                                                'Требуется импорт EPUB',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  selected: settings.translation == translation,
+                                  onSelected: (_) async {
+                                    if (settings.translation == translation) {
+                                      return;
+                                    }
+                                    if (onSelectTranslation != null) {
+                                      await onSelectTranslation(translation);
+                                    } else {
+                                      await notifier.update(
+                                        settings.copyWith(
+                                          translation: translation,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                              ),
+                            );
+                          },
                         ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  Text('Тема', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: AppSpacing.xxl),
+                  const _SectionHeader('Тема'),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -142,9 +179,9 @@ Future<void> showReaderSettingsSheet(
                       ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  Text('Тема чтения', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xxl),
+                  const _SectionHeader('Тема чтения'),
+                  const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -164,7 +201,9 @@ Future<void> showReaderSettingsSheet(
                         ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.xxl),
+                  const _SectionHeader('Текст и чтение'),
+                  const SizedBox(height: AppSpacing.sm),
                   Row(
                     children: <Widget>[
                       Expanded(
@@ -296,21 +335,14 @@ Future<void> showReaderSettingsSheet(
                     onChanged: (v) =>
                         notifier.update(settings.copyWith(warmFilter: v)),
                   ),
-                  SwitchListTile(
-                    key: const Key('settings_shimmer_switch'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Анимации блеска'),
-                    subtitle: const Text(
-                      'Переливы золота и серебра на значках, клавишах и подписях',
-                    ),
-                    value: settings.shimmerAnimations,
-                    onChanged: (v) => notifier.update(
-                      settings.copyWith(shimmerAnimations: v),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Шрифт текста',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text('Шрифт текста', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   Wrap(
                     spacing: 8,
                     children: <Widget>[
@@ -342,7 +374,7 @@ Future<void> showReaderSettingsSheet(
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: AppSpacing.lg),
                   ExpressivePress(
                     pressedScale: ExpressivePress.cardScale,
                     child: OutlinedButton.icon(
@@ -360,10 +392,26 @@ Future<void> showReaderSettingsSheet(
                       label: const Text('Вернуть исходное оформление'),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.xxl),
                   const Divider(),
+                  const SizedBox(height: AppSpacing.lg),
+                  const _SectionHeader('Поведение'),
+                  const SizedBox(height: AppSpacing.sm),
+                  SwitchListTile(
+                    key: const Key('settings_shimmer_switch'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Анимации блеска'),
+                    subtitle: const Text(
+                      'Переливы золота и серебра на значках, клавишах и подписях',
+                    ),
+                    value: settings.shimmerAnimations,
+                    onChanged: (v) => notifier.update(
+                      settings.copyWith(shimmerAnimations: v),
+                    ),
+                  ),
                   SwitchListTile(
                     key: const Key('settings_wakelock_switch'),
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Не гасить экран при чтении'),
                     value: settings.keepScreenOn,
                     onChanged: (v) =>
@@ -371,6 +419,7 @@ Future<void> showReaderSettingsSheet(
                   ),
                   SwitchListTile(
                     key: const Key('settings_auto_open_switch'),
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Автопереход после «:» (400 мс)'),
                     value: settings.autoOpenVerse,
                     onChanged: (v) =>
@@ -378,6 +427,7 @@ Future<void> showReaderSettingsSheet(
                   ),
                   SwitchListTile(
                     key: const Key('settings_left_handed_switch'),
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Режим для левшей'),
                     subtitle: const Text('Зеркальная цифровая панель'),
                     value: settings.leftHandedMode,
@@ -386,6 +436,7 @@ Future<void> showReaderSettingsSheet(
                   ),
                   SwitchListTile(
                     key: const Key('settings_haptics_switch'),
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Тактильный отклик'),
                     subtitle: const Text(
                       'Короткие вибрации при нажатиях и действиях',
@@ -394,52 +445,32 @@ Future<void> showReaderSettingsSheet(
                     onChanged: (v) =>
                         notifier.update(settings.copyWith(hapticsEnabled: v)),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xxl),
                   const Divider(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                      AppSpacing.lg,
-                      0,
-                    ),
-                    child: Text(
-                      'Для опытных',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const _SectionHeader('Для опытных'),
+                  const SizedBox(height: AppSpacing.sm),
                   SwitchListTile(
                     key: const Key('settings_book_grid_input_switch'),
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Выбор книги из списка'),
                     subtitle: const Text(
                       'Вместо букв — все 66 книг плитками по порядку. '
                       'Нажмите книгу, затем главу, затем стих.',
                     ),
                     value: settings.bookGridInput,
-                    onChanged: (v) => notifier.update(
-                      settings.copyWith(
-                        bookGridInput: v,
-                        bookNumberInput: v ? false : null,
-                      ),
-                    ),
+                    onChanged: notifier.setBookGridInput,
                   ),
                   SwitchListTile(
                     key: const Key('settings_book_number_input_switch'),
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Ввод по номеру книги'),
                     subtitle: const Text(
                       'Вместо букв — номер книги: 1 — Бытие, 40 — Матфея, '
                       '66 — Откровение. Затем глава и стих как обычно.',
                     ),
                     value: settings.bookNumberInput,
-                    onChanged: (v) => notifier.update(
-                      settings.copyWith(
-                        bookNumberInput: v,
-                        bookGridInput: v ? false : null,
-                      ),
-                    ),
+                    onChanged: notifier.setBookNumberInput,
                   ),
                 ],
               ),
@@ -471,6 +502,24 @@ String _readerThemeLabel(ReaderThemeMode mode) => switch (mode) {
   ReaderThemeMode.sepia => 'Сепия',
   ReaderThemeMode.dark => 'Тёмная',
 };
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      label,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: theme.colorScheme.onSurface,
+      ),
+    );
+  }
+}
 
 class _ResetButton extends StatelessWidget {
   const _ResetButton({

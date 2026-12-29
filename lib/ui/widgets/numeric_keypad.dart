@@ -71,6 +71,7 @@ class NumericKeypad extends StatelessWidget {
 
     final scheme = Theme.of(context).colorScheme;
     final tone = AppKeyStyle.pressedTone(scheme);
+    final shadow = AppKeyStyle.pressedShadow(scheme);
     final dashEnabled = state.canEnterDash && onDashPressed != null;
     final zeroEnabled = allowed.contains(0);
     final colonButton = KeyPreview(
@@ -79,11 +80,12 @@ class NumericKeypad extends StatelessWidget {
       child: ExpressivePress(
         enabled: state.canEnterColon,
         pressedTone: tone,
+        pressedShadow: shadow,
         toneBorderRadius: AppRadii.largeAll,
         child: _buildColonButton(context),
       ),
     );
-    final zeroButton = _digitKey(context, 0, zeroEnabled, tone);
+    final zeroButton = _digitKey(context, 0, zeroEnabled, tone, shadow);
     final dashButton = showDashKey
         ? KeyPreview(
             enabled: dashEnabled,
@@ -91,6 +93,7 @@ class NumericKeypad extends StatelessWidget {
             child: ExpressivePress(
               enabled: dashEnabled,
               pressedTone: tone,
+              pressedShadow: shadow,
               toneBorderRadius: AppRadii.largeAll,
               child: _buildDashButton(context),
             ),
@@ -100,6 +103,7 @@ class NumericKeypad extends StatelessWidget {
       label: onClearAll != null ? 'Очистить всё' : 'Стереть',
       child: ExpressivePress(
         pressedTone: tone,
+        pressedShadow: shadow,
         toneBorderRadius: AppRadii.largeAll,
         child: _buildBackspaceButton(context),
       ),
@@ -193,7 +197,13 @@ class NumericKeypad extends StatelessWidget {
     );
   }
 
-  Widget _digitKey(BuildContext context, int digit, bool enabled, Color tone) {
+  Widget _digitKey(
+    BuildContext context,
+    int digit,
+    bool enabled,
+    Color tone,
+    List<BoxShadow> shadow,
+  ) {
     return HapticPress(
       enabled: enabled,
       child: KeyPreview(
@@ -202,6 +212,7 @@ class NumericKeypad extends StatelessWidget {
         child: ExpressivePress(
           enabled: enabled,
           pressedTone: tone,
+          pressedShadow: shadow,
           toneBorderRadius: AppRadii.largeAll,
           child: _buildDigitButton(context, digit, enabled),
         ),
@@ -286,7 +297,7 @@ class NumericKeypad extends StatelessWidget {
                 : null,
             style: AppKeyStyle.button(
               context,
-              kind: AppKeyKind.accent,
+              kind: AppKeyKind.action,
               // The long press has its own AppHaptics.longPress();
               // Material's Feedback.forLongPress would duplicate it.
               enableFeedback: false,
@@ -300,7 +311,9 @@ class NumericKeypad extends StatelessWidget {
   }
 
   Widget _digitRow(BuildContext context, List<int> digits, Set<int> allowed) {
-    final tone = AppKeyStyle.pressedTone(Theme.of(context).colorScheme);
+    final scheme = Theme.of(context).colorScheme;
+    final tone = AppKeyStyle.pressedTone(scheme);
+    final shadow = AppKeyStyle.pressedShadow(scheme);
     return Row(
       children: <Widget>[
         for (var i = 0; i < digits.length; i++) ...<Widget>[
@@ -311,6 +324,7 @@ class NumericKeypad extends StatelessWidget {
               digits[i],
               allowed.contains(digits[i]),
               tone,
+              shadow,
             ),
           ),
         ],

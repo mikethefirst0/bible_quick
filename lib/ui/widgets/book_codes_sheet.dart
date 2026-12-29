@@ -4,6 +4,7 @@ import '../../domain/book_sections.dart';
 
 import '../../domain/models/book.dart';
 import '../app_theme.dart';
+import '../book_section_tone.dart';
 import '../haptics.dart';
 import 'expressive_press.dart';
 import 'app_surface_motion.dart';
@@ -48,12 +49,13 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
     final showFilters = otCount > 0 && ntCount > 0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
+    final sortedBooks = [...widget.books]..sort((a, b) => a.id.compareTo(b.id));
     final visibleBooks = switch (_filter) {
-      _CodesFilter.all => widget.books,
+      _CodesFilter.all => sortedBooks,
       _CodesFilter.oldTestament =>
-        widget.books.where((b) => b.id <= 39).toList(growable: false),
+        sortedBooks.where((b) => b.id <= 39).toList(growable: false),
       _CodesFilter.newTestament =>
-        widget.books.where((b) => b.id >= 40).toList(growable: false),
+        sortedBooks.where((b) => b.id >= 40).toList(growable: false),
     };
 
     return SizedBox(
@@ -164,31 +166,43 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                   AppSpacing.xs + bottomInset,
                 ),
                 itemCount: visibleBooks.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(height: 1, indent: 80),
+                separatorBuilder: (_, index) {
+                  // Groups read from colour and an extra gap alone: no text
+                  // headers between colour sections.
+                  final previous = BookSection.of(visibleBooks[index].id);
+                  final next = BookSection.of(visibleBooks[index + 1].id);
+                  if (previous == next) {
+                    return const Divider(height: 1, indent: 80);
+                  }
+                  return Padding(
+                    key: Key('book_codes_section_gap_${next.name}'),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: const Divider(height: 1, indent: 80),
+                  );
+                },
                 itemBuilder: (context, index) {
                   final book = visibleBooks[index];
                   final section = BookSection.of(book.id);
-                  final badge = colorScheme.surfaceContainerHighest;
-                  final showSectionHeader =
-                      index == 0 ||
-                      BookSection.of(visibleBooks[index - 1].id) != section;
+                  final tone = BookSectionTone.fromScheme(colorScheme, section);
                   final rawTile = ListTile(
                     key: Key('book_code_row_${book.id}'),
                     minTileHeight: 48,
                     leading: Container(
+                      key: Key('book_code_badge_${book.id}'),
                       width: 52,
                       height: 32,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: badge,
+                        color: tone.container,
                         borderRadius: AppRadii.smallAll,
                       ),
                       child: Text(
                         book.code,
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: colorScheme.onSurface,
+                          color: tone.onContainer,
                         ),
                       ),
                     ),
@@ -212,49 +226,12 @@ class _BookCodesSheetState extends State<_BookCodesSheet> {
                             widget.onSelectBook!(book);
                           },
                   );
-                  final tile = widget.onSelectBook == null
+                  return widget.onSelectBook == null
                       ? rawTile
                       : ExpressivePress(
                           pressedScale: ExpressivePress.cardScale,
                           child: rawTile,
                         );
-                  if (!showSectionHeader) return tile;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Padding(
-                        key: Key('book_section_${section.name}'),
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          AppSpacing.md,
-                          AppSpacing.lg,
-                          AppSpacing.xs,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: colorScheme.onSurfaceVariant,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              section.title,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      tile,
-                    ],
-                  );
                 },
               ),
             ),

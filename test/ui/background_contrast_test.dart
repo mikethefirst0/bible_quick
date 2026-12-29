@@ -321,7 +321,7 @@ void main() {
       final fadeEndY =
           layerRect.top + layerRect.height * AppBackgroundPattern.fadeEnd;
       final chipsTop = tester
-          .getRect(find.byKey(const Key('last_opened_button')))
+          .getRect(find.byKey(const Key('recent_chips_fade')))
           .top;
       expect(
         fadeEndY,

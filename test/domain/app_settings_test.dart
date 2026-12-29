@@ -20,6 +20,7 @@ void main() {
       expect(defaults.leftHandedMode, isFalse);
       expect(defaults.translation, BibleTranslation.nwt);
       expect(defaults.hapticsEnabled, isTrue);
+      expect(defaults.frequentBooksExpanded, isFalse);
 
       final clamped = defaults.copyWith(fontSize: 99, lineHeight: 0.2);
       expect(clamped.fontSize, AppSettings.maxFontSize);
@@ -56,12 +57,14 @@ void main() {
         leftHandedMode: true,
         translation: BibleTranslation.synodal,
         hapticsEnabled: false,
+        frequentBooksExpanded: true,
       );
 
       final decoded = AppSettings.fromKeyValueMap(custom.toKeyValueMap());
       expect(decoded, custom);
       expect(decoded.translation, BibleTranslation.synodal);
       expect(decoded.hapticsEnabled, isFalse);
+      expect(decoded.frequentBooksExpanded, isTrue);
     });
   });
 

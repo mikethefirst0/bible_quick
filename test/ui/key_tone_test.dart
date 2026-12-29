@@ -13,10 +13,10 @@ import 'package:bib_go/ui/widgets/numeric_keypad.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// E4: keyboard tone. Letter keys sit one quiet step above the page, the
-/// quick-jump digits wear a deliberate gilded secondary surface, backspace
-/// wears the solid ink accent (>= 3:1 against every surface it sits on), and
-/// every keypad keeps 8 dp gaps.
+/// E4/G4: keyboard tone. Letter keys sit one quiet step above the page with
+/// no outline, the quick-jump digits use the calm deeper tonal step (not the
+/// old gilded fill), and backspace stays in the same tonal family with an
+/// icon that clears 4.5:1 in every theme, both enabled and disabled.
 double _contrast(Color a, Color b) {
   final la = a.computeLuminance();
   final lb = b.computeLuminance();
@@ -102,7 +102,7 @@ void main() {
     });
 
     for (final entry in _allThemes().entries) {
-      test('${entry.key}: neutral, secondary and accent tones stay legible', () {
+      test('${entry.key}: neutral, secondary and action tones stay legible', () {
         final scheme = entry.value.colorScheme;
         final surfaces = AppSurfaces.fromScheme(scheme);
         final dark = scheme.brightness == Brightness.dark;
@@ -131,64 +131,60 @@ void main() {
         );
         expect(neutralFg, scheme.onSurface);
         expect(_contrast(neutralFg, neutralBg), greaterThanOrEqualTo(4.5));
-        expect(AppKeyStyle.outline(scheme), scheme.outlineVariant);
 
-        // Secondary keys (quick-jump digits): the deliberate gilded pair.
+        // Secondary keys (quick-jump digits 1-3): the calm deeper step of the
+        // tonal ladder instead of the old saturated gilded fill (G4).
         final secondaryBg = AppKeyStyle.secondaryBackground(scheme);
         final secondaryFg = AppKeyStyle.secondaryForeground(scheme);
-        expect(
-          secondaryBg,
-          dark ? AppPalette.umberKeySecondary : AppPalette.paperKeySecondary,
-          reason: name,
-        );
-        expect(
-          secondaryFg,
-          dark
-              ? AppPalette.onUmberKeySecondary
-              : AppPalette.onPaperKeySecondary,
-          reason: name,
-        );
+        expect(secondaryBg, scheme.surfaceContainerHigh, reason: name);
+        expect(secondaryBg, surfaces.control, reason: name);
+        expect(secondaryFg, scheme.onSurface, reason: name);
         expect(_contrast(secondaryFg, secondaryBg), greaterThanOrEqualTo(4.5));
         expect(secondaryBg, isNot(neutralBg));
         expect(secondaryBg, isNot(scheme.primaryContainer));
-        expect(secondaryBg, isNot(scheme.secondaryContainer));
         expect(secondaryBg, isNot(scheme.tertiaryContainer));
+        final oldGilded = dark
+            ? AppPalette.umberKeySecondary
+            : AppPalette.paperKeySecondary;
+        expect(secondaryBg, isNot(oldGilded));
+        expect(
+          HSVColor.fromColor(secondaryBg).saturation,
+          lessThan(HSVColor.fromColor(oldGilded).saturation),
+          reason: '$name: digits are a calmer tone than the old gilded fill',
+        );
         expect(
           _contrast(secondaryBg, neutralBg),
-          greaterThan(1.15),
+          greaterThan(1.1),
           reason: '$name: digits read as a distinct secondary surface',
         );
         expect(
           _contrast(secondaryBg, surfaces.base),
-          greaterThan(1.05),
+          greaterThan(1.1),
           reason: '$name: digits separate from the page',
         );
 
-        // Accent (backspace): solid ink fill, >= 3:1 against the surfaces it
-        // sits on, with a clear on-ink icon (>= 4.5:1).
-        final accentBg = AppKeyStyle.accentBackground(scheme);
-        final accentFg = AppKeyStyle.accentForeground(scheme);
-        expect(accentBg, scheme.primary);
-        expect(accentFg, scheme.onPrimary);
+        // Action (backspace): same tonal family as the typing keys. Enabled:
+        // the deeper control step with an on-surface icon. Disabled: the
+        // quiet neutral tone with an on-surface-variant icon. Both pairs clear
+        // 4.5:1 in every theme (G4).
+        final actionBg = AppKeyStyle.actionBackground(scheme);
+        final actionFg = AppKeyStyle.actionForeground(scheme);
+        expect(actionBg, surfaces.control, reason: name);
+        expect(actionFg, scheme.onSurface, reason: name);
+        expect(actionBg, isNot(scheme.primary), reason: name);
         expect(
-          _contrast(accentBg, surfaces.base),
-          greaterThanOrEqualTo(3.0),
-          reason: '$name: backspace fill on base',
-        );
-        expect(
-          _contrast(accentBg, surfaces.raised),
-          greaterThanOrEqualTo(3.0),
-          reason: '$name: backspace fill on raised',
-        );
-        expect(
-          _contrast(accentBg, neutralBg),
-          greaterThanOrEqualTo(3.0),
-          reason: '$name: backspace fill next to letter keys',
-        );
-        expect(
-          _contrast(accentFg, accentBg),
+          _contrast(actionFg, actionBg),
           greaterThanOrEqualTo(4.5),
-          reason: '$name: backspace icon on its fill',
+          reason: '$name: backspace icon on its enabled fill',
+        );
+        final actionOffBg = AppKeyStyle.actionDisabledBackground(scheme);
+        final actionOffFg = AppKeyStyle.actionDisabledForeground(scheme);
+        expect(actionOffBg, neutralBg, reason: name);
+        expect(actionOffFg, scheme.onSurfaceVariant, reason: name);
+        expect(
+          _contrast(actionOffFg, actionOffBg),
+          greaterThanOrEqualTo(4.5),
+          reason: '$name: disabled backspace icon stays readable',
         );
       });
     }
@@ -214,7 +210,7 @@ void main() {
     }
 
     testWidgets(
-      'letter keypad: letters neutral, digits gilded secondary, backspace ink',
+      'letter keypad: borderless tonal keys, calm digits, readable backspace',
       (tester) async {
         final controller = InputController(books);
         final letters = startLetters(controller);
@@ -231,37 +227,38 @@ void main() {
         final letter = buttonOf(tester, 'code_key_А');
         expect(bgOf(letter), surfaces.raised);
         expect(fgOf(letter), scheme.onSurface);
-        expect(
-          sideOf(letter),
-          BorderSide(color: scheme.outlineVariant, width: AppKeyStyle.outlineWidth),
-        );
+        expect(sideOf(letter), BorderSide.none);
 
         final digit = buttonOf(tester, 'code_key_1');
-        expect(bgOf(digit), AppPalette.paperKeySecondary);
-        expect(fgOf(digit), AppPalette.onPaperKeySecondary);
-        expect(
-          sideOf(digit),
-          BorderSide(color: scheme.outlineVariant, width: AppKeyStyle.outlineWidth),
-        );
+        expect(bgOf(digit), scheme.surfaceContainerHigh);
+        expect(fgOf(digit), scheme.onSurface);
+        expect(bgOf(digit), isNot(AppPalette.paperKeySecondary));
+        expect(sideOf(digit), BorderSide.none);
 
-        // Idle backspace: disabled Material 3 tones, still with a hairline.
+        // Idle backspace: disabled in the neutral tonal family, icon legible.
         final idleBackspace = buttonOf(tester, 'code_backspace_key');
         expect(idleBackspace.onPressed, isNull);
-        expect(
-          bgOf(idleBackspace, const <WidgetState>{WidgetState.disabled}),
-          AppKeyStyle.disabledBackground(scheme),
+        final idleBg = bgOf(
+          idleBackspace,
+          const <WidgetState>{WidgetState.disabled},
         );
-        expect(
-          fgOf(idleBackspace, const <WidgetState>{WidgetState.disabled}),
-          AppKeyStyle.disabledForeground(scheme),
+        final idleFg = fgOf(
+          idleBackspace,
+          const <WidgetState>{WidgetState.disabled},
         );
+        expect(idleBg, AppKeyStyle.neutralBackground(scheme));
+        expect(idleFg, scheme.onSurfaceVariant);
+        expect(_contrast(idleFg!, idleBg!), greaterThanOrEqualTo(4.5));
+        expect(sideOf(idleBackspace), BorderSide.none);
 
         await tester.tap(find.byKey(const Key('code_key_М')));
         await tester.pump();
         final backspace = buttonOf(tester, 'code_backspace_key');
         expect(backspace.onPressed, isNotNull);
-        expect(bgOf(backspace), scheme.primary);
-        expect(fgOf(backspace), scheme.onPrimary);
+        expect(bgOf(backspace), scheme.surfaceContainerHigh);
+        expect(fgOf(backspace), scheme.onSurface);
+        expect(_contrast(fgOf(backspace)!, bgOf(backspace)!),
+            greaterThanOrEqualTo(4.5));
         expect(sideOf(backspace), BorderSide.none);
         final icon = find.descendant(
           of: find.byKey(const Key('code_backspace_key')),
@@ -287,19 +284,26 @@ void main() {
         tester.element(find.byKey(const Key('code_key_1'))),
       ).colorScheme;
       expect(scheme.brightness, Brightness.dark);
-      expect(bgOf(buttonOf(tester, 'code_key_1')), AppPalette.umberKeySecondary);
+      expect(bgOf(buttonOf(tester, 'code_key_1')), scheme.surfaceContainerHigh);
+      expect(fgOf(buttonOf(tester, 'code_key_1')), scheme.onSurface);
       expect(
-        fgOf(buttonOf(tester, 'code_key_1')),
-        AppPalette.onUmberKeySecondary,
+        bgOf(buttonOf(tester, 'code_key_1')),
+        isNot(AppPalette.umberKeySecondary),
       );
       expect(
         bgOf(buttonOf(tester, 'code_key_А')),
         AppSurfaces.fromScheme(scheme).raised,
       );
+      expect(sideOf(buttonOf(tester, 'code_key_1')), BorderSide.none);
       await tester.tap(find.byKey(const Key('code_key_М')));
       await tester.pump();
-      expect(bgOf(buttonOf(tester, 'code_backspace_key')), scheme.primary);
-      expect(fgOf(buttonOf(tester, 'code_backspace_key')), scheme.onPrimary);
+      final backspace = buttonOf(tester, 'code_backspace_key');
+      expect(bgOf(backspace), scheme.surfaceContainerHigh);
+      expect(fgOf(backspace), scheme.onSurface);
+      expect(
+        _contrast(fgOf(backspace)!, bgOf(backspace)!),
+        greaterThanOrEqualTo(4.5),
+      );
     });
 
     testWidgets('letter keypad keeps 8 dp gaps and 48 dp keys in 6 columns', (
@@ -375,10 +379,7 @@ void main() {
       final digit = buttonOf(tester, 'num_key_1');
       expect(bgOf(digit), surfaces.raised);
       expect(fgOf(digit), scheme.onSurface);
-      expect(
-        sideOf(digit),
-        BorderSide(color: scheme.outlineVariant, width: AppKeyStyle.outlineWidth),
-      );
+      expect(sideOf(digit), BorderSide.none);
 
       final one = rectOf(tester, 'num_key_1');
       final two = rectOf(tester, 'num_key_2');
@@ -396,14 +397,22 @@ void main() {
       final backspace = buttonOf(tester, 'num_backspace_key');
       expect(
         bgOf(backspace, const <WidgetState>{WidgetState.disabled}),
-        AppKeyStyle.disabledBackground(scheme),
+        AppKeyStyle.actionDisabledBackground(scheme),
+      );
+      expect(
+        fgOf(backspace, const <WidgetState>{WidgetState.disabled}),
+        AppKeyStyle.actionDisabledForeground(scheme),
       );
       await tester.tap(find.byKey(const Key('num_key_1')));
       await tester.pump();
       final enabled = buttonOf(tester, 'num_backspace_key');
       expect(enabled.onPressed, isNotNull);
-      expect(bgOf(enabled), scheme.primary);
-      expect(fgOf(enabled), scheme.onPrimary);
+      expect(bgOf(enabled), scheme.surfaceContainerHigh);
+      expect(fgOf(enabled), scheme.onSurface);
+      expect(
+        _contrast(fgOf(enabled)!, bgOf(enabled)!),
+        greaterThanOrEqualTo(4.5),
+      );
       expect(sideOf(enabled), BorderSide.none);
       expect(
         find.descendant(
@@ -443,10 +452,20 @@ void main() {
       final digit = buttonOf(tester, 'book_num_key_1');
       expect(bgOf(digit), surfaces.raised);
       expect(fgOf(digit), scheme.onSurface);
-      expect(
-        sideOf(digit),
-        BorderSide(color: scheme.outlineVariant, width: AppKeyStyle.outlineWidth),
+      expect(sideOf(digit), BorderSide.none);
+
+      final idleBackspace = buttonOf(tester, 'book_num_backspace');
+      final idleBg = bgOf(
+        idleBackspace,
+        const <WidgetState>{WidgetState.disabled},
       );
+      final idleFg = fgOf(
+        idleBackspace,
+        const <WidgetState>{WidgetState.disabled},
+      );
+      expect(idleBg, AppKeyStyle.neutralBackground(scheme));
+      expect(idleFg, scheme.onSurfaceVariant);
+      expect(_contrast(idleFg!, idleBg!), greaterThanOrEqualTo(4.5));
 
       final one = rectOf(tester, 'book_num_key_1');
       final two = rectOf(tester, 'book_num_key_2');
@@ -465,8 +484,12 @@ void main() {
       await tester.pump();
       final backspace = buttonOf(tester, 'book_num_backspace');
       expect(backspace.onPressed, isNotNull);
-      expect(bgOf(backspace), scheme.primary);
-      expect(fgOf(backspace), scheme.onPrimary);
+      expect(bgOf(backspace), scheme.surfaceContainerHigh);
+      expect(fgOf(backspace), scheme.onSurface);
+      expect(
+        _contrast(fgOf(backspace)!, bgOf(backspace)!),
+        greaterThanOrEqualTo(4.5),
+      );
       expect(sideOf(backspace), BorderSide.none);
       expect(
         find.descendant(

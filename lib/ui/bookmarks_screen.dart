@@ -1218,42 +1218,67 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   Widget _buildRecordsTab(ThemeData theme) {
-    final hasQuery = _recordSearchQuery.isNotEmpty;
-    final searchField = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        0,
-      ),
-      child: TextField(
-        key: const Key('record_search_input'),
-        controller: _recordSearchController,
-        textInputAction: TextInputAction.search,
-        onChanged: _handleRecordSearchChanged,
-        decoration: InputDecoration(
-          hintText: 'Поиск по записям',
-          prefixIcon: const Icon(Icons.search_rounded),
-          suffixIcon: hasQuery
-              ? IconButton(
-                  key: const Key('record_search_clear_button'),
-                  tooltip: 'Очистить поиск',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: _clearRecordSearch,
-                )
-              : null,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        ),
-      ),
+    if (_recordEditorOpen) {
+      // The editor replaces the tab body and owns system back: it flushes
+      // pending edits and closes itself.
+      return _buildRecordEditorPage();
+    }
+    return ValueListenableBuilder<List<BibleRecord>>(
+      valueListenable: _recordsNotifier,
+      builder: (context, records, _) {
+        return CustomScrollView(
+          key: const Key('records_scroll_view'),
+          slivers: <Widget>[
+            SliverToBoxAdapter(child: _buildRecordsHeader()),
+            ..._buildRecordsSlivers(theme, records),
+          ],
+        );
+      },
     );
-    final column = Column(
+  }
+
+  /// Search field and the «Новая запись» / sort row. They live inside the
+  /// scroll view (not pinned), so scrolling the list frees the screen for
+  /// records and scrolling back to the top brings them back.
+  Widget _buildRecordsHeader() {
+    return Column(
+      key: const Key('records_header'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        searchField,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            0,
+          ),
+          child: TextField(
+            key: const Key('record_search_input'),
+            controller: _recordSearchController,
+            textInputAction: TextInputAction.search,
+            onChanged: _handleRecordSearchChanged,
+            decoration: InputDecoration(
+              hintText: 'Поиск по записям',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _recordSearchQuery.isNotEmpty
+                  ? IconButton(
+                      key: const Key('record_search_clear_button'),
+                      tooltip: 'Очистить поиск',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: _clearRecordSearch,
+                    )
+                  : null,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.md,
+              ),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -1271,9 +1296,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    onPressed: _recordEditorOpen && _editingRecord == null
-                        ? null
-                        : _createRecord,
+                    onPressed: _createRecord,
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('Новая запись'),
                   ),
@@ -1308,45 +1331,24 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
             ],
           ),
         ),
-        Expanded(child: _buildRecordsBody(theme)),
       ],
-    );
-    if (!_recordEditorOpen) return column;
-    // System back folds the inline editor instead of leaving the screen.
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeRecordEditor();
-      },
-      child: column,
     );
   }
 
-  /// Inline editor shown as the first card of the records list: a new record
-  /// appears there, an edited one temporarily takes that place too.
-  Widget _buildInlineRecordEditor(ThemeData theme) {
-    return Card(
-      key: const Key('inline_record_editor_card'),
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerLow,
-      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(28),
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: BibleRecordEditor(
-        key: ValueKey<int?>(_editingRecord?.id),
-        books: widget.books,
-        record: _editingRecord,
-        embedded: true,
-        onSave: _autosaveRecord,
-        onDelete: _deleteRecordFromEditor,
-        onClose: _closeRecordEditor,
-        loadPassageText: _loadPassageText,
-      ),
+  /// Full-height editor shown instead of the list: new record or editing an
+  /// existing one.
+  Widget _buildRecordEditorPage() {
+    return BibleRecordEditor(
+      key: ValueKey<int?>(_editingRecord?.id),
+      books: widget.books,
+      record: _editingRecord,
+      onSave: _autosaveRecord,
+      onDelete: _deleteRecordFromEditor,
+      onClose: _closeRecordEditor,
+      loadPassageText: _loadPassageText,
     );
   }
+
 
   PopupMenuItem<BibleRecordSort> _recordSortMenuItem({
     required BibleRecordSort sort,
@@ -1407,178 +1409,88 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     });
   }
 
-  Widget _buildRecordsBody(ThemeData theme) {
+  List<Widget> _buildRecordsSlivers(
+    ThemeData theme,
+    List<BibleRecord> records,
+  ) {
+    final colorScheme = theme.colorScheme;
     if (_recordsLoading) {
-      return DelayedLoading(
-        semanticLabel: 'Загрузка записей',
-        builder: (context) => _RecordsListSkeleton(
-          key: const Key('bible_records_loading'),
-          theme: theme,
+      return <Widget>[
+        SliverFillRemaining(
+          child: DelayedLoading(
+            semanticLabel: 'Загрузка записей',
+            builder: (context) => _RecordsListSkeleton(
+              key: const Key('bible_records_loading'),
+              theme: theme,
+            ),
+          ),
         ),
-      );
+      ];
     }
     if (_recordsError) {
-      return EmptyStateView(
-        icon: Icons.cloud_off_rounded,
-        title: 'Не удалось загрузить записи',
-        message: 'Попробуйте открыть список ещё раз.',
-        actionLabel: 'Повторить',
-        actionKey: const Key('bible_records_retry_button'),
-        onAction: () => _loadRecords(showLoading: true),
-      );
+      return <Widget>[
+        SliverFillRemaining(
+          child: EmptyStateView(
+            icon: Icons.cloud_off_rounded,
+            title: 'Не удалось загрузить записи',
+            message: 'Попробуйте открыть список ещё раз.',
+            actionLabel: 'Повторить',
+            actionKey: const Key('bible_records_retry_button'),
+            onAction: () => _loadRecords(showLoading: true),
+          ),
+        ),
+      ];
     }
-
-    return ValueListenableBuilder<List<BibleRecord>>(
-      valueListenable: _recordsNotifier,
-      builder: (context, records, _) {
-        if (_recordEditorOpen &&
-            records.every((r) => r.id == _editorRecordId) &&
-            _collapsingRecords.isEmpty) {
-          return ListView(
-            padding: const EdgeInsets.only(
-              top: AppSpacing.xs,
-              bottom: AppSpacing.xxl,
-            ),
-            children: <Widget>[_buildInlineRecordEditor(theme)],
-          );
-        }
-        if (records.isEmpty && _collapsingRecords.isEmpty) {
-          return const EmptyStateView(
+    if (records.isEmpty && _collapsingRecords.isEmpty) {
+      return <Widget>[
+        const SliverFillRemaining(
+          child: EmptyStateView(
             icon: Icons.menu_book_rounded,
             title: 'Записей пока нет',
             titleKey: Key('bible_records_empty_text'),
             message:
                 'Нажмите «Новая запись». Ссылка вида «MF 6 33» '
                 'станет «Матфея 6:33».',
-          );
-        }
-
-        final folders = bibleRecordFolders(records);
-        final tags = bibleRecordTags(records);
-        final hasFilterChips = folders.isNotEmpty || tags.isNotEmpty;
-        if (hasFilterChips) {
-          _scheduleRecordFilterEdgesSync();
-        }
-
-        return Column(
-          children: <Widget>[
-            if (hasFilterChips)
-              NotificationListener<Notification>(
-                onNotification: _handleRecordFilterNotification,
-                child: RecentChipsFade(
-                  key: const Key('records_filter_fade'),
-                  leading: _recordFilterLeading,
-                  trailing: _recordFilterTrailing,
-                  fadeWidth: RecentPassagesBar.fadeWidth,
-                  child: SingleChildScrollView(
-                    key: const Key('records_filter_scroll'),
-                    controller: _recordFilterController,
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.xs,
-                      AppSpacing.lg,
-                      AppSpacing.xs,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.only(right: AppSpacing.sm),
-                          child: HapticPress(
-                            child: ChoiceChip(
-                              key: const Key('record_filter_all'),
-                              label: const Text('Все'),
-                              selected: _recordFilter == null,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.padded,
-                              onSelected: (_) =>
-                                  setState(() => _recordFilter = null),
-                            ),
-                          ),
-                        ),
-                        for (final folder in folders)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: AppSpacing.sm,
-                            ),
-                            child: HapticPress(
-                              child: ChoiceChip(
-                                key: Key('record_filter_folder_$folder'),
-                                label: Text(folder),
-                                selected:
-                                    _recordFilter ==
-                                    BibleRecordFilter.folder(folder),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                                onSelected: (_) {
-                                  final filter = BibleRecordFilter.folder(
-                                    folder,
-                                  );
-                                  setState(() {
-                                    _recordFilter = _recordFilter == filter
-                                        ? null
-                                        : filter;
-                                  });
-                                },
-                              ),
-                            ),
-                          ),
-                        for (final tag in tags)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: AppSpacing.sm,
-                            ),
-                            child: HapticPress(
-                              child: ChoiceChip(
-                                key: Key('record_filter_tag_$tag'),
-                                label: Text('#$tag'),
-                                selected:
-                                    _recordFilter == BibleRecordFilter.tag(tag),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.padded,
-                                onSelected: (_) {
-                                  final filter = BibleRecordFilter.tag(tag);
-                                  setState(() {
-                                    _recordFilter = _recordFilter == filter
-                                        ? null
-                                        : filter;
-                                  });
-                                },
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            Expanded(child: _buildRecordsContent(theme, records)),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildRecordsContent(ThemeData theme, List<BibleRecord> records) {
-    final colorScheme = theme.colorScheme;
-    if (_recordSearchLoading) {
-      return DelayedLoading(
-        semanticLabel: 'Поиск записей',
-        builder: (context) => _RecordsListSkeleton(
-          key: const Key('records_search_loading'),
-          theme: theme,
+          ),
         ),
-      );
+      ];
+    }
+
+    final folders = bibleRecordFolders(records);
+    final tags = bibleRecordTags(records);
+    final hasFilterChips = folders.isNotEmpty || tags.isNotEmpty;
+    if (hasFilterChips) {
+      _scheduleRecordFilterEdgesSync();
+    }
+
+    if (_recordSearchLoading) {
+      return <Widget>[
+        if (hasFilterChips) _buildRecordFilterSliver(folders, tags),
+        SliverFillRemaining(
+          child: DelayedLoading(
+            semanticLabel: 'Поиск записей',
+            builder: (context) => _RecordsListSkeleton(
+              key: const Key('records_search_loading'),
+              theme: theme,
+            ),
+          ),
+        ),
+      ];
     }
     if (_recordSearchError) {
-      return EmptyStateView(
-        icon: Icons.search_off_rounded,
-        title: 'Не удалось выполнить поиск',
-        message: 'Попробуйте повторить поиск по этому запросу.',
-        actionLabel: 'Повторить',
-        actionKey: const Key('records_search_retry_button'),
-        onAction: _retryRecordSearch,
-      );
+      return <Widget>[
+        if (hasFilterChips) _buildRecordFilterSliver(folders, tags),
+        SliverFillRemaining(
+          child: EmptyStateView(
+            icon: Icons.search_off_rounded,
+            title: 'Не удалось выполнить поиск',
+            message: 'Попробуйте повторить поиск по этому запросу.',
+            actionLabel: 'Повторить',
+            actionKey: const Key('records_search_retry_button'),
+            onAction: _retryRecordSearch,
+          ),
+        ),
+      ];
     }
 
     final visible = _visibleRecords(records);
@@ -1588,83 +1500,172 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
           record,
     ];
     final rows = _mergeGhostRows<BibleRecord>(base, _collapsingRecords.values);
-    final editorSlots = _recordEditorOpen ? 1 : 0;
 
-    if (visible.isEmpty && _collapsingRecords.isEmpty && !_recordEditorOpen) {
-      if (_recordSearchQuery.isNotEmpty) {
-        return EmptyStateView(
-          icon: Icons.search_off_rounded,
-          title: 'Ничего не найдено',
-          titleKey: const Key('records_search_empty_text'),
-          message: 'Измените запрос или очистите поиск.',
-          actionLabel: 'Очистить поиск',
-          actionKey: const Key('records_search_empty_action'),
-          onAction: _clearRecordSearch,
-        );
-      }
-      return EmptyStateView(
-        icon: Icons.filter_alt_off_rounded,
-        title: 'Нет записей по фильтру',
-        titleKey: const Key('records_filter_empty_text'),
-        message: 'Выберите другую папку или тег.',
-        actionLabel: 'Сбросить фильтр',
-        actionKey: const Key('records_reset_filter_button'),
-        onAction: () => setState(() => _recordFilter = null),
-      );
+    if (visible.isEmpty && _collapsingRecords.isEmpty) {
+      return <Widget>[
+        if (hasFilterChips) _buildRecordFilterSliver(folders, tags),
+        SliverFillRemaining(
+          child: _recordSearchQuery.isNotEmpty
+              ? EmptyStateView(
+                  icon: Icons.search_off_rounded,
+                  title: 'Ничего не найдено',
+                  titleKey: const Key('records_search_empty_text'),
+                  message: 'Измените запрос или очистите поиск.',
+                  actionLabel: 'Очистить поиск',
+                  actionKey: const Key('records_search_empty_action'),
+                  onAction: _clearRecordSearch,
+                )
+              : EmptyStateView(
+                  icon: Icons.filter_alt_off_rounded,
+                  title: 'Нет записей по фильтру',
+                  titleKey: const Key('records_filter_empty_text'),
+                  message: 'Выберите другую папку или тег.',
+                  actionLabel: 'Сбросить фильтр',
+                  actionKey: const Key('records_reset_filter_button'),
+                  onAction: () => setState(() => _recordFilter = null),
+                ),
+        ),
+      ];
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.only(
-        top: AppSpacing.xs,
-        bottom: AppSpacing.xxl,
+    return <Widget>[
+      if (hasFilterChips) _buildRecordFilterSliver(folders, tags),
+      SliverPadding(
+        padding: const EdgeInsets.only(
+          top: AppSpacing.xs,
+          bottom: AppSpacing.xxl,
+        ),
+        sliver: SliverList.separated(
+          itemCount: rows.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, rowIndex) {
+            final row = rows[rowIndex];
+            final record = row.item;
+            final recordId = record.id ?? 0;
+            final isGhost = row.ghost;
+            final card = _buildRecordCard(theme, record, recordId);
+            return ListEntranceItem(
+              key: ValueKey<String>('record_entry_$recordId'),
+              index: rowIndex,
+              child: CollapsibleListItem(
+                key: ValueKey<String>('record_collapse_$recordId'),
+                collapsing: isGhost,
+                onCollapsed: () => _finishRecordCollapse(recordId),
+                child: isGhost
+                    ? Opacity(opacity: 0, child: card)
+                    : AppSwipeAction(
+                        key: Key('record_dismiss_$recordId'),
+                        onConfirmDismiss: () => _confirmDeleteRecord(record),
+                        onDismissed: () => _deleteRecordWithUndo(record),
+                        background: Container(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xxl,
+                          ),
+                          alignment: Alignment.centerRight,
+                          decoration: BoxDecoration(
+                            color: colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.delete_outline_rounded,
+                            color: colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        child: card,
+                      ),
+              ),
+            );
+          },
+        ),
       ),
-      itemCount: rows.length + editorSlots,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        if (index < editorSlots) return _buildInlineRecordEditor(theme);
-        final rowIndex = index - editorSlots;
-        final row = rows[rowIndex];
-        final record = row.item;
-        final recordId = record.id ?? 0;
-        final isGhost = row.ghost;
-        final card = _buildRecordCard(theme, record, recordId);
-        return ListEntranceItem(
-          key: ValueKey<String>('record_entry_$recordId'),
-          index: rowIndex,
-          child: CollapsibleListItem(
-            key: ValueKey<String>('record_collapse_$recordId'),
-            collapsing: isGhost,
-            onCollapsed: () => _finishRecordCollapse(recordId),
-            child: isGhost
-                ? Opacity(opacity: 0, child: card)
-                : AppSwipeAction(
-                    key: Key('record_dismiss_$recordId'),
-                    onConfirmDismiss: () => _confirmDeleteRecord(record),
-                    onDismissed: () => _deleteRecordWithUndo(record),
-                    background: Container(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xxl,
-                      ),
-                      alignment: Alignment.centerRight,
-                      decoration: BoxDecoration(
-                        color: colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.delete_outline_rounded,
-                        color: colorScheme.onErrorContainer,
+    ];
+  }
+
+  Widget _buildRecordFilterSliver(List<String> folders, List<String> tags) {
+    return SliverToBoxAdapter(
+      child: NotificationListener<Notification>(
+        onNotification: _handleRecordFilterNotification,
+        child: RecentChipsFade(
+          key: const Key('records_filter_fade'),
+          leading: _recordFilterLeading,
+          trailing: _recordFilterTrailing,
+          fadeWidth: RecentPassagesBar.fadeWidth,
+          child: SingleChildScrollView(
+            key: const Key('records_filter_scroll'),
+            controller: _recordFilterController,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.xs,
+              AppSpacing.lg,
+              AppSpacing.xs,
+            ),
+            child: Row(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: HapticPress(
+                    child: ChoiceChip(
+                      key: const Key('record_filter_all'),
+                      label: const Text('Все'),
+                      selected: _recordFilter == null,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      onSelected: (_) => setState(() => _recordFilter = null),
+                    ),
+                  ),
+                ),
+                for (final folder in folders)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: HapticPress(
+                      child: ChoiceChip(
+                        key: Key('record_filter_folder_$folder'),
+                        label: Text(folder),
+                        selected:
+                            _recordFilter == BibleRecordFilter.folder(folder),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onSelected: (_) {
+                          final filter = BibleRecordFilter.folder(folder);
+                          setState(() {
+                            _recordFilter = _recordFilter == filter
+                                ? null
+                                : filter;
+                          });
+                        },
                       ),
                     ),
-                    child: card,
                   ),
+                for (final tag in tags)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: HapticPress(
+                      child: ChoiceChip(
+                        key: Key('record_filter_tag_$tag'),
+                        label: Text('#$tag'),
+                        selected: _recordFilter == BibleRecordFilter.tag(tag),
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        onSelected: (_) {
+                          final filter = BibleRecordFilter.tag(tag);
+                          setState(() {
+                            _recordFilter = _recordFilter == filter
+                                ? null
+                                : filter;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
+
 
   Widget _buildRecordCard(ThemeData theme, BibleRecord record, int recordId) {
     final colorScheme = theme.colorScheme;
@@ -2127,3 +2128,4 @@ class _RecordsListSkeleton extends StatelessWidget {
     );
   }
 }
+

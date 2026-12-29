@@ -4,49 +4,35 @@ import '../../domain/book_code_search.dart';
 import '../app_theme.dart';
 import '../haptics.dart';
 import '../motion.dart';
-import '../../domain/models/bible_translation.dart';
 import '../../domain/models/book.dart';
 import 'expressive_press.dart';
 
 typedef _SchemeBranch = ({String letter, String bookName});
 
-/// Compact visual branching diagram illustrating how book-code prefixes
-/// split into concrete book letters (either an idle translation example or live
-/// continuations for the entered [prefix] and [matchingBooks]).
+/// Compact visual branching diagram showing how the entered book-code [prefix]
+/// continues into concrete book letters for [matchingBooks].
 ///
-/// The card can be collapsed to its [Key]-addressable header (48 dp) so the
-/// home screen keeps room for the input hero and the keypad; [onTap] stays on
-/// the separate «Все 66» action and opens the full abbreviations sheet.
+/// Only live continuations are rendered: the idle «Схема ввода сокращений»
+/// example is not a permanent home row (G6) — its entry is a small text button
+/// inside the input card that opens the full abbreviations sheet. The card can
+/// be collapsed to its [Key]-addressable header (48 dp) so the home screen
+/// keeps room for the input card and the keypad; [onTap] stays on the separate
+/// «Все 66» action.
 class BookCodeSchemeCard extends StatelessWidget {
-  /// Creates an idle example [BookCodeSchemeCard] for [translation].
-  const BookCodeSchemeCard({
-    this.translation = BibleTranslation.nwt,
-    this.collapsed = false,
-    this.onToggleCollapsed,
-    this.onTap,
-    super.key,
-  }) : prefix = null,
-       matchingBooks = const <Book>[];
-
   /// Creates a live continuation scheme for [prefix] and [matchingBooks].
-  const BookCodeSchemeCard.continuations({
-    required String this.prefix,
+  const BookCodeSchemeCard({
+    required this.prefix,
     required this.matchingBooks,
     this.collapsed = false,
     this.onToggleCollapsed,
     this.onTap,
     super.key,
-  }) : translation = BibleTranslation.nwt;
+  });
 
-  /// Active translation determining which idle root letter and sample book
-  /// names are shown when [prefix] is `null`.
-  final BibleTranslation translation;
+  /// Entered book-code prefix.
+  final String prefix;
 
-  /// Entered book-code prefix when displaying live continuations, or `null`
-  /// for the idle example scheme.
-  final String? prefix;
-
-  /// Candidate books matching [prefix] when showing live continuations.
+  /// Candidate books matching [prefix].
   final List<Book> matchingBooks;
 
   /// Whether the branch diagram is hidden, leaving only the header row.
@@ -59,40 +45,6 @@ class BookCodeSchemeCard extends StatelessWidget {
   /// Optional callback invoked by the «Все 66» action (e.g. to open the full
   /// list of book codes).
   final VoidCallback? onTap;
-
-  static const List<_SchemeBranch> _ruBranches = <_SchemeBranch>[
-    (letter: 'Ф', bookName: 'Матфея'),
-    (letter: 'И', bookName: 'Михея'),
-    (letter: 'Л', bookName: 'Малахия'),
-    (letter: 'Р', bookName: 'Марка'),
-  ];
-
-  static const List<_SchemeBranch> _enBranches = <_SchemeBranch>[
-    (letter: 'T', bookName: 'Matthew'),
-    (letter: 'R', bookName: 'Mark'),
-    (letter: 'IC', bookName: 'Micah'),
-    (letter: 'AL', bookName: 'Malachi'),
-  ];
-
-  static const List<_SchemeBranch> _cvBranches = <_SchemeBranch>[
-    (letter: 'Ф', bookName: 'Матфей'),
-    (letter: 'Х', bookName: 'Михей'),
-    (letter: 'Л', bookName: 'Малахия'),
-    (letter: 'Р', bookName: 'Марк'),
-  ];
-
-  (String rootLetter, List<_SchemeBranch> branches) _idleSchemeFor(
-    BibleTranslation t,
-  ) {
-    return switch (t) {
-      BibleTranslation.nwt ||
-      BibleTranslation.synodal ||
-      BibleTranslation.vostochniy ||
-      BibleTranslation.srp => ('М', _ruBranches),
-      BibleTranslation.nwtEn => ('M', _enBranches),
-      BibleTranslation.nwtCv || BibleTranslation.chuvash => ('М', _cvBranches),
-    };
-  }
 
   List<_SchemeBranch> _continuationBranches(String normalizedPrefix) {
     return <_SchemeBranch>[
@@ -109,41 +61,30 @@ class BookCodeSchemeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isContinuationMode = prefix != null;
-    if (isContinuationMode && matchingBooks.isEmpty) {
+    if (matchingBooks.isEmpty) {
       return const SizedBox.shrink();
     }
 
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final normalizedPrefix = prefix == null ? '' : normalizeBookCode(prefix!);
-    final (rootLetter, branches) = isContinuationMode
-        ? (normalizedPrefix, _continuationBranches(normalizedPrefix))
-        : _idleSchemeFor(translation);
+    final normalizedPrefix = normalizeBookCode(prefix);
+    final (rootLetter, branches) = (
+      normalizedPrefix,
+      _continuationBranches(normalizedPrefix),
+    );
 
     final useTwoColumns = branches.length >= 4;
     final rowCount = useTwoColumns
         ? (branches.length + 1) ~/ 2
         : branches.length;
-    final title = isContinuationMode
-        ? 'Продолжения для «$rootLetter» (${branches.length})'
-        : 'Схема ввода сокращений';
+    final title = 'Продолжения для «$rootLetter» (${branches.length})';
     final semanticsSummary = branches
         .map((b) => '${b.letter} — ${b.bookName}')
         .join(', ');
-    final semanticsLabel = isContinuationMode
-        ? 'Схема продолжений для $rootLetter: $semanticsSummary'
-        : 'Схема ввода сокращений: буква $rootLetter разветвляется на $semanticsSummary';
-    final cardKey = Key(
-      isContinuationMode
-          ? 'book_continuation_scheme_card'
-          : 'abbreviation_scheme_card',
-    );
-    final toggleKey = Key(
-      isContinuationMode
-          ? 'continuation_scheme_toggle'
-          : 'scheme_toggle_button',
-    );
+    final semanticsLabel =
+        'Схема продолжений для $rootLetter: $semanticsSummary';
+    const cardKey = Key('book_continuation_scheme_card');
+    const toggleKey = Key('continuation_scheme_toggle');
     final reduceMotion = AppMotion.reduceMotionOf(context);
     final expandDuration = AppMotion.resolveDuration(
       AppMotion.defaultSpatialDuration,

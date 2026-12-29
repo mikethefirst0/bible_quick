@@ -107,6 +107,22 @@ function Get-UnreleasedDone {
     @($done | Where-Object { $released -notcontains $_ })
 }
 
+$LocalFlag = Join-Path $Dir "local_h_done"
+function Get-OpenOf([string]$L) { @(Select-String -Path memory.md -Pattern "^- \[ \] $L\d+" -EA SilentlyContinue).Count }
+function Get-DoneOf([string]$L) { @(Select-String -Path memory.md -Pattern "^- \[x\] $L\d+" -EA SilentlyContinue).Count }
+function Invoke-LocalInstall {
+    $build = [int](Get-Content (Join-Path $Dir "phone_build")) + 1
+    Log "Local arm64 build $build (no GitHub)"
+    flutter build apk --release --target-platform android-arm64 --build-number $build *>> (Join-Path $Dir "release.out")
+    if ($LASTEXITCODE -ne 0) { Log "Local build FAILED"; return }
+    $apk = "build\app\outputs\flutter-apk\app-release.apk"
+    foreach ($d in ((adb devices) -match "`tdevice$" | ForEach-Object { ($_ -split "`t")[0] })) {
+        Log "Local install $d -> $((cmd /c "adb -s $d install -r $apk 2>&1") -join ' ')"
+    }
+    Set-Content (Join-Path $Dir "phone_build") $build
+    Set-Content $LocalFlag (Get-Date)
+}
+
 function Invoke-AutoRelease {
     $pending = Get-UnreleasedDone
     if ($pending.Count -eq 0) { return }
@@ -141,9 +157,12 @@ for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
     $newHead = git rev-parse HEAD 2>$null
     if ($newHead -ne $head) { Log "WARNING: unexpected commit during feature $i" }
     else { Log "Feature ${i}: changes left uncommitted" }
-    if ((Get-UnreleasedDone).Count -ge 2) { Invoke-AutoRelease }
+    # User rule 29.12: after all H tasks -> local arm64 install only (no GitHub);
+    # GitHub release only once all G tasks are done.
+    if (-not (Test-Path $LocalFlag) -and (Get-OpenOf 'H') -eq 0 -and (Get-DoneOf 'H') -gt 0) { Invoke-LocalInstall }
+    if ((Get-OpenOf 'G') -eq 0 -and (Get-DoneOf 'G') -gt 0) { Invoke-AutoRelease }
 }
-Invoke-AutoRelease
+if ((Get-OpenOf 'G') -eq 0) { Invoke-AutoRelease } else { Log "G tasks open, GitHub release skipped" }
 
 Log "Autopilot finished"
 Cleanup
