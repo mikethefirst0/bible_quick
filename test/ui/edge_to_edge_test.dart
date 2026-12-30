@@ -240,13 +240,19 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
 
-        final scrollFinder = find.descendant(
-          of: find.byType(ReaderScreen),
-          matching: find.byType(SingleChildScrollView),
-        );
+        final scrollFinder = find.byKey(const Key('reader_scroll_view'));
         expect(scrollFinder, findsOneWidget);
         final padding =
-            tester.widget<SingleChildScrollView>(scrollFinder).padding!
+            tester
+                    .widget<SliverPadding>(
+                      find
+                          .descendant(
+                            of: scrollFinder,
+                            matching: find.byType(SliverPadding),
+                          )
+                          .first,
+                    )
+                    .padding
                 as EdgeInsets;
         // D1: reader gutter snapped to the 4/8 spacing grid (16 dp sides).
         expect(padding.left, 16.0);
@@ -260,8 +266,20 @@ void main() {
             .descendant(of: scrollFinder, matching: find.byType(Scrollable))
             .first;
         final scrollable = tester.state<ScrollableState>(scrollableFinder);
-        scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
-        await tester.pump();
+        // The lazy chapter list estimates its extent from built rows, so jump
+        // to the end until the estimate settles on the real bottom.
+        for (var attempt = 0; attempt < 12; attempt++) {
+          scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+          await tester.pump();
+          final atEnd =
+              (scrollable.position.pixels - scrollable.position.maxScrollExtent)
+                  .abs() <
+              0.5;
+          if (atEnd &&
+              find.byKey(const Key('verse_tile_40')).evaluate().isNotEmpty) {
+            break;
+          }
+        }
 
         final lastVerse = tester.getRect(
           find.byKey(const Key('verse_tile_40')),
@@ -301,10 +319,7 @@ void main() {
       final appBarTitle = tester.getRect(find.byType(AppBar));
       expect(appBarTitle.top, 0.0);
       final scroll = tester.getRect(
-        find.descendant(
-          of: find.byType(ReaderScreen),
-          matching: find.byType(SingleChildScrollView),
-        ),
+        find.byKey(const Key('reader_scroll_view')),
       );
       expect(scroll.bottom, 640.0);
     });

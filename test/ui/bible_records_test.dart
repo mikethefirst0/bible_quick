@@ -105,9 +105,11 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('bible_record_preview_text')), findsNothing);
 
-      // The editor opens inline in the same tab, not as a new route.
+      // The editor opens in place, not as a new route, and owns the whole
+      // screen: the tab chrome is hidden until it closes (I1).
       expect(find.byKey(const Key('bible_record_editor')), findsOneWidget);
-      expect(find.byKey(const Key('tab_records')), findsOneWidget);
+      expect(find.byKey(const Key('tab_records')), findsNothing);
+      expect(find.byKey(const Key('records_tab_bar')), findsNothing);
 
       await autosaveAndClose(tester);
 

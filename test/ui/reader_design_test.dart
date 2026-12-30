@@ -268,13 +268,40 @@ void main() {
       expect(dark.colorScheme.surface, AppPalette.umberBase);
       expect(dark.colorScheme.onSurface, AppPalette.umberText);
       expect(dark.colorScheme.primary, AppPalette.inkDark);
+
+      final linen = AppTheme.resolveReaderTheme(ReaderThemeMode.linen, base);
+      expect(linen.colorScheme.surface, ReaderThemeTokens.linen.base);
+      expect(linen.colorScheme.onSurface, ReaderThemeTokens.linen.text);
+      expect(linen.colorScheme.primary, ReaderThemeTokens.linen.accent);
+
+      final stone = AppTheme.resolveReaderTheme(ReaderThemeMode.stone, base);
+      expect(stone.colorScheme.surface, ReaderThemeTokens.stone.base);
+      expect(stone.colorScheme.onSurface, ReaderThemeTokens.stone.text);
+      expect(stone.colorScheme.primary, ReaderThemeTokens.stone.accent);
+
+      final nightInk = AppTheme.resolveReaderTheme(
+        ReaderThemeMode.nightInk,
+        base,
+      );
+      expect(nightInk.colorScheme.surface, ReaderThemeTokens.nightInk.base);
+      expect(nightInk.colorScheme.onSurface, ReaderThemeTokens.nightInk.text);
+      expect(nightInk.colorScheme.primary, ReaderThemeTokens.nightInk.accent);
+
+      final forest = AppTheme.resolveReaderTheme(ReaderThemeMode.forest, base);
+      expect(forest.colorScheme.surface, ReaderThemeTokens.forest.base);
+      expect(forest.colorScheme.onSurface, ReaderThemeTokens.forest.text);
+      expect(forest.colorScheme.primary, ReaderThemeTokens.forest.accent);
     });
 
-    test('paper, sepia and dark keep AA contrast on all reading surfaces', () {
+    test('calm reading themes keep AA contrast on all reading surfaces', () {
       final themes = <String, ThemeData>{
         'paper': AppTheme.goldLightTheme(),
         'sepia': AppTheme.sepiaTheme(),
         'dark': AppTheme.goldDarkTheme(),
+        'linen': AppTheme.linenTheme(),
+        'stone': AppTheme.stoneTheme(),
+        'nightInk': AppTheme.nightInkTheme(),
+        'forest': AppTheme.forestTheme(),
       };
       for (final entry in themes.entries) {
         final scheme = entry.value.colorScheme;
@@ -364,6 +391,25 @@ void main() {
             .color,
         AppPalette.inkDark,
       );
+
+      const calmModes = <ReaderThemeMode, ThemeData Function()>{
+        ReaderThemeMode.linen: AppTheme.linenTheme,
+        ReaderThemeMode.stone: AppTheme.stoneTheme,
+        ReaderThemeMode.nightInk: AppTheme.nightInkTheme,
+        ReaderThemeMode.forest: AppTheme.forestTheme,
+      };
+      for (final entry in calmModes.entries) {
+        await pumpWith(entry.key);
+        final expected = entry.value();
+        expect(surfaceOf(), expected.colorScheme.surface);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('verse_number_33')))
+              .style!
+              .color,
+          expected.colorScheme.primary,
+        );
+      }
 
       await pumpWith(ReaderThemeMode.auto);
       expect(surfaceOf(), AppTheme.silverDarkTheme().colorScheme.surface);

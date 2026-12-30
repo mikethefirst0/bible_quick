@@ -153,18 +153,50 @@ void main() {
       }
       expect(containers.length, BookSection.values.length);
 
-      // Every section is its own block, separated by an extra vertical gap.
+      // Independent colour blocks remain separated by an extra vertical gap;
+      // one-book sections (Acts, Revelation) join the preceding block.
+      const flowAnchors = <BookSection>[
+        BookSection.pentateuch,
+        BookSection.history,
+        BookSection.poetry,
+        BookSection.majorProphets,
+        BookSection.minorProphets,
+        BookSection.gospels,
+        BookSection.paul,
+        BookSection.general,
+      ];
+      for (final section in BookSection.values) {
+        expect(
+          find.byKey(Key('book_grid_section_${section.name}')),
+          findsOneWidget,
+          reason: '${section.name} key is preserved',
+        );
+      }
       final blocks = <Rect>[
-        for (final section in BookSection.values)
+        for (final section in flowAnchors)
           tester.getRect(find.byKey(Key('book_grid_section_${section.name}'))),
       ];
       for (var i = 1; i < blocks.length; i++) {
         expect(
           blocks[i].top - blocks[i - 1].bottom,
           greaterThanOrEqualTo(8),
-          reason: 'gap before ${BookSection.values[i].name}',
+          reason: 'gap before ${flowAnchors[i].name}',
         );
       }
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('book_grid_section_gospels')),
+          matching: find.byKey(const Key('book_grid_section_acts')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('book_grid_section_general')),
+          matching: find.byKey(const Key('book_grid_section_revelation')),
+        ),
+        findsOneWidget,
+      );
       // Rows inside a section stay packed tighter than the section gap.
       final rowOne = tester.getRect(find.byKey(const Key('book_grid_tile_6')));
       final rowTwo = tester.getRect(find.byKey(const Key('book_grid_tile_13')));

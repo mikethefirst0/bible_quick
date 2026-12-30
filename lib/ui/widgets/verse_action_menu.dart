@@ -14,15 +14,18 @@ enum VerseMenuAction {
   crossReferences,
   addToRecord,
   pinChapterShortcut,
+  toggleFavourite,
 }
 
 /// Displays a modal action sheet for a verse or selected verse range.
 ///
 /// Order: copy | other translations, cross-references |
-/// note, highlight, record | bookmark, home-screen shortcut.
+/// note, highlight, record | favourite, bookmark, home-screen shortcut.
 Future<VerseMenuAction?> showVerseActionMenu(
   BuildContext context, {
   required String referenceTitle,
+  bool showFavouriteAction = false,
+  bool isFavourite = false,
   bool showBookmarkAction = false,
   bool isBookmarked = false,
   bool showNoteAction = false,
@@ -111,6 +114,17 @@ Future<VerseMenuAction?> showVerseActionMenu(
       ];
 
       final keepTools = <Widget>[
+        if (showFavouriteAction)
+          tile(
+            key: 'verse_menu_favourite',
+            icon: isFavourite
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            title: isFavourite
+                ? 'Убрать из любимого'
+                : 'Сделать любимым',
+            action: VerseMenuAction.toggleFavourite,
+          ),
         if (showBookmarkAction)
           tile(
             key: 'verse_menu_bookmark',

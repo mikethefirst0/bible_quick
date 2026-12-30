@@ -327,9 +327,17 @@ void main() {
         await tester.tap(find.byKey(const Key('open_sheet')));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('settings_palette_standard')));
+        final standardPalette = find.byKey(
+          const Key('settings_palette_standard'),
+        );
+        await tester.ensureVisible(standardPalette);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('AMOLED'));
+        await tester.tap(standardPalette);
+        await tester.pumpAndSettle();
+        final amoledSegment = find.text('AMOLED');
+        await tester.ensureVisible(amoledSegment);
+        await tester.pumpAndSettle();
+        await tester.tap(amoledSegment);
         await tester.pumpAndSettle();
         await tester.ensureVisible(
           find.byKey(const Key('settings_font_serif')),
@@ -372,16 +380,19 @@ void main() {
         ).pop();
         await tester.pumpAndSettle();
 
-        // AboutScreen shows version and re-import callback
+        // AboutScreen shows the installed version and re-import callback
         var reimported = false;
         await tester.pumpWidget(
           MaterialApp(
-            home: AboutScreen(onReimportEpub: () => reimported = true),
+            home: AboutScreen(
+              appVersion: '1.8.12',
+              onReimportEpub: () => reimported = true,
+            ),
           ),
         );
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('about_version_text')), findsOneWidget);
-        expect(find.text('Версия 1.1.0+2'), findsOneWidget);
+        expect(find.text('Версия 1.8.12'), findsOneWidget);
         await tester.ensureVisible(
           find.byKey(const Key('about_reimport_button')),
         );

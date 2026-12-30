@@ -75,6 +75,60 @@ void main() {
     },
   );
 
+  testWidgets(
+    'RecordFormattedText highlights matches across markup and live links',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: RecordFormattedText(
+                text:
+                    '**Утреннее яблоко** и *яблочный* план\n'
+                    '- яблоко\n'
+                    '1. Матфея 6:33',
+                books: books,
+                highlightQuery: 'ябл матфе',
+                referenceKeyPrefix: 'record_ref_1',
+                onOpenReference: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final scheme = Theme.of(
+        tester.element(find.byType(RecordFormattedText)),
+      ).colorScheme;
+      final apple = styleOfSpan(tester, 'яблоко');
+      expect(apple?.backgroundColor, scheme.primaryContainer);
+      expect(apple?.color, scheme.onPrimaryContainer);
+      expect(apple?.fontWeight, FontWeight.w700);
+
+      final adjective = styleOfSpan(tester, 'яблочный');
+      expect(adjective?.backgroundColor, scheme.primaryContainer);
+      expect(adjective?.fontStyle, FontStyle.italic);
+
+      final plain = styleOfSpan(tester, 'Утреннее ');
+      expect(plain?.backgroundColor, isNull);
+      expect(plain?.fontWeight, FontWeight.w700);
+
+      expect(
+        find.byKey(const Key('record_ref_1_40_6_33_0')),
+        findsOneWidget,
+      );
+      final linkText = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('record_ref_1_40_6_33_0')),
+          matching: find.text('Матфея 6:33'),
+        ),
+      );
+      expect(linkText.style?.backgroundColor, scheme.primaryContainer);
+      expect(linkText.style?.color, scheme.onPrimaryContainer);
+      expect(linkText.style?.decoration, TextDecoration.underline);
+    },
+  );
+
   testWidgets('RecordFormattedText preview renders references as plain text', (
     WidgetTester tester,
   ) async {

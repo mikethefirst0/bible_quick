@@ -48,7 +48,8 @@ const List<Verse> _seedVerses = <Verse>[
     bookId: 40,
     chapter: 6,
     verse: 31,
-    text: 'Утренний свет наполняет комнату, и на странице становится просторно.',
+    text:
+        'Утренний свет наполняет комнату, и на странице становится просторно.',
   ),
   Verse(
     bookId: 40,
@@ -155,7 +156,8 @@ void main() {
       createdAt: _seedTimestampMs,
     );
     await repository.addBibleRecord(
-      text: 'Свет в окне напоминает о надежде.\n'
+      text:
+          'Свет в окне напоминает о надежде.\n'
           'Вечером перечитать главу и записать главное.',
       folder: 'Утро',
       tags: const <String>['надежда', 'утро'],
@@ -222,59 +224,88 @@ void main() {
     );
   }
 
+  /// Home screen wired with the same shortcuts and callbacks as the real app.
+  Widget buildHome({bool bookGridInput = false}) => QuickInputScreen(
+        books: allBooks,
+        bookGridInput: bookGridInput,
+        backgroundAssetPath: 'assets/branding/bg_pattern.png',
+        recentPassages: const <RecentPassage>[
+          RecentPassage(bookId: 40, chapter: 6, verse: 33, openedAt: 2000),
+          RecentPassage(bookId: 19, chapter: 19, verse: 1, openedAt: 1000),
+        ],
+        loadRecentVerseText: (RecentPassage passage) async {
+          for (final Verse verse in _seedVerses) {
+            if (verse.bookId == passage.bookId &&
+                verse.chapter == passage.chapter &&
+                verse.verse == passage.verse) {
+              return verse.text;
+            }
+          }
+          return null;
+        },
+        // Recent shortcuts are active on the real home screen.
+        onOpenRecent: (_) {},
+        // Same everyday destinations the app wires on the home screen:
+        // search and notebook buttons plus the overflow menu.
+        onToggleTranslation: () {},
+        onSelectTranslation: (_) async {},
+        onOpenSearch: () {},
+        onOpenBookmarks: () {},
+        onOpenNotebook: () {},
+        onOpenMemorization: () {},
+        onOpenSettings: () {},
+        onCheckUpdates: () {},
+        onOpenAbout: () {},
+        // Trailing hero-card actions, wired exactly as on the real home.
+        onOpenReference: (_) {},
+        onToggleBookGrid: () {},
+      );
+
+  /// Pumps the home screen and lets the watercolour paper pattern decode in
+  /// real async time so the golden shows the page as users see it.
+  Future<void> pumpHomeGolden(
+    WidgetTester tester, {
+    required Size size,
+    bool bookGridInput = false,
+  }) async {
+    await pumpGoldenApp(
+      tester,
+      size: size,
+      home: buildHome(bookGridInput: bookGridInput),
+    );
+    await tester.runAsync(() async {
+      await precacheImage(
+        const AssetImage('assets/branding/bg_pattern.png'),
+        tester.element(find.byType(MaterialApp)),
+      );
+    });
+    await tester.pumpAndSettle();
+  }
+
+  /// Reader opened over the home screen with the synthetic Matthew 6 text.
+  Widget buildReader({ReaderThemeMode? readerTheme}) => ReaderScreen(
+        book: _matthew,
+        chapter: 6,
+        verses: _seedVerses
+            .where((Verse v) => v.bookId == 40 && v.chapter == 6)
+            .toList(growable: false),
+        settings: readerTheme == null
+            ? const AppSettings()
+            : AppSettings(readerTheme: readerTheme),
+        activeTranslation: BibleTranslation.synodal,
+        onToggleTranslation: () {},
+        onOpenSettings: () {},
+        onToggleBookmark: (_) async {},
+        isBookmarked: (_) => false,
+      );
+
   for (final MapEntry<String, Size> formFactor in _formFactors.entries) {
     final String suffix = formFactor.key;
     final Size size = formFactor.value;
 
     group('key screen goldens ($suffix)', () {
       testWidgets('home', (WidgetTester tester) async {
-        await pumpGoldenApp(
-          tester,
-          size: size,
-          home: QuickInputScreen(
-            books: allBooks,
-            backgroundAssetPath: 'assets/branding/bg_pattern.png',
-            recentPassages: const <RecentPassage>[
-              RecentPassage(bookId: 40, chapter: 6, verse: 33, openedAt: 2000),
-              RecentPassage(bookId: 19, chapter: 19, verse: 1, openedAt: 1000),
-            ],
-            loadRecentVerseText: (RecentPassage passage) async {
-              for (final Verse verse in _seedVerses) {
-                if (verse.bookId == passage.bookId &&
-                    verse.chapter == passage.chapter &&
-                    verse.verse == passage.verse) {
-                  return verse.text;
-                }
-              }
-              return null;
-            },
-            // Recent shortcuts are active on the real home screen.
-            onOpenRecent: (_) {},
-            // Same everyday destinations the app wires on the home screen:
-            // search and notebook buttons plus the overflow menu.
-            onToggleTranslation: () {},
-            onSelectTranslation: (_) async {},
-            onOpenSearch: () {},
-            onOpenBookmarks: () {},
-            onOpenNotebook: () {},
-            onOpenMemorization: () {},
-            onOpenSettings: () {},
-            onCheckUpdates: () {},
-            onOpenAbout: () {},
-            // Trailing hero-card actions, wired exactly as on the real home.
-            onOpenReference: (_) {},
-            onToggleBookGrid: () {},
-          ),
-        );
-        // The watercolour paper pattern is a real asset image; decode it in
-        // real async time so the golden shows the page as users see it.
-        await tester.runAsync(() async {
-          await precacheImage(
-            const AssetImage('assets/branding/bg_pattern.png'),
-            tester.element(find.byType(MaterialApp)),
-          );
-        });
-        await tester.pumpAndSettle();
+        await pumpHomeGolden(tester, size: size);
         expect(tester.takeException(), isNull);
         await expectScreenGolden(tester, 'home_$suffix');
       });
@@ -283,22 +314,20 @@ void main() {
         await pumpGoldenRoute(
           tester,
           size: size,
-          builder: (_) => ReaderScreen(
-            book: _matthew,
-            chapter: 6,
-            verses: _seedVerses
-                .where((Verse v) => v.bookId == 40 && v.chapter == 6)
-                .toList(growable: false),
-            settings: const AppSettings(),
-            activeTranslation: BibleTranslation.synodal,
-            onToggleTranslation: () {},
-            onOpenSettings: () {},
-            onToggleBookmark: (_) async {},
-            isBookmarked: (_) => false,
-          ),
+          builder: (_) => buildReader(),
         );
         expect(tester.takeException(), isNull);
         await expectScreenGolden(tester, 'reader_$suffix');
+      });
+
+      testWidgets('reader (forest theme)', (WidgetTester tester) async {
+        await pumpGoldenRoute(
+          tester,
+          size: size,
+          builder: (_) => buildReader(readerTheme: ReaderThemeMode.forest),
+        );
+        expect(tester.takeException(), isNull);
+        await expectScreenGolden(tester, 'reader_forest_$suffix');
       });
 
       testWidgets('search results', (WidgetTester tester) async {
@@ -364,4 +393,37 @@ void main() {
       });
     });
   }
+
+  // J3: layouts that only exist beyond the portrait phone — a landscape phone
+  // (800 x 360) uses the two-pane home and the centred reading column, and the
+  // tablet home shows the book grid inside the right pane.
+  group('key screen goldens (landscape and tablet book grid)', () {
+    testWidgets('home (landscape 800x360)', (WidgetTester tester) async {
+      await pumpHomeGolden(tester, size: kGoldenLandscapeSize);
+      expect(tester.takeException(), isNull);
+      await expectScreenGolden(tester, 'home_landscape');
+    });
+
+    testWidgets('reader (landscape 800x360)', (WidgetTester tester) async {
+      await pumpGoldenRoute(
+        tester,
+        size: kGoldenLandscapeSize,
+        builder: (_) => buildReader(),
+      );
+      expect(tester.takeException(), isNull);
+      await expectScreenGolden(tester, 'reader_landscape');
+    });
+
+    testWidgets('home book grid (tablet 800x1280)', (
+      WidgetTester tester,
+    ) async {
+      await pumpHomeGolden(
+        tester,
+        size: kGoldenTabletSize,
+        bookGridInput: true,
+      );
+      expect(tester.takeException(), isNull);
+      await expectScreenGolden(tester, 'home_grid_tablet');
+    });
+  });
 }

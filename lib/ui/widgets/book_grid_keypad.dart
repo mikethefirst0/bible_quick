@@ -11,6 +11,9 @@ import '../motion.dart';
 import 'expressive_press.dart';
 import 'metallic_shimmer.dart';
 
+typedef _FlowItem = ({Book book, BookSection section, bool joinGapBefore});
+typedef _SectionFlow = ({BookSection anchor, List<_FlowItem> items});
+
 /// Optional «выбор книги из списка» mode: every book of the active
 /// translation as a small tile with its localized abbreviation, in canon
 /// order. Books are split into the two parts of the canon and into their ten
@@ -84,7 +87,7 @@ class BookGridKeypad extends StatelessWidget {
         );
         final tileWidth = ((inner - _gap * (columns - 1)) / columns)
             .floorToDouble();
-        return _buildList(context, maxHeight, tileWidth, columns);
+        return _buildList(context, maxHeight, tileWidth, columns, inner);
       },
     );
   }
@@ -94,6 +97,7 @@ class BookGridKeypad extends StatelessWidget {
     double maxHeight,
     double tileWidth,
     int columns,
+    double lineWidth,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -117,6 +121,9 @@ class BookGridKeypad extends StatelessWidget {
       }
       if (sections.isNotEmpty) grouped[testament] = sections;
     }
+    final flows = <Testament, List<_SectionFlow>>{
+      for (final entry in grouped.entries) entry.key: _buildFlows(entry.value),
+    };
     final tones = <BookSection, BookSectionTone>{
       for (final section in BookSection.values)
         section: BookSectionTone.fromScheme(scheme, section),
@@ -192,32 +199,170 @@ class BookGridKeypad extends StatelessWidget {
                 ],
               ),
             ),
-            // Colour sections: one flow per section, so each section reads as
-            // a solid colour block and the gap between blocks separates
-            // groups without any text label.
-            for (final (j, group) in entry.value.indexed) ...[
+            // Colour sections: normal sections stay separate blocks; a
+            // one-book section joins the preceding block with a small extra
+            // gap, keeping its own colour, so it never takes a lone row.
+            for (final (j, flow) in flows[entry.key]!.indexed) ...[
               if (j > 0) const SizedBox(height: _sectionGap),
-              Wrap(
-                key: Key('book_grid_section_${group.section.name}'),
-                spacing: _gap,
-                runSpacing: _rowGap,
-                children: <Widget>[
-                  for (final book in group.books)
-                    _BookTile(
-                      index: book.id - 1,
-                      width: tileWidth,
-                      book: book,
-                      tone: tones[group.section]!,
-                      recent: recentBookIds.contains(book.id),
-                      onTap: () => onBookSelected(book),
-                    ),
-                ],
+              _buildFlow(
+                flow,
+                lineWidth: lineWidth,
+                tileWidth: tileWidth,
+                tones: tones,
               ),
             ],
           ],
         ],
       ),
     );
+  }
+
+  Widget _buildFlow(
+    _SectionFlow flow, {
+    required double lineWidth,
+    required double tileWidth,
+    required Map<BookSection, BookSectionTone> tones,
+  }) {
+    final rows = _packFlowRows(
+      flow.items,
+      lineWidth: lineWidth,
+      tileWidth: tileWidth,
+    );
+    return Column(
+      key: Key('book_grid_section_${flow.anchor.name}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final (rowIndex, row) in rows.indexed) ...[
+          if (rowIndex > 0) const SizedBox(height: _rowGap),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              for (final (i, item) in row.indexed) ...[
+                if (i > 0) const SizedBox(width: _gap),
+                if (i > 0 && item.joinGapBefore)
+                  const SizedBox(width: _sectionGap),
+                _buildFlowTile(
+                  flow: flow,
+                  item: item,
+                  tileWidth: tileWidth,
+                  tones: tones,
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFlowTile({
+    required _SectionFlow flow,
+    required _FlowItem item,
+    required double tileWidth,
+    required Map<BookSection, BookSectionTone> tones,
+  }) {
+    final tile = _BookTile(
+      index: item.book.id - 1,
+      width: tileWidth,
+      book: item.book,
+      tone: tones[item.section]!,
+      recent: recentBookIds.contains(item.book.id),
+      onTap: () => onBookSelected(item.book),
+    );
+    if (item.section == flow.anchor) return tile;
+    return KeyedSubtree(
+      key: Key('book_grid_section_${item.section.name}'),
+      child: tile,
+    );
+  }
+
+  static List<_SectionFlow> _buildFlows(
+    List<({BookSection section, List<Book> books})> sections,
+  ) {
+    final flows = <_SectionFlow>[];
+    final leading = <_FlowItem>[];
+    for (final section in sections) {
+      if (section.books.length == 1) {
+        final item = (
+          book: section.books.single,
+          section: section.section,
+          joinGapBefore: flows.isNotEmpty || leading.isNotEmpty,
+        );
+        if (flows.isNotEmpty) {
+          flows.last.items.add(item);
+        } else {
+          leading.add(item);
+        }
+        continue;
+      }
+      final items = <_FlowItem>[];
+      final hasLeading = leading.isNotEmpty;
+      items.addAll(leading);
+      leading.clear();
+      for (final (i, book) in section.books.indexed) {
+        items.add((
+          book: book,
+          section: section.section,
+          joinGapBefore: hasLeading && i == 0,
+        ));
+      }
+      flows.add((anchor: section.section, items: items));
+    }
+    if (leading.isNotEmpty) {
+      flows.add((anchor: leading.first.section, items: leading));
+    }
+    return flows;
+  }
+
+  static List<List<_FlowItem>> _packFlowRows(
+    List<_FlowItem> items, {
+    required double lineWidth,
+    required double tileWidth,
+  }) {
+    final rows = <List<_FlowItem>>[];
+    var row = <_FlowItem>[];
+    var width = 0.0;
+    for (final item in items) {
+      final gapBefore = row.isEmpty
+          ? 0.0
+          : _gap + (item.joinGapBefore ? _sectionGap : 0.0);
+      final span = gapBefore + tileWidth;
+      if (row.isNotEmpty && width + span > lineWidth + 0.01) {
+        rows.add(row);
+        row = <_FlowItem>[item];
+        width = tileWidth;
+      } else {
+        row.add(item);
+        width += span;
+      }
+    }
+    if (row.isNotEmpty) rows.add(row);
+
+    // A single merged book must not end up alone on the last row either:
+    // pull the previous tile down with it when there is room for both.
+    if (rows.length > 1 && rows.last.length == 1) {
+      final last = rows.removeLast();
+      final previous = rows.removeLast();
+      final lastItem = last.single;
+      final joinSpan =
+          tileWidth +
+          _gap +
+          (lastItem.joinGapBefore ? _sectionGap : 0.0) +
+          tileWidth;
+      if (joinSpan <= lineWidth + 0.01) {
+        if (previous.length > 1) {
+          final moved = previous.removeLast();
+          rows.add(previous);
+          rows.add(<_FlowItem>[moved, lastItem]);
+        } else {
+          rows.add(<_FlowItem>[previous.single, lastItem]);
+        }
+      } else {
+        rows.add(previous);
+        rows.add(last);
+      }
+    }
+    return rows;
   }
 
   List<Widget> _frequentPanel(
@@ -355,6 +500,9 @@ class _BookTile extends StatelessWidget {
                           ),
                           child: Text(
                             abbr,
+                            // The tile shows the abbreviation; screen readers
+                            // announce the full book name.
+                            semanticsLabel: book.name,
                             maxLines: 1,
                             style: TextStyle(
                               fontWeight: FontWeight.w600,

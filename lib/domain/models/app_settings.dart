@@ -1,4 +1,5 @@
 import 'bible_translation.dart';
+import 'home_verse.dart';
 
 /// Application theme selection.
 enum AppThemeMode {
@@ -160,6 +161,18 @@ enum ReaderThemeMode {
 
   /// Dark umber page with warm ink accent.
   dark,
+
+  /// Neutral warm linen page, quieter than sepia.
+  linen,
+
+  /// Cool stone grey page.
+  stone,
+
+  /// Deep blue-black page for night reading.
+  nightInk,
+
+  /// Deep forest green page for low-light reading.
+  forest,
 }
 
 /// Persisted user preferences for input, reading, and appearance.
@@ -183,6 +196,10 @@ class AppSettings {
     this.shimmerAnimations = false,
     this.hapticsEnabled = true,
     this.frequentBooksExpanded = false,
+    this.notebookAutoVerseText = true,
+    this.notebookLiveLinks = true,
+    this.homeVerseSource = HomeVerseSource.lastRead,
+    this.favouriteVerse,
   });
 
   /// Restores settings from SQLite `app_settings` string key-value rows.
@@ -241,6 +258,10 @@ class AppSettings {
       shimmerAnimations: parseBool(map[_keyShimmerAnimations], false),
       hapticsEnabled: parseBool(map[_keyHapticsEnabled], true),
       frequentBooksExpanded: parseBool(map[_keyFrequentBooksExpanded], false),
+      notebookAutoVerseText: parseBool(map[_keyNotebookAutoVerseText], true),
+      notebookLiveLinks: parseBool(map[_keyNotebookLiveLinks], true),
+      homeVerseSource: HomeVerseSource.fromStorage(map[_keyHomeVerseSource]),
+      favouriteVerse: FavouriteVerse.tryParse(map[_keyFavouriteVerse]),
     );
   }
 
@@ -289,6 +310,13 @@ class AppSettings {
       'shimmer_animations_v2'; // v2: default flipped to off
   static const String _keyHapticsEnabled = 'haptics_enabled';
   static const String _keyFrequentBooksExpanded = 'frequent_books_expanded';
+  static const String _keyNotebookAutoVerseText = 'notebook_auto_verse_text';
+  static const String _keyNotebookLiveLinks = 'notebook_live_links';
+  static const String _keyHomeVerseSource = 'home_verse_source';
+  static const String _keyFavouriteVerse = 'favourite_verse';
+
+  /// Sentinel that lets [copyWith] reset the nullable [favouriteVerse].
+  static const Object _unset = Object();
 
   /// Default maximum width of the reader text column, logical pixels.
   static const double defaultReadingWidth = 780;
@@ -354,6 +382,21 @@ class AppSettings {
   /// Whether the «Частые» panel in the book picker is open (closed by default).
   final bool frequentBooksExpanded;
 
+  /// Whether a typed verse reference in a notebook record automatically gets
+  /// the quoted verse text after it (on by default).
+  final bool notebookAutoVerseText;
+
+  /// Whether a recognised scripture reference inside a record is shown as a
+  /// live link: accented, underlined and tappable to open the reader at that
+  /// verse. On by default.
+  final bool notebookLiveLinks;
+
+  /// Which verse the home screen card shows (default: last read).
+  final HomeVerseSource homeVerseSource;
+
+  /// Canonical (NWT) coordinates of the favourite verse, if the user picked one.
+  final FavouriteVerse? favouriteVerse;
+
   /// Copy with reading-appearance values (font size, line spacing, typeface)
   /// restored to their defaults; other preferences are kept.
   AppSettings withDefaultReadingAppearance() => copyWith(
@@ -392,6 +435,10 @@ class AppSettings {
     bool? shimmerAnimations,
     bool? hapticsEnabled,
     bool? frequentBooksExpanded,
+    bool? notebookAutoVerseText,
+    bool? notebookLiveLinks,
+    HomeVerseSource? homeVerseSource,
+    Object? favouriteVerse = _unset,
   }) {
     return AppSettings(
       fontSize: fontSize != null ? clampFontSize(fontSize) : this.fontSize,
@@ -416,6 +463,13 @@ class AppSettings {
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       frequentBooksExpanded:
           frequentBooksExpanded ?? this.frequentBooksExpanded,
+      notebookAutoVerseText:
+          notebookAutoVerseText ?? this.notebookAutoVerseText,
+      notebookLiveLinks: notebookLiveLinks ?? this.notebookLiveLinks,
+      homeVerseSource: homeVerseSource ?? this.homeVerseSource,
+      favouriteVerse: identical(favouriteVerse, _unset)
+          ? this.favouriteVerse
+          : favouriteVerse as FavouriteVerse?,
     );
   }
 
@@ -439,6 +493,10 @@ class AppSettings {
       _keyShimmerAnimations: shimmerAnimations.toString(),
       _keyHapticsEnabled: hapticsEnabled.toString(),
       _keyFrequentBooksExpanded: frequentBooksExpanded.toString(),
+      _keyNotebookAutoVerseText: notebookAutoVerseText.toString(),
+      _keyNotebookLiveLinks: notebookLiveLinks.toString(),
+      _keyHomeVerseSource: homeVerseSource.name,
+      _keyFavouriteVerse: favouriteVerse?.encode() ?? '',
     };
   }
 
@@ -462,11 +520,15 @@ class AppSettings {
         other.bookGridInput == bookGridInput &&
         other.shimmerAnimations == shimmerAnimations &&
         other.hapticsEnabled == hapticsEnabled &&
-        other.frequentBooksExpanded == frequentBooksExpanded;
+        other.frequentBooksExpanded == frequentBooksExpanded &&
+        other.notebookAutoVerseText == notebookAutoVerseText &&
+        other.notebookLiveLinks == notebookLiveLinks &&
+        other.homeVerseSource == homeVerseSource &&
+        other.favouriteVerse == favouriteVerse;
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     fontSize,
     lineHeight,
     themeMode,
@@ -484,7 +546,11 @@ class AppSettings {
     shimmerAnimations,
     hapticsEnabled,
     frequentBooksExpanded,
-  );
+    notebookAutoVerseText,
+    notebookLiveLinks,
+    homeVerseSource,
+    favouriteVerse,
+  ]);
 
   @override
   String toString() =>

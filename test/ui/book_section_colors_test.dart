@@ -201,8 +201,9 @@ void main() {
         expect(size.height, greaterThanOrEqualTo(48), reason: 'tile $id');
       }
 
-      // H4: no group text labels are rendered; the ten sections are separate
-      // colour blocks divided by an extra vertical gap.
+      // H4 + I8: no group text labels are rendered; independent colour blocks
+      // stay separated by an extra vertical gap, while one-book sections join
+      // the preceding block with a small extra gap instead of a lone row.
       for (final section in BookSection.values) {
         expect(
           find.descendant(
@@ -212,24 +213,36 @@ void main() {
           findsNothing,
           reason: '${section.name} has no text label',
         );
+        expect(
+          find.byKey(Key('book_grid_section_${section.name}')),
+          findsOneWidget,
+          reason: '${section.name} key is preserved',
+        );
       }
-      for (var i = 0; i < BookSection.values.length; i++) {
-        final section = BookSection.values[i];
+      const flowAnchors = <BookSection>[
+        BookSection.pentateuch,
+        BookSection.history,
+        BookSection.poetry,
+        BookSection.majorProphets,
+        BookSection.minorProphets,
+        BookSection.gospels,
+        BookSection.paul,
+        BookSection.general,
+      ];
+      for (var i = 0; i < flowAnchors.length; i++) {
+        final section = flowAnchors[i];
         final blockFinder = find.byKey(
           Key('book_grid_section_${section.name}'),
         );
-        expect(blockFinder, findsOneWidget);
-        expect(tester.widget(blockFinder), isA<Wrap>());
+        expect(tester.widget(blockFinder), isA<Column>());
         final firstTile = find.byKey(
-          Key('book_grid_tile_${_firstBookInSection[i]}'),
+          Key('book_grid_tile_${_firstBookInSection[section.index]}'),
         );
         expect(tester.getRect(firstTile).left, greaterThanOrEqualTo(0));
 
         if (i > 0) {
           final previousBlock = tester.getRect(
-            find.byKey(
-              Key('book_grid_section_${BookSection.values[i - 1].name}'),
-            ),
+            find.byKey(Key('book_grid_section_${flowAnchors[i - 1].name}')),
           );
           final block = tester.getRect(blockFinder);
           expect(
@@ -239,6 +252,28 @@ void main() {
           );
         }
       }
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('book_grid_section_gospels')),
+          matching: find.byKey(const Key('book_grid_section_acts')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('book_grid_section_general')),
+          matching: find.byKey(const Key('book_grid_section_revelation')),
+        ),
+        findsOneWidget,
+      );
+      final johnRect = tester.getRect(
+        find.byKey(const Key('book_grid_tile_43')),
+      );
+      final actsRect = tester.getRect(
+        find.byKey(const Key('book_grid_tile_44')),
+      );
+      expect((actsRect.top - johnRect.top).abs(), lessThan(0.01));
+      expect(actsRect.left - johnRect.right, greaterThan(5));
       // Inside a section the rows are packed tighter than between sections.
       final pentateuchEnd = tester.getRect(
         find.byKey(const Key('book_grid_tile_5')),

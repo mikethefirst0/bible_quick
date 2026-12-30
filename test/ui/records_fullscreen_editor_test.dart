@@ -27,10 +27,7 @@ void main() {
     await db.close();
   });
 
-  void setViewport(
-    WidgetTester tester, {
-    Size size = const Size(412, 915),
-  }) {
+  void setViewport(WidgetTester tester, {Size size = const Size(412, 915)}) {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -57,9 +54,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
         home: BookmarksScreen(
@@ -144,12 +140,16 @@ void main() {
     expect(find.byKey(const Key('records_scroll_view')), findsNothing);
     expect(find.byKey(const Key('record_search_input')), findsNothing);
     expect(find.byKey(const Key('record_card_2')), findsNothing);
-    expect(find.byKey(const Key('tab_records')), findsOneWidget);
+    // I1: the editor owns the whole screen while it is open, so the list
+    // chrome (app bar and tab bar) is hidden.
+    expect(find.byKey(const Key('tab_records')), findsNothing);
+    expect(find.byKey(const Key('records_tab_bar')), findsNothing);
 
     final editorRect = tester.getRect(
       find.byKey(const Key('bible_record_editor')),
     );
-    expect(editorRect.height, greaterThan(700));
+    expect(editorRect.height, greaterThan(800));
+    expect(editorRect.top, closeTo(0, 0.5));
     expect(editorRect.bottom, greaterThan(900));
     expect(editorRect.left, closeTo(0, 0.5));
     expect(editorRect.right, closeTo(412, 0.5));
@@ -246,6 +246,7 @@ void main() {
     final closeButton = find.byKey(const Key('bible_record_close_button'));
     final input = find.byKey(const Key('bible_record_input'));
     final actions = find.byKey(const Key('bible_record_bottom_actions'));
+    final toolbar = find.byKey(const Key('bible_record_format_toolbar'));
 
     final editorBefore = tester.getRect(editor);
     final saveBefore = tester.getRect(saveButton);
@@ -253,35 +254,41 @@ void main() {
     final inputBefore = tester.getRect(input);
 
     const keyboard = 320.0;
+    const remaining = 915.0 - keyboard;
     tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
     await tester.pumpAndSettle();
 
     final editorRect = tester.getRect(editor);
     // The whole editor ends above the keyboard…
-    expect(editorRect.bottom, lessThanOrEqualTo(915 - keyboard + 0.5));
+    expect(editorRect.bottom, lessThanOrEqualTo(remaining + 0.5));
     expect(editorRect.top, closeTo(editorBefore.top, 0.5));
     // …while the header stays exactly where it was.
     expect(tester.getRect(closeButton).top, closeTo(closeBefore.top, 0.5));
     expect(tester.getRect(saveButton), saveBefore);
-    // The footer and the input remain above the keyboard.
-    expect(
-      tester.getRect(actions).bottom,
-      lessThanOrEqualTo(915 - keyboard + 0.5),
-    );
-    expect(actions.hitTestable(), findsOneWidget);
+    // I1: while typing in the body the footer row collapses, the text area
+    // keeps at least half of the remaining viewport and the formatting
+    // toolbar sticks right above the keyboard.
+    expect(actions, findsNothing);
+    expect(find.byKey(const Key('bible_record_folder_input')), findsNothing);
     expect(input.hitTestable(), findsOneWidget);
     final inputRect = tester.getRect(input);
-    expect(inputRect.top, closeTo(inputBefore.top, 0.5));
-    expect(inputRect.height, greaterThan(150));
+    expect(inputRect.height, greaterThanOrEqualTo(remaining * 0.5));
     expect(inputRect.height, lessThan(inputBefore.height));
+    expect(toolbar.hitTestable(), findsOneWidget);
+    expect(tester.getRect(toolbar).bottom, lessThanOrEqualTo(remaining + 0.5));
+    expect(
+      tester.getRect(toolbar).top,
+      greaterThanOrEqualTo(inputRect.bottom - 0.5),
+    );
     expect(tester.takeException(), isNull);
 
-    // Hiding the keyboard restores the original height.
+    // Hiding the keyboard restores the original height and the footer.
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
     final restored = tester.getRect(editor);
     expect(restored.bottom, closeTo(editorBefore.bottom, 0.5));
     expect(restored.height, closeTo(editorBefore.height, 0.5));
+    expect(actions.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -321,58 +328,63 @@ void main() {
 
     expect(find.byKey(const Key('bible_record_editor')), findsNothing);
     expect(find.byKey(const Key('records_scroll_view')), findsOneWidget);
-    final saved = await tester.runAsync(
-      () => repository.listBibleRecords(),
-    );
+    final saved = await tester.runAsync(() => repository.listBibleRecords());
     expect(saved, hasLength(1));
     expect(saved!.single.text, 'Системная кнопка сохраняет');
     expect(find.byKey(const Key('record_card_1')), findsOneWidget);
   });
 
-  testWidgets('editor fits 360 dp at text scale 2.0 with and without keyboard', (
-    WidgetTester tester,
-  ) async {
-    setViewport(tester, size: const Size(360, 640));
-    await pumpRecords(tester, textScale: 2.0);
-    await tester.tap(find.byKey(const Key('add_bible_record_button')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'editor fits 360 dp at text scale 2.0 with and without keyboard',
+    (WidgetTester tester) async {
+      setViewport(tester, size: const Size(360, 640));
+      await pumpRecords(tester, textScale: 2.0);
+      await tester.tap(find.byKey(const Key('add_bible_record_button')));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('bible_record_editor')), findsOneWidget);
-    expect(
-      find.byKey(const Key('bible_record_save_button')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('bible_record_close_button')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('bible_record_input')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('bible_record_editor')), findsOneWidget);
+      expect(
+        find.byKey(const Key('bible_record_save_button')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('bible_record_close_button')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('bible_record_input')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
 
-    const keyboard = 220.0;
-    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('bible_record_save_button')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('bible_record_close_button')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('bible_record_input')).hitTestable(),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .getRect(find.byKey(const Key('bible_record_bottom_actions')))
-          .bottom,
-      lessThanOrEqualTo(640 - keyboard + 0.5),
-    );
-    expect(tester.takeException(), isNull);
-  });
+      const keyboard = 220.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('bible_record_save_button')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('bible_record_close_button')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('bible_record_input')).hitTestable(),
+        findsOneWidget,
+      );
+      // I1: the footer collapses while typing with the keyboard open, and the
+      // formatting toolbar stays above the keyboard.
+      expect(
+        find.byKey(const Key('bible_record_bottom_actions')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .getRect(find.byKey(const Key('bible_record_format_toolbar')))
+            .bottom,
+        lessThanOrEqualTo(640 - keyboard + 0.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

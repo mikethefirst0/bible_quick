@@ -2,6 +2,30 @@ import 'package:bib_go/domain/search_snippet.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('findHighlightRanges', () {
+    test('returns original ranges for prefix tokens, yo/ye and stress marks', () {
+      const text = 'Всё царствие, и ещё сло\u0301во.';
+      final ranges = findHighlightRanges(text, const <String>[
+        'все',
+        'царств',
+        'слово',
+      ]);
+
+      expect(
+        ranges.map((range) => text.substring(range.start, range.end)),
+        <String>['Всё', 'царствие', 'сло\u0301во'],
+      );
+    });
+
+    test('returns no ranges for empty or punctuation-only queries', () {
+      expect(findHighlightRanges('Текст записи', const <String>[]), isEmpty);
+      expect(
+        findHighlightRanges('Текст записи', const <String>['...', ' — ']),
+        isEmpty,
+      );
+    });
+  });
+
   group('buildHighlightedSnippet', () {
     test('highlights matching word prefixes across case and yo/ye', () {
       const text = '«Царство» и ещё Всё царствие здесь.';

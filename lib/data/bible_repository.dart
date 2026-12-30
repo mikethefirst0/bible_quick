@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
@@ -265,6 +267,45 @@ class BibleRepository {
     return Verse.fromMap(rows.first);
   }
 
+  /// Returns the verse at zero-based [index] in canonical order
+  /// (`book_id`, `chapter`, `verse`) of [translation], or `null` when [index]
+  /// is negative or out of range.
+  Future<Verse?> getVerseAtIndex(
+    int index, {
+    BibleTranslation translation = BibleTranslation.nwt,
+  }) async {
+    if (index < 0) {
+      return null;
+    }
+    final rows = await _db.query(
+      BibleDatabase.versesTable,
+      where: 'translation = ?',
+      whereArgs: <Object>[translation.id],
+      orderBy: 'book_id ASC, chapter ASC, verse ASC',
+      limit: 1,
+      offset: index,
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    return Verse.fromMap(rows.first);
+  }
+
+  /// Returns a random verse of [translation] or `null` when none is imported.
+  ///
+  /// [random] may be provided for deterministic tests.
+  Future<Verse?> getRandomVerse({
+    BibleTranslation translation = BibleTranslation.nwt,
+    Random? random,
+  }) async {
+    final count = await getVersesCount(translation: translation);
+    if (count <= 0) {
+      return null;
+    }
+    final index = (random ?? Random()).nextInt(count);
+    return getVerseAtIndex(index, translation: translation);
+  }
+
   /// Returns `true` if verses exist in SQLite (either for [translation] when
   /// specified, or for any translation when `null`).
   Future<bool> hasImportedVerses({BibleTranslation? translation}) async {
@@ -281,12 +322,17 @@ class BibleRepository {
   /// Returns all [BibleTranslation]s that currently have at least one verse in
   /// SQLite, preserving enum order.
   Future<Set<BibleTranslation>> getImportedTranslations() async {
-    final imported = <BibleTranslation>{};
-    for (final translation in BibleTranslation.values) {
-      if (await hasImportedVerses(translation: translation)) {
-        imported.add(translation);
-      }
-    }
+    final rows = await _db.rawQuery(
+      'SELECT DISTINCT translation FROM ${BibleDatabase.versesTable}',
+    );
+    final present = <String>{
+      for (final row in rows)
+        if (row['translation'] is String) row['translation'] as String,
+    };
+    final imported = <BibleTranslation>{
+      for (final translation in BibleTranslation.values)
+        if (present.contains(translation.id)) translation,
+    };
     return Set<BibleTranslation>.unmodifiable(imported);
   }
 

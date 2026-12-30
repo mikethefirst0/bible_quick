@@ -29,6 +29,7 @@ class LastReadPreview extends StatelessWidget {
     required this.verseText,
     this.onTap,
     this.maxLines = kLastReadPreviewMaxLines,
+    this.semanticsLabel,
     super.key,
   });
 
@@ -45,6 +46,9 @@ class LastReadPreview extends StatelessWidget {
   /// Maximum number of verse lines shown before the ellipsis (1..4).
   final int maxLines;
 
+  /// Optional accessibility label; defaults to the last-read wording.
+  final String? semanticsLabel;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -52,7 +56,7 @@ class LastReadPreview extends StatelessWidget {
     final enabled = onTap != null;
     return Semantics(
       button: true,
-      label: 'Открыть последний стих: $reference',
+      label: semanticsLabel ?? 'Открыть последний стих: $reference',
       child: HapticPress(
         kind: HapticKind.tap,
         enabled: enabled,
@@ -129,17 +133,20 @@ class LastReadPreview extends StatelessWidget {
 /// last-read verse to preview yet.
 class LastReadHint extends StatelessWidget {
   /// Creates a [LastReadHint].
-  const LastReadHint({super.key});
+  const LastReadHint({this.text = defaultText, super.key});
 
   /// Hint copy shown on an empty home screen.
   static const String defaultText =
       'Последний прочитанный стих появится здесь';
 
+  /// Hint copy; defaults to [defaultText].
+  final String text;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Text(
-      defaultText,
+      text,
       key: const Key('home_preview_hint'),
       textAlign: TextAlign.center,
       maxLines: 2,

@@ -237,7 +237,7 @@ List<ScriptureReferenceMatch> findScriptureReferences(
   List<Book> books,
 ) {
   if (text.isEmpty || books.isEmpty) return const <ScriptureReferenceMatch>[];
-  final lookup = _buildLookup(books);
+  final lookup = _cachedLookup(books);
   final replacements = <ScriptureReferenceMatch>[];
   var position = 0;
 
@@ -288,6 +288,30 @@ ScriptureTextParseResult parseScriptureText(String text, List<Book> books) {
     );
   }
 
+  // Record cards and editors re-read their lines on every rebuild and when
+  // scrolling them back into view, so parsed lines are memoized per catalogue
+  // instance. The cache is bounded to keep long editing sessions light.
+  var cache = _parseCache[books];
+  if (cache == null) {
+    cache = <String, ScriptureTextParseResult>{};
+    _parseCache[books] = cache;
+  }
+  final cached = cache[text];
+  if (cached != null) {
+    return cached;
+  }
+  final result = _parseScriptureTextUncached(text, books);
+  if (cache.length >= _maxParseCacheEntries) {
+    cache.clear();
+  }
+  cache[text] = result;
+  return result;
+}
+
+ScriptureTextParseResult _parseScriptureTextUncached(
+  String text,
+  List<Book> books,
+) {
   final replacements = findScriptureReferences(text, books);
 
   if (replacements.isEmpty) {
@@ -331,6 +355,24 @@ ScriptureTextParseResult parseScriptureText(String text, List<Book> books) {
 /// full Russian book name and `chapter:verse` form.
 String normalizeScriptureText(String text, List<Book> books) {
   return parseScriptureText(text, books).normalizedText;
+}
+
+// Catalogues are treated as immutable once passed in: callers build a new list
+// when the translation or localization changes.
+final Expando<Map<String, Book>> _lookupCache = Expando<Map<String, Book>>(
+  'scriptureLookup',
+);
+final Expando<Map<String, ScriptureTextParseResult>> _parseCache =
+    Expando<Map<String, ScriptureTextParseResult>>('scriptureParse');
+const int _maxParseCacheEntries = 512;
+
+Map<String, Book> _cachedLookup(List<Book> books) {
+  var lookup = _lookupCache[books];
+  if (lookup == null) {
+    lookup = _buildLookup(books);
+    _lookupCache[books] = lookup;
+  }
+  return lookup;
 }
 
 Map<String, Book> _buildLookup(List<Book> books) {

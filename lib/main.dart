@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,8 +20,10 @@ import 'domain/input_controller.dart';
 import 'domain/models/app_settings.dart';
 import 'domain/models/bible_translation.dart';
 import 'domain/models/book.dart';
+import 'domain/models/home_verse.dart';
 import 'domain/models/launch_passage.dart';
 import 'domain/models/recent_passage.dart';
+import 'domain/models/verse.dart';
 import 'domain/verse_copy_formatter.dart';
 import 'domain/verse_list.dart';
 import 'domain/versification_mapper.dart';
@@ -235,6 +239,13 @@ class _AppRootState extends State<_AppRoot> {
   LaunchPassage? _pendingExternalPassage;
   bool _isHandlingExternalPassage = false;
   bool _disposed = false;
+
+  /// Seed for the «random verse» home card source; regenerated per app launch.
+  int _homeRandomSeed = 0;
+
+  /// Cursor for the «recent verses in turn» home card source; advances once
+  /// per app launch.
+  int _homeRotationIndex = -1;
 
   @override
   void initState() {
@@ -525,14 +536,8 @@ class _AppRootState extends State<_AppRoot> {
 
   Future<Set<BibleTranslation>> _loadImportedTranslations(
     BibleRepository repository,
-  ) async {
-    final imported = <BibleTranslation>{};
-    for (final t in BibleTranslation.values) {
-      if (await repository.hasImportedVerses(translation: t)) {
-        imported.add(t);
-      }
-    }
-    return Set<BibleTranslation>.unmodifiable(imported);
+  ) {
+    return repository.getImportedTranslations();
   }
 
   Future<void> _initialize() async {
@@ -557,14 +562,23 @@ class _AppRootState extends State<_AppRoot> {
       final bookUsageNotifier = BookUsageNotifier(repository);
 
       // Upsert every launch: keeps book codes in sync with assets/books.csv
-      // after scheme changes (e.g. ИЯ→ИС, ДЯ→ДЕ in 1.2.1).
-      await repository.loadBooksFromAssets();
-      var books = await repository.getAllBooks();
-      await bookmarksNotifier.load();
-      await settingsNotifier.load();
-      await recentPassagesNotifier.load();
-      await verseListNotifier.load();
-      await bookUsageNotifier.load();
+      // after scheme changes (e.g. ИЯ→ИС, ДЯ→ДЕ in 1.2.1). The independent
+      // startup reads run together so the first home frame waits for one
+      // batch instead of a chain of sequential database round trips.
+      await Future.wait<void>(<Future<void>>[
+        repository.loadBooksFromAssets(),
+        bookmarksNotifier.load(),
+        settingsNotifier.load(),
+        recentPassagesNotifier.load(),
+        verseListNotifier.load(),
+        bookUsageNotifier.load(),
+      ]);
+      final books = await repository.getAllBooks();
+      _homeRandomSeed = Random().nextInt(1 << 31);
+      _homeRotationIndex = nextRecentRotationIndex(
+        _homeRotationIndex,
+        recentPassagesNotifier.value.length,
+      );
 
       final extended =
           settingsNotifier.value.extendedMode || debugForceExtendedMode;
@@ -873,12 +887,16 @@ class _AppRootState extends State<_AppRoot> {
       from: _activeTranslation,
       to: BibleTranslation.nwt,
     );
-    await _recentPassagesNotifier?.record(
-      bookId: canonical.bookId,
-      chapter: canonical.chapter,
-      verse: canonical.verse,
-    );
-    await _bookUsageNotifier?.record(canonical.bookId);
+    await Future.wait<void>(<Future<void>>[
+      if (_recentPassagesNotifier != null)
+        _recentPassagesNotifier!.record(
+          bookId: canonical.bookId,
+          chapter: canonical.chapter,
+          verse: canonical.verse,
+        ),
+      if (_bookUsageNotifier != null)
+        _bookUsageNotifier!.record(canonical.bookId),
+    ]);
 
     if (!context.mounted) {
       return;
@@ -899,8 +917,12 @@ class _AppRootState extends State<_AppRoot> {
     ScriptureReference reference,
   ) async {
     widget.onOpenReference?.call(reference);
-    await _copyReferenceToClipboard(reference);
+    // Copying the formatted verse is a convenience and must not hold up the
+    // reader: start it alongside navigation and let both share the cached
+    // chapter query.
+    final copy = _copyReferenceToClipboard(reference);
     if (!context.mounted) {
+      await copy;
       return;
     }
     await _openReaderForPassage(
@@ -909,6 +931,7 @@ class _AppRootState extends State<_AppRoot> {
       chapter: reference.chapter,
       verse: reference.verse ?? 1,
     );
+    await copy;
   }
 
   Future<void> _copyReferenceToClipboard(ScriptureReference reference) async {
@@ -971,6 +994,136 @@ class _AppRootState extends State<_AppRoot> {
       chapter: mapped.chapter,
       verse: mapped.verse,
     );
+  }
+
+  Future<void> _openHomeVerse(
+    BuildContext context,
+    List<Book> books,
+    HomeVerse verse,
+  ) async {
+    final rawBook = books.cast<Book?>().firstWhere(
+      (b) => b?.id == verse.bookId,
+      orElse: () => null,
+    );
+    if (rawBook == null) {
+      return;
+    }
+    final translation = _activeTranslation;
+    await _openReaderForPassage(
+      context,
+      book: localizeBookForTranslation(rawBook, translation),
+      chapter: verse.chapter,
+      verse: verse.verse,
+    );
+  }
+
+  String _recentSignature(List<RecentPassage> recent) {
+    if (recent.isEmpty) {
+      return '';
+    }
+    return recent
+        .map((p) => '${p.bookId}:${p.chapter}:${p.verse}@${p.openedAt}')
+        .join(',');
+  }
+
+  String _homeDayKey(DateTime now) =>
+      '${now.year}-${now.month.toString().padLeft(2, '0')}-'
+      '${now.day.toString().padLeft(2, '0')}';
+
+  String _homeVerseToken(AppSettings settings, List<RecentPassage> recent) {
+    return switch (settings.homeVerseSource) {
+      HomeVerseSource.hidden => 'hidden',
+      HomeVerseSource.lastRead => 'lastRead|${_recentSignature(recent)}',
+      HomeVerseSource.favourite =>
+        'favourite|${settings.favouriteVerse?.encode() ?? ''}',
+      HomeVerseSource.random => 'random|$_homeRandomSeed',
+      HomeVerseSource.recentRotation =>
+        'rotation|$_homeRotationIndex|${_recentSignature(recent)}',
+      HomeVerseSource.verseOfDay => 'day|${_homeDayKey(DateTime.now())}',
+    };
+  }
+
+  HomeVerse? _homeVerseFromVerse(Verse? verse) {
+    if (verse == null || verse.text.trim().isEmpty) {
+      return null;
+    }
+    return HomeVerse.fromVerse(verse);
+  }
+
+  Future<HomeVerse?> _resolveHomeVerse(
+    AppSettings settings,
+    List<RecentPassage> recent,
+  ) async {
+    final repository = _repository;
+    if (repository == null) {
+      return null;
+    }
+    final translation = settings.translation;
+
+    Future<HomeVerse?> loadCanonical(int bookId, int chapter, int verse) async {
+      final mapped = convertVerseReference(
+        VerseRef(bookId: bookId, chapter: chapter, verse: verse),
+        from: BibleTranslation.nwt,
+        to: translation,
+      );
+      final loaded = await repository.getVerse(
+        mapped.bookId,
+        mapped.chapter,
+        mapped.verse,
+        translation: translation,
+      );
+      return _homeVerseFromVerse(loaded);
+    }
+
+    switch (settings.homeVerseSource) {
+      case HomeVerseSource.hidden:
+        return null;
+      case HomeVerseSource.lastRead:
+        if (recent.isEmpty) {
+          return null;
+        }
+        final latest = recent.first;
+        return loadCanonical(latest.bookId, latest.chapter, latest.verse);
+      case HomeVerseSource.favourite:
+        final favourite = settings.favouriteVerse;
+        if (favourite == null) {
+          return null;
+        }
+        return loadCanonical(
+          favourite.bookId,
+          favourite.chapter,
+          favourite.verse,
+        );
+      case HomeVerseSource.random:
+        final count = await repository.getVersesCount(translation: translation);
+        if (count <= 0) {
+          return null;
+        }
+        final loaded = await repository.getVerseAtIndex(
+          Random(_homeRandomSeed).nextInt(count),
+          translation: translation,
+        );
+        return _homeVerseFromVerse(loaded);
+      case HomeVerseSource.recentRotation:
+        if (recent.isEmpty) {
+          return null;
+        }
+        final index = _homeRotationIndex < 0
+            ? 0
+            : _homeRotationIndex % recent.length;
+        final passage = recent[index];
+        return loadCanonical(passage.bookId, passage.chapter, passage.verse);
+      case HomeVerseSource.verseOfDay:
+        final count = await repository.getVersesCount(translation: translation);
+        if (count <= 0) {
+          return null;
+        }
+        final loaded = await repository.getVerseAtIndex(
+          homeVerseOfDayIndex(DateTime.now(), count),
+          translation: translation,
+        );
+        return _homeVerseFromVerse(loaded);
+    }
   }
 
   Future<void> _openSearch(BuildContext context, List<Book> books) async {
@@ -1130,9 +1283,14 @@ class _AppRootState extends State<_AppRoot> {
   }
 
   Future<void> _openAbout(BuildContext context) async {
+    final appVersion = await resolveAboutVersion(_appUpdater);
+    if (!context.mounted) {
+      return;
+    }
     await Navigator.of(context).push<void>(
       FastPageRoute<void>(
         builder: (aboutContext) => AboutScreen(
+          appVersion: appVersion,
           onReimportEpub: () {
             Navigator.of(aboutContext).pop();
             _openReimport(context);
@@ -1241,34 +1399,16 @@ class _AppRootState extends State<_AppRoot> {
                       books: localizedBooks,
                       maxVersesByChapter: state.maxVersesByChapter,
                       recentPassages: recentPassages,
-                      loadRecentVerseText: (passage) async {
-                        final repository = _repository;
-                        if (repository == null) {
-                          return null;
-                        }
-                        final translation = _activeTranslation;
-                        final mapped = convertVerseReference(
-                          VerseRef(
-                            bookId: passage.bookId,
-                            chapter: passage.chapter,
-                            verse: passage.verse,
-                          ),
-                          from: BibleTranslation.nwt,
-                          to: translation,
-                        );
-                        final verse = await repository.getVerse(
-                          mapped.bookId,
-                          mapped.chapter,
-                          mapped.verse,
-                          translation: translation,
-                        );
-                        return verse?.text;
-                      },
+                      homeVerseSource: settings.homeVerseSource,
+                      homeVerseToken: _homeVerseToken(settings, recentPassages),
+                      loadHomeVerse: () =>
+                          _resolveHomeVerse(settings, recentPassages),
+                      onOpenHomeVerse: (verse) =>
+                          _openHomeVerse(context, state.books, verse),
                       autoOpenVerse: settings.autoOpenVerse,
                       bookNumberInput: settings.bookNumberInput,
                       bookGridInput: settings.bookGridInput,
-                      onToggleBookGrid:
-                          _settingsNotifier!.toggleBookGridInput,
+                      onToggleBookGrid: _settingsNotifier!.toggleBookGridInput,
                       frequentBooksExpanded: settings.frequentBooksExpanded,
                       onToggleFrequentBooks:
                           _settingsNotifier!.toggleFrequentBooksExpanded,

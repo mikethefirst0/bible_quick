@@ -9,6 +9,9 @@ class AppUpdater {
   /// owner/name of the GitHub repository with releases.
   final String repository;
 
+  /// Web builds have no installed version to show.
+  Future<String> currentVersion() async => '';
+
   /// Always up to date on the web.
   Future<AppRelease?> check() async => null;
 

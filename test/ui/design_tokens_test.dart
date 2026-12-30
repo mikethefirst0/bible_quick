@@ -20,6 +20,10 @@ Map<String, ThemeData> _allThemes() {
     'goldLight': AppTheme.goldLightTheme(),
     'goldDark': AppTheme.goldDarkTheme(),
     'sepia': AppTheme.sepiaTheme(),
+    'linen': AppTheme.linenTheme(),
+    'stone': AppTheme.stoneTheme(),
+    'nightInk': AppTheme.nightInkTheme(),
+    'forest': AppTheme.forestTheme(),
     'silverLight': AppTheme.silverLightTheme(),
     'silverDark': AppTheme.silverDarkTheme(),
   };

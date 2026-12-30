@@ -64,31 +64,24 @@ $download = @"
 $notesPath = ".autopilot\notes_$tag.md"
 [IO.File]::WriteAllText("$PWD\$notesPath", $notes.Trim() + "`n" + $download, (New-Object Text.UTF8Encoding $false))
 
-# 4. Commit, push, PR, wait for CI, merge.
+# 4-5. Solo flow (user decision 30.12): checks already ran locally; no PR and no
+# waiting for remote CI. Squash the branch into master locally, tag, push, release.
 git add -A
 Run "commit" { git commit -q -m "release: $tag" }
-Run "push" { git push -q -u origin $Branch 2>&1 | Out-Null }
-$pr = gh pr list --head $Branch --state open --json number -q ".[0].number"
-if (-not $pr) {
-    gh pr create --base master --head $Branch --title "release: $tag" --body-file $notesPath 2>&1 | Out-Null
-    $pr = gh pr list --head $Branch --state open --json number -q ".[0].number"
-}
-Log "PR #$pr, waiting for CI"
-Start-Sleep -Seconds 20
-gh pr checks $pr --watch --interval 30 --fail-fast 2>&1 | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "CI failed on PR #$pr" }
-Run "merge" { gh pr merge $pr --merge 2>&1 | Out-Null }
-
-# 5. Tag master and publish the release with bilingual notes.
 Run "fetch" { git fetch -q origin }
-Run "tag" { git tag $tag origin/master }
-Run "push tag" { git push -q origin $tag 2>&1 | Out-Null }
+Run "checkout master" { git checkout -q master 2>&1 | Out-Null }
+Run "sync master" { git merge -q --ff-only origin/master 2>&1 | Out-Null }
+Run "squash" { git merge --squash $Branch 2>&1 | Out-Null }
+Run "squash commit" { git commit -q -m "release: $tag" -m "Squash of $Branch" }
+Run "tag" { git tag $tag }
+Run "push" { git push -q origin master $tag 2>&1 | Out-Null }
 gh release create $tag --repo $Repo --title "Bible Quick $version" --notes-file $notesPath --verify-tag 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { gh release edit $tag --repo $Repo --notes-file $notesPath 2>&1 | Out-Null }
-Log "Released $tag"
+Log "Released $tag (local squash, CI builds assets from the tag)"
 
-# Keep working on the branch on top of the merged master.
-Run "ff" { git merge -q --ff-only origin/master 2>&1 | Out-Null }
+# Keep working on the branch, reset onto the squashed master (same tree).
+Run "back to branch" { git checkout -q $Branch 2>&1 | Out-Null }
+Run "reset branch" { git reset -q --hard master }
 
 # 6. Phones always get arm64 (universal APK is only for GitHub).
 $code = 5000 + $build

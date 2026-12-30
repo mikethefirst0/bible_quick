@@ -1,8 +1,25 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
+#include <cstdint>
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+// Must match AppUpdater in lib/data/app_updater_io.dart.
+constexpr char kLauncherChannelName[] =
+    "com.example.bible_quick/android_launcher";
+constexpr char kAppUpdateInfoMethod[] = "appUpdateInfo";
+constexpr char kVersionNameKey[] = "versionName";
+constexpr char kVersionCodeKey[] = "versionCode";
+constexpr char kAbisKey[] = "abis";
+constexpr char kCanInstallKey[] = "canInstall";
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +42,41 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+
+  // Answer version queries from the About screen. Updates are Android-only, so
+  // the remaining launcher methods are intentionally not implemented here.
+  app_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), kLauncherChannelName,
+          &flutter::StandardMethodCodec::GetInstance());
+  app_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() == kAppUpdateInfoMethod) {
+          // Match Android: versionName has no build suffix, versionCode is the
+          // build number. APK updates and ABI selection are Android-only.
+          std::string version_name(FLUTTER_VERSION);
+          const size_t build_separator = version_name.find('+');
+          if (build_separator != std::string::npos) {
+            version_name.resize(build_separator);
+          }
+          flutter::EncodableMap info;
+          info[flutter::EncodableValue(kVersionNameKey)] =
+              flutter::EncodableValue(version_name);
+          info[flutter::EncodableValue(kVersionCodeKey)] =
+              flutter::EncodableValue(
+                  static_cast<int32_t>(FLUTTER_VERSION_BUILD));
+          info[flutter::EncodableValue(kAbisKey)] =
+              flutter::EncodableValue(flutter::EncodableList{});
+          info[flutter::EncodableValue(kCanInstallKey)] =
+              flutter::EncodableValue(false);
+          result->Success(flutter::EncodableValue(info));
+          return;
+        }
+        result->NotImplemented();
+      });
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +92,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (app_channel_) {
+    // The messenger owns the handler; drop it before the engine goes away.
+    app_channel_->SetMethodCallHandler(nullptr);
+    app_channel_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

@@ -38,6 +38,32 @@ class HighlightedSnippet {
   final List<HighlightRange> highlights;
 }
 
+/// Finds word ranges in [text] whose normalized form starts with any token in
+/// [queryTokens]. Token normalization matches repository search semantics.
+List<HighlightRange> findHighlightRanges(
+  String text,
+  List<String> queryTokens,
+) {
+  final normalizedTokens = queryTokens
+      .map(normalizeSearchText)
+      .where((t) => t.isNotEmpty)
+      .toList(growable: false);
+  if (normalizedTokens.isEmpty) {
+    return const <HighlightRange>[];
+  }
+
+  final matches = <HighlightRange>[];
+  for (final match in _wordSpanPattern.allMatches(text)) {
+    final wordNorm = normalizeSearchText(match.group(0)!);
+    if (wordNorm.isEmpty) continue;
+    final isHit = normalizedTokens.any(wordNorm.startsWith);
+    if (isHit) {
+      matches.add(HighlightRange(match.start, match.end));
+    }
+  }
+  return List<HighlightRange>.unmodifiable(matches);
+}
+
 /// Builds a display snippet from [verseText] and computes highlight ranges for
 /// words whose normalized form starts with any token in [queryTokens].
 HighlightedSnippet buildHighlightedSnippet(
@@ -46,22 +72,9 @@ HighlightedSnippet buildHighlightedSnippet(
   int maxLength = 140,
   List<HighlightRange>? matches,
 }) {
-  final normalizedTokens = queryTokens
-      .map(normalizeSearchText)
-      .where((t) => t.isNotEmpty)
-      .toList(growable: false);
-
-  final allMatches = <HighlightRange>[...?matches];
-  if (matches == null && normalizedTokens.isNotEmpty) {
-    for (final match in _wordSpanPattern.allMatches(verseText)) {
-      final wordNorm = normalizeSearchText(match.group(0)!);
-      if (wordNorm.isEmpty) continue;
-      final isHit = normalizedTokens.any(wordNorm.startsWith);
-      if (isHit) {
-        allMatches.add(HighlightRange(match.start, match.end));
-      }
-    }
-  }
+  final allMatches = matches != null
+      ? <HighlightRange>[...matches]
+      : findHighlightRanges(verseText, queryTokens);
 
   if (verseText.length <= maxLength) {
     return HighlightedSnippet(

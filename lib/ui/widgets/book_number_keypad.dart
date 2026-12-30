@@ -84,7 +84,7 @@ class BookNumberKeypad extends StatelessWidget {
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text('$digit'),
+                    child: Text('$digit', semanticsLabel: 'Цифра $digit'),
                   ),
                 ),
               ),
@@ -118,17 +118,21 @@ class BookNumberKeypad extends StatelessWidget {
           child: Padding(
             key: ValueKey<String>(buffer),
             padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(
-              buffer.isEmpty
-                  ? 'Номер книги: 1 — Бытие … 66 — Откровение'
-                  : '№ $buffer · ${book?.name ?? '—'}',
-              key: const Key('book_number_preview'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: buffer.isEmpty
-                    ? scheme.onSurfaceVariant
-                    : scheme.onSurface,
-                fontWeight: FontWeight.w700,
+            // Live region: TalkBack announces the preview after every digit.
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                buffer.isEmpty
+                    ? 'Номер книги: 1 — Бытие … 66 — Откровение'
+                    : '№ $buffer · ${book?.name ?? '—'}',
+                key: const Key('book_number_preview'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: buffer.isEmpty
+                      ? scheme.onSurfaceVariant
+                      : scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -159,7 +163,11 @@ class BookNumberKeypad extends StatelessWidget {
                           kind: AppKeyKind.action,
                           minimumSize: const Size(48, 56),
                         ),
-                        child: const Icon(Icons.backspace_rounded, size: 24),
+                        child: const Icon(
+                          Icons.backspace_rounded,
+                          size: 24,
+                          semanticLabel: 'Стереть',
+                        ),
                       ),
                     ),
                   ),

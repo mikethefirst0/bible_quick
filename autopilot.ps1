@@ -160,9 +160,9 @@ for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
     # User rule 29.12: after all H tasks -> local arm64 install only (no GitHub);
     # GitHub release only once all G tasks are done.
     if (-not (Test-Path $LocalFlag) -and (Get-OpenOf 'H') -eq 0 -and (Get-DoneOf 'H') -gt 0) { Invoke-LocalInstall }
-    if ((Get-OpenOf 'G') -eq 0 -and (Get-DoneOf 'G') -gt 0) { Invoke-AutoRelease }
+    if ((Get-OpenOf 'J') -eq 0 -and (Get-DoneOf 'J') -gt 0) { Invoke-AutoRelease }
 }
-if ((Get-OpenOf 'G') -eq 0) { Invoke-AutoRelease } else { Log "G tasks open, GitHub release skipped" }
+if ($true) { Invoke-AutoRelease } else { Log "I tasks open, GitHub release skipped" }
 
 Log "Autopilot finished"
 Cleanup

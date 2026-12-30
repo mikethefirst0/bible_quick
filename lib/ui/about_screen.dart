@@ -1,19 +1,40 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/app_updater.dart';
 import 'app_theme.dart';
 import 'widgets/expressive_press.dart';
 import 'widgets/responsive_container.dart';
 
+/// Resolves the installed app version for display on [AboutScreen].
+///
+/// Returns an empty string when the platform bridge is unavailable or does not
+/// report a version, so the screen hides the version line instead of showing a
+/// stale value.
+Future<String> resolveAboutVersion(AppUpdater updater) async {
+  try {
+    final version = await updater.currentVersion();
+    if (version.isEmpty || version == '0.0.0') {
+      return '';
+    }
+    return version;
+  } catch (_) {
+    return '';
+  }
+}
+
 /// About screen showing application version and a trigger to re-import EPUB.
 class AboutScreen extends StatelessWidget {
   /// Creates an [AboutScreen].
+  ///
+  /// [appVersion] is empty when the installed version is unknown; the version
+  /// line is then omitted.
   const AboutScreen({
-    this.appVersion = '1.1.0+2',
+    this.appVersion = '',
     this.onReimportEpub,
     super.key,
   });
 
-  /// Semantic application version string.
+  /// Semantic application version string, or empty when unavailable.
   final String appVersion;
 
   /// Optional callback invoked when the user taps «Переимпортировать EPUB».
@@ -57,13 +78,15 @@ class AboutScreen extends StatelessWidget {
                                     style: theme.textTheme.headlineSmall
                                         ?.copyWith(fontWeight: FontWeight.w700),
                                   ),
-                                  Text(
-                                    'Версия $appVersion',
-                                    key: const Key('about_version_text'),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
+                                  if (appVersion.isNotEmpty)
+                                    Text(
+                                      'Версия $appVersion',
+                                      key: const Key('about_version_text'),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -74,14 +97,15 @@ class AboutScreen extends StatelessWidget {
                           'Офлайн-приложение для быстрого перехода к месту '
                           'Писания по буквенному коду и чтения с настройками '
                           'оформления.\n\n'
-                          'Вкладки:\n'
-                          '• Переход — ввод кода книги, главы и стиха;\n'
-                          '• Сокращения — коды всех книг;\n'
-                          '• Поиск — быстрый поиск по тексту;\n'
-                          '• Закладки — сохранённые места;\n'
-                          '• Блокнот — записи со ссылками, папками и тегами;\n'
-                          '• Тренажёр — заучивание стихов;\n'
-                          '• Настройки — оформление, переводы, обновления.\n\n'
+                          'Разделы:\n'
+                          '• Переход — ввод кода книги, главы и стиха; на '
+                          'главном экране также открываются «Сокращения», '
+                          '«Поиск», «Закладки», «Блокнот» и «Тренажёр»;\n'
+                          '• Чтение — меню стиха: копирование, другие '
+                          'переводы, перекрёстные ссылки, заметка, выделение, '
+                          'запись, закладка и ярлык на рабочий стол;\n'
+                          '• Настройки — оформление, переводы, импорт EPUB, '
+                          'обновления.\n\n'
                           'Данные можно перенести на другое устройство '
                           'по анимированному QR-коду.',
                           style: theme.textTheme.bodyMedium,

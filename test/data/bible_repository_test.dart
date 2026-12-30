@@ -1419,10 +1419,14 @@ void main() {
         });
 
         final nwtNotes = await repository.getChapterFootnotes(1, 1);
-        expect(
-          nwtNotes.map((f) => f.noteNumber).toList(),
-          <int>[6, 5, 2, 1, 3, 4],
-        );
+        expect(nwtNotes.map((f) => f.noteNumber).toList(), <int>[
+          6,
+          5,
+          2,
+          1,
+          3,
+          4,
+        ]);
         expect(nwtNotes[1].label, 'Gen 1:1');
         expect(nwtNotes[1].offset, 2);
         expect(nwtNotes[3].offset, isNull);
@@ -1535,7 +1539,10 @@ void main() {
         expect(nwtHeadings.first.kind, HeadingKind.superscription);
         expect(nwtHeadings[1].order, 1);
         expect(nwtHeadings.last.kind, HeadingKind.note);
-        expect(nwtHeadings.every((h) => h.bookId == 19 && h.chapter == 1), isTrue);
+        expect(
+          nwtHeadings.every((h) => h.bookId == 19 && h.chapter == 1),
+          isTrue,
+        );
 
         final srpHeadings = await repository.getChapterHeadings(
           19,
@@ -1622,6 +1629,46 @@ void main() {
         final headings = await upgradedRepo.getChapterHeadings(19, 3);
         expect(headings.single.text, 'Upgraded title');
         expect(headings.single.kind, HeadingKind.superscription);
+      },
+    );
+
+    test(
+      'getImportedTranslations reports distinct translations in enum order',
+      () async {
+        await db.insert(BibleDatabase.booksTable, <String, Object?>{
+          'id': 40,
+          'code': 'МФ',
+          'name': 'Матфея',
+          'chapters': 28,
+          'abbr': 'Мф',
+        });
+        await db.insert(BibleDatabase.versesTable, <String, Object?>{
+          ...const Verse(
+            bookId: 40,
+            chapter: 6,
+            verse: 33,
+            text: 'Синодальный стих.',
+          ).toMap(),
+          'translation': BibleTranslation.synodal.id,
+        });
+        await db.insert(BibleDatabase.versesTable, <String, Object?>{
+          ...const Verse(
+            bookId: 40,
+            chapter: 6,
+            verse: 34,
+            text: 'Стих перевода нового мира.',
+          ).toMap(),
+          'translation': BibleTranslation.nwt.id,
+        });
+
+        final imported = await repository.getImportedTranslations();
+        expect(imported.toList(), <BibleTranslation>[
+          BibleTranslation.nwt,
+          BibleTranslation.synodal,
+        ]);
+
+        await db.delete(BibleDatabase.versesTable);
+        expect(await repository.getImportedTranslations(), isEmpty);
       },
     );
   });

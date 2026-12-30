@@ -117,20 +117,20 @@ class LetterKeypad extends StatelessWidget {
                 state.matchingBooks.length > 1) ...<Widget>[
               SizedBox(
                 height: 48,
-                child: Semantics(
-                  button: true,
-                  label: 'Выбрать книгу ${state.exactBookMatch!.name}',
-                  child: HapticPress(
-                    kind: HapticKind.tap,
-                    enabled: onConfirmBook != null,
-                    child: FilledButton.icon(
-                      key: const Key('confirm_book_button'),
-                      onPressed: onConfirmBook,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      icon: const Icon(Icons.check_rounded),
-                      label: Text('Выбрать: ${state.exactBookMatch!.name}'),
+                child: HapticPress(
+                  kind: HapticKind.tap,
+                  enabled: onConfirmBook != null,
+                  child: FilledButton.icon(
+                    key: const Key('confirm_book_button'),
+                    onPressed: onConfirmBook,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(
+                      'Выбрать: ${state.exactBookMatch!.name}',
+                      semanticsLabel:
+                          'Выбрать книгу ${state.exactBookMatch!.name}',
                     ),
                   ),
                 ),
@@ -168,44 +168,48 @@ class LetterKeypad extends StatelessWidget {
     );
   }
 
-  Widget _buildBackspace(BuildContext context, bool hasPrefix, double keyHeight) {
+  Widget _buildBackspace(
+    BuildContext context,
+    bool hasPrefix,
+    double keyHeight,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final shadow = AppKeyStyle.pressedShadow(scheme);
     final hasClearAll = onClearAll != null;
     return SizedBox(
       height: keyHeight,
-      child: Semantics(
-        button: true,
-        label: 'Стереть символ, удержание очищает ввод',
-        child: HapticPress(
+      child: HapticPress(
+        enabled: hasPrefix,
+        child: KeyPreview(
           enabled: hasPrefix,
-          child: KeyPreview(
+          label: hasClearAll ? 'Очистить всё' : 'Стереть',
+          child: ExpressivePress(
             enabled: hasPrefix,
-            label: hasClearAll ? 'Очистить всё' : 'Стереть',
-            child: ExpressivePress(
-              enabled: hasPrefix,
-              pressedTone: AppKeyStyle.pressedTone(scheme),
-              pressedShadow: shadow,
-              toneBorderRadius: AppRadii.mediumAll,
-              child: FilledButton(
-                key: const Key('code_backspace_key'),
-                onPressed: hasPrefix ? onBackspace : null,
-                onLongPress: hasPrefix && hasClearAll
-                    ? () {
-                        AppHaptics.longPress();
-                        onClearAll!();
-                      }
-                    : null,
-                style: AppKeyStyle.button(
-                  context,
-                  kind: AppKeyKind.action,
-                  // The long press has its own AppHaptics.longPress();
-                  // Material's Feedback.forLongPress would duplicate it.
-                  enableFeedback: false,
-                  minimumSize: Size(48, keyHeight),
-                  borderRadius: AppRadii.mediumAll,
-                ),
-                child: const Icon(Icons.backspace_rounded, size: 24),
+            pressedTone: AppKeyStyle.pressedTone(scheme),
+            pressedShadow: shadow,
+            toneBorderRadius: AppRadii.mediumAll,
+            child: FilledButton(
+              key: const Key('code_backspace_key'),
+              onPressed: hasPrefix ? onBackspace : null,
+              onLongPress: hasPrefix && hasClearAll
+                  ? () {
+                      AppHaptics.longPress();
+                      onClearAll!();
+                    }
+                  : null,
+              style: AppKeyStyle.button(
+                context,
+                kind: AppKeyKind.action,
+                // The long press has its own AppHaptics.longPress();
+                // Material's Feedback.forLongPress would duplicate it.
+                enableFeedback: false,
+                minimumSize: Size(48, keyHeight),
+                borderRadius: AppRadii.mediumAll,
+              ),
+              child: const Icon(
+                Icons.backspace_rounded,
+                size: 24,
+                semanticLabel: 'Стереть символ, удержание очищает ввод',
               ),
             ),
           ),
@@ -244,24 +248,19 @@ class LetterKeypad extends StatelessWidget {
           toneBorderRadius: AppRadii.mediumAll,
           child: SizedBox(
             height: height,
-            child: Semantics(
-              button: true,
-              enabled: enabled,
-              label: 'Клавиша кода $label',
-              child: FilledButton(
-                key: Key('code_key_$label'),
-                onPressed: enabled ? () => onCharPressed(label) : null,
-                style: AppKeyStyle.button(
-                  context,
-                  kind: isDigit ? AppKeyKind.secondary : AppKeyKind.neutral,
-                  minimumSize: Size(48, height),
-                  borderRadius: AppRadii.mediumAll,
-                  textStyle: style,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(label),
-                ),
+            child: FilledButton(
+              key: Key('code_key_$label'),
+              onPressed: enabled ? () => onCharPressed(label) : null,
+              style: AppKeyStyle.button(
+                context,
+                kind: isDigit ? AppKeyKind.secondary : AppKeyKind.neutral,
+                minimumSize: Size(48, height),
+                borderRadius: AppRadii.mediumAll,
+                textStyle: style,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, semanticsLabel: 'Клавиша кода $label'),
               ),
             ),
           ),

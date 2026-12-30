@@ -21,10 +21,12 @@ import '../domain/extended_mode.dart';
 import '../domain/input_controller.dart';
 import '../domain/models/bible_translation.dart';
 import '../domain/models/book.dart';
+import '../domain/models/home_verse.dart';
 import '../domain/models/recent_passage.dart';
 import '../domain/recent_marks.dart';
 import '../domain/versification_mapper.dart';
 import 'app_theme.dart';
+import 'focus_order.dart';
 import 'haptics.dart';
 import 'input_controller_notifier.dart';
 import 'motion.dart';
@@ -63,6 +65,10 @@ class QuickInputScreen extends StatefulWidget {
     this.maxVersesByChapter = const <({int bookId, int chapter}), int>{},
     this.recentPassages = const <RecentPassage>[],
     this.loadRecentVerseText,
+    this.homeVerseSource = HomeVerseSource.lastRead,
+    this.homeVerseToken,
+    this.loadHomeVerse,
+    this.onOpenHomeVerse,
     this.autoOpenVerse = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
@@ -109,6 +115,22 @@ class QuickInputScreen extends StatefulWidget {
   /// Loads the verse text of a recent passage for the home last-read card.
   /// Returns `null` when the verse is not available locally.
   final Future<String?> Function(RecentPassage passage)? loadRecentVerseText;
+
+  /// Which verse the home card shows (default: last read).
+  final HomeVerseSource homeVerseSource;
+
+  /// Host-computed token identifying the currently selected home verse
+  /// (favourite, rotation cursor, verse-of-day date, random seed). Changing
+  /// it triggers a fresh [loadHomeVerse] call.
+  final String? homeVerseToken;
+
+  /// Resolves the home card verse for [homeVerseSource] in the active
+  /// translation. When null, the legacy last-read path via
+  /// [loadRecentVerseText] and [recentPassages] is used.
+  final Future<HomeVerse?> Function()? loadHomeVerse;
+
+  /// Opens the verse shown on the home card.
+  final ValueChanged<HomeVerse>? onOpenHomeVerse;
 
   /// Advanced mode: pick the book by its canonical number (1 = Бытие).
   final bool bookNumberInput;
@@ -265,10 +287,87 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
   /// Monotonic token used to drop stale async verse loads.
   int _lastReadRequest = 0;
 
+  /// Resolved verse for the selected non-legacy [HomeVerseSource].
+  HomeVerse? _homeVerse;
+
+  /// Identity of the request behind [_homeVerse].
+  String? _homeVerseKey;
+
+  /// Whether the selected home verse lookup has settled.
+  bool _homeVerseResolved = true;
+
+  /// Monotonic token used to drop stale [_homeVerse] loads.
+  int _homeVerseRequest = 0;
+
   @override
   void initState() {
     super.initState();
     _initController();
+    _syncHomePreview();
+  }
+
+  /// Reloads the home card content for the active source and translation.
+  ///
+  /// Hidden mode clears the card and skips the hint. With [loadHomeVerse] the
+  /// host resolves the verse (favourite, random, rotation, verse of day, or
+  /// last read through the same contract); without it the legacy last-read
+  /// lookup keeps working for callers that only pass [loadRecentVerseText].
+  void _syncHomePreview() {
+    if (widget.homeVerseSource == HomeVerseSource.hidden) {
+      _lastReadRequest++;
+      _lastReadKey = null;
+      _lastReadText = null;
+      _lastReadResolved = true;
+      _homeVerseRequest++;
+      _homeVerseKey = null;
+      _homeVerse = null;
+      _homeVerseResolved = true;
+      return;
+    }
+    final loader = widget.loadHomeVerse;
+    if (loader != null) {
+      _lastReadRequest++;
+      _lastReadKey = null;
+      _lastReadText = null;
+      _lastReadResolved = true;
+      final key =
+          '${widget.homeVerseSource.name}|${widget.activeTranslation.id}|'
+          '${widget.homeVerseToken ?? ''}';
+      if (key == _homeVerseKey) {
+        return;
+      }
+      _homeVerseKey = key;
+      _homeVerseResolved = false;
+      final request = ++_homeVerseRequest;
+      loader().then(
+        (verse) {
+          if (!mounted || request != _homeVerseRequest) {
+            return;
+          }
+          final trimmed = verse?.text.trim();
+          setState(() {
+            _homeVerse = (verse == null || trimmed == null || trimmed.isEmpty)
+                ? null
+                : verse;
+            _homeVerseResolved = true;
+          });
+        },
+        onError: (Object _) {
+          if (!mounted || request != _homeVerseRequest) {
+            return;
+          }
+          setState(() {
+            _homeVerse = null;
+            _homeVerseResolved = true;
+          });
+        },
+      );
+      return;
+    }
+    _homeVerseRequest++;
+    _homeVerseKey = null;
+    _homeVerse = null;
+    _homeVerseResolved = true;
     _syncLastReadPreview();
   }
 
@@ -381,15 +480,18 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
       _cancelAutoOpen();
       _notifier.dispose();
       _initController();
-      _syncLastReadPreview();
+      _syncHomePreview();
       return;
     }
     if (!identical(oldWidget.maxVersesByChapter, widget.maxVersesByChapter)) {
       _notifier.updateMaxVersesByChapter(widget.maxVersesByChapter);
     }
     if (oldWidget.recentPassages != widget.recentPassages ||
-        oldWidget.loadRecentVerseText != widget.loadRecentVerseText) {
-      _syncLastReadPreview();
+        oldWidget.loadRecentVerseText != widget.loadRecentVerseText ||
+        oldWidget.homeVerseSource != widget.homeVerseSource ||
+        oldWidget.homeVerseToken != widget.homeVerseToken ||
+        oldWidget.loadHomeVerse != widget.loadHomeVerse) {
+      _syncHomePreview();
     }
   }
 
@@ -726,6 +828,14 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     return '$abbr $chapter:$verse';
   }
 
+  String _formatHomeVerseLabel(HomeVerse verse) {
+    final book = _booksById[verse.bookId];
+    final abbr = book != null
+        ? bookAbbreviationFor(book)
+        : 'Кн.${verse.bookId}';
+    return '$abbr ${verse.chapter}:${verse.verse}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -745,6 +855,11 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
               viewport.maxWidth >= kDesktopWorkspaceBreakpoint;
           final isExtendedRail =
               viewport.maxWidth >= kDesktopExpandedRailBreakpoint;
+          // Tablet portrait (700-859 dp) and landscape phones (available
+          // width >= 700 dp, e.g. 800 x 360) use the two-pane home instead of
+          // stretching the phone keyboard across the whole width.
+          final isTabletTwoPane =
+              !isDesktopWorkspace && viewport.maxWidth >= kTabletBreakpoint;
 
           return ValueListenableBuilder<InputState>(
             valueListenable: _notifier,
@@ -770,21 +885,26 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                   title: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      GestureDetector(
-                        key: const Key('app_bible_icon'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (_secretTaps.registerTap(DateTime.now())) {
-                            AppHaptics.confirm();
-                            widget.onSecretGesture?.call();
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.xs),
-                          child: Icon(
-                            Icons.auto_stories_rounded,
-                            size: AppIconSize.standard,
-                            color: colorScheme.onSurfaceVariant,
+                      // Decorative logo with a secret ten-tap gesture:
+                      // excluded from semantics so TalkBack never stops on an
+                      // unlabeled tappable area.
+                      ExcludeSemantics(
+                        child: GestureDetector(
+                          key: const Key('app_bible_icon'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (_secretTaps.registerTap(DateTime.now())) {
+                              AppHaptics.confirm();
+                              widget.onSecretGesture?.call();
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.xs),
+                            child: Icon(
+                              Icons.auto_stories_rounded,
+                              size: AppIconSize.standard,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
@@ -896,6 +1016,13 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                               hasInput: hasInput,
                               isExtendedRail: isExtendedRail,
                             )
+                          : isTabletTwoPane
+                          ? _buildTabletBody(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              state: state,
+                              hasInput: hasInput,
+                            )
                           : _buildMobileBody(
                               theme: theme,
                               colorScheme: colorScheme,
@@ -915,7 +1042,8 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
                 onPopInvokedWithResult: (didPop, _) {
                   if (!didPop) _handleGridBack();
                 },
-                child: scaffold,
+                // Deterministic Tab order: app bar, then body top to bottom.
+                child: AppFocusTraversalGroup(child: scaffold),
               );
             },
           );
@@ -1630,37 +1758,61 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
     ThemeData theme,
     ColorScheme colorScheme,
   ) {
-    if (!_lastReadResolved) {
+    final source = widget.homeVerseSource;
+    if (source == HomeVerseSource.hidden) {
+      return const <Widget>[];
+    }
+    final useLoader = widget.loadHomeVerse != null;
+    if (!_lastReadResolved || (useLoader && !_homeVerseResolved)) {
       return const <Widget>[];
     }
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 3.0);
     final room = _homePreviewRoom(areaHeight, scale);
-    final latest = widget.recentPassages.isEmpty
-        ? null
-        : widget.recentPassages.first;
-    final text = _lastReadText;
-    if (latest != null && text != null) {
+    final String? reference;
+    final String? text;
+    final VoidCallback? onTap;
+    if (useLoader) {
+      final verse = _homeVerse;
+      reference = verse == null ? null : _formatHomeVerseLabel(verse);
+      text = verse?.text;
+      final open = widget.onOpenHomeVerse;
+      onTap = verse == null || open == null ? null : () => open(verse);
+    } else {
+      final latest = widget.recentPassages.isEmpty
+          ? null
+          : widget.recentPassages.first;
+      reference = latest == null ? null : _formatRecentLabel(latest);
+      text = _lastReadText;
+      final openRecent = widget.onOpenRecent;
+      onTap = latest == null || openRecent == null
+          ? null
+          : () => openRecent(latest);
+    }
+    if (reference != null && text != null) {
       final lines = _lastReadCardLines(room, scale);
       if (lines > 0) {
         return <Widget>[
           LastReadPreview(
-            reference: _formatRecentLabel(latest),
+            reference: reference,
             verseText: text,
             maxLines: lines,
-            onTap: widget.onOpenRecent == null
-                ? null
-                : () => widget.onOpenRecent!(latest),
+            semanticsLabel: 'Открыть стих: $reference',
+            onTap: onTap,
           ),
           const SizedBox(height: AppSpacing.groupGap),
         ];
       }
-      // A last-read verse exists but the area is too short for the card.
+      // A verse exists but the area is too short for the card.
       return const <Widget>[];
     }
     if (room >= kHomeHintMinRoom) {
-      return const <Widget>[
-        LastReadHint(),
-        SizedBox(height: AppSpacing.groupGap),
+      return <Widget>[
+        LastReadHint(
+          text: source == HomeVerseSource.favourite
+              ? 'Отметьте стих любимым в читалке: меню стиха → «Сделать любимым»'
+              : LastReadHint.defaultText,
+        ),
+        const SizedBox(height: AppSpacing.groupGap),
       ];
     }
     return const <Widget>[];
@@ -1785,6 +1937,104 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: box.maxHeight * 0.62),
                 child: keypad,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Two-pane home for tablets (700-859 dp) and landscape phones (>=700 dp
+  /// wide, e.g. 800 x 360). The left pane carries the context - last-read
+  /// card, recent chips, input card and continuation panel - while the right
+  /// pane carries the active keypad or tile grid at a sane key width instead
+  /// of stretching six keys across the whole tablet. Both panes are centred
+  /// on tall screens and scroll independently when the height is short.
+  Widget _buildTabletBody({
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required InputState state,
+    required bool hasInput,
+  }) {
+    final isGrid = _gridStep(state) != null;
+    final hasOlderRecents = widget.recentPassages.length > 1;
+    final panel = _buildHintOrCandidatePanel(state);
+    final keypad = StaggeredEntrance(index: 3, child: _buildKeypadWidget(state));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sectionGap,
+        AppSpacing.lg,
+        AppSpacing.controlGap,
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          return Row(
+            key: const Key('home_tablet_layout'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                flex: 5,
+                child: KeyedSubtree(
+                  key: const Key('home_tablet_header_pane'),
+                  child: Center(
+                    child: SingleChildScrollView(
+                      key: const Key('home_tablet_header_scroll'),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          if (widget.collectingVerseList)
+                            _buildCollectBanner(theme, colorScheme),
+                          if (!hasInput && !widget.collectingVerseList)
+                            ..._buildHomeTopPreview(
+                              box.maxHeight,
+                              theme,
+                              colorScheme,
+                            ),
+                          if (hasOlderRecents) ...<Widget>[
+                            RecentPassagesBar(
+                              recentPassages: widget.recentPassages,
+                              formatLabel: _formatRecentLabel,
+                              onOpenRecent: widget.onOpenRecent,
+                              showLatest: false,
+                            ),
+                            const SizedBox(height: AppSpacing.controlGap),
+                          ],
+                          StaggeredEntrance(
+                            index: 1,
+                            child: _buildInputCard(
+                              theme: theme,
+                              colorScheme: colorScheme,
+                              state: state,
+                              hasInput: hasInput,
+                            ),
+                          ),
+                          if (panel != null) ...<Widget>[
+                            const SizedBox(height: AppSpacing.controlGap),
+                            panel,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xxl),
+              Expanded(
+                flex: 6,
+                child: KeyedSubtree(
+                  key: const Key('home_tablet_keypad_pane'),
+                  child: Center(
+                    child: isGrid
+                        ? keypad
+                        : SingleChildScrollView(
+                            key: const Key('home_tablet_keypad_scroll'),
+                            child: keypad,
+                          ),
+                  ),
+                ),
               ),
             ],
           );

@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/input_controller.dart';
 import '../../domain/models/book.dart';
 import '../../domain/scripture_text_parser.dart';
+import '../../domain/search_snippet.dart';
+import '../../domain/text_normalizer.dart';
 import '../app_theme.dart';
 import '../tabular_figures.dart';
+import 'search_match_text.dart';
 
 /// Renders personal record text with light block/inline markup:
 /// `# ` headings, `- ` bullet lists, `1. ` numbered lists, `**bold**` and
@@ -19,6 +22,7 @@ class RecordFormattedText extends StatelessWidget {
     this.linkStyle,
     this.referenceKeyPrefix = 'scripture_reference',
     this.interactiveLinks = true,
+    this.highlightQuery = '',
     super.key,
   });
 
@@ -40,9 +44,13 @@ class RecordFormattedText extends StatelessWidget {
   /// Prefix for keys assigned to interactive links.
   final String referenceKeyPrefix;
 
-  /// When `false`, scripture references are styled as plain inline text
-  /// without separate tap targets (used in read-only previews).
+  /// When `false`, scripture references are rendered as plain inline text
+  /// (no accent, no underline, no separate tap targets). Used for read-only
+  /// previews and when the «Ссылки на стихи в записях» setting is off.
   final bool interactiveLinks;
+
+  /// Active record search query whose matching words are highlighted.
+  final String highlightQuery;
 
   static final RegExp _headingPattern = RegExp(r'^(#{1,3})\s+(.*)$');
   static final RegExp _bulletPattern = RegExp(r'^[-*•]\s+(.*)$');
@@ -53,6 +61,8 @@ class RecordFormattedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final baseStyle = style ?? theme.textTheme.bodyMedium!;
+    final highlightTokens = tokenizeSearchQuery(highlightQuery);
+    final highlightStyle = searchMatchHighlightStyle(theme.colorScheme);
     // Reference links always use tabular digits: they carry chapter:verse
     // numbers and must not jitter while the note is edited.
     final effectiveLinkStyle =
@@ -100,6 +110,8 @@ class RecordFormattedText extends StatelessWidget {
                   heading.group(2)!,
                   effectiveLinkStyle,
                   ordinal,
+                  highlightTokens,
+                  highlightStyle,
                 ),
               ),
             ),
@@ -118,6 +130,8 @@ class RecordFormattedText extends StatelessWidget {
             content: bullet.group(1)!,
             effectiveLinkStyle: effectiveLinkStyle,
             ordinal: ordinal,
+            highlightTokens: highlightTokens,
+            highlightStyle: highlightStyle,
           ),
         );
         continue;
@@ -133,6 +147,8 @@ class RecordFormattedText extends StatelessWidget {
             content: numbered.group(2)!,
             effectiveLinkStyle: effectiveLinkStyle,
             ordinal: ordinal,
+            highlightTokens: highlightTokens,
+            highlightStyle: highlightStyle,
           ),
         );
         continue;
@@ -147,6 +163,8 @@ class RecordFormattedText extends StatelessWidget {
               line,
               effectiveLinkStyle,
               ordinal,
+              highlightTokens,
+              highlightStyle,
             ),
           ),
         ),
@@ -171,6 +189,8 @@ class RecordFormattedText extends StatelessWidget {
     required String content,
     required TextStyle effectiveLinkStyle,
     required _OrdinalCounter ordinal,
+    required List<String> highlightTokens,
+    required TextStyle highlightStyle,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,6 +208,8 @@ class RecordFormattedText extends StatelessWidget {
                 content,
                 effectiveLinkStyle,
                 ordinal,
+                highlightTokens,
+                highlightStyle,
               ),
             ),
           ),
@@ -201,6 +223,8 @@ class RecordFormattedText extends StatelessWidget {
     String content,
     TextStyle effectiveLinkStyle,
     _OrdinalCounter ordinal,
+    List<String> highlightTokens,
+    TextStyle highlightStyle,
   ) {
     final spans = <InlineSpan>[];
     var cursor = 0;
@@ -212,6 +236,8 @@ class RecordFormattedText extends StatelessWidget {
             const TextStyle(),
             effectiveLinkStyle,
             ordinal,
+            highlightTokens,
+            highlightStyle,
           ),
         );
       }
@@ -223,7 +249,14 @@ class RecordFormattedText extends StatelessWidget {
           : const TextStyle(fontStyle: FontStyle.italic);
       if (runText.isNotEmpty) {
         spans.addAll(
-          _plainSpans(runText, runStyle, effectiveLinkStyle, ordinal),
+          _plainSpans(
+            runText,
+            runStyle,
+            effectiveLinkStyle,
+            ordinal,
+            highlightTokens,
+            highlightStyle,
+          ),
         );
       }
       cursor = match.end;
@@ -235,6 +268,8 @@ class RecordFormattedText extends StatelessWidget {
           const TextStyle(),
           effectiveLinkStyle,
           ordinal,
+          highlightTokens,
+          highlightStyle,
         ),
       );
     }
@@ -249,6 +284,8 @@ class RecordFormattedText extends StatelessWidget {
     TextStyle runStyle,
     TextStyle effectiveLinkStyle,
     _OrdinalCounter ordinal,
+    List<String> highlightTokens,
+    TextStyle highlightStyle,
   ) {
     final spans = <InlineSpan>[];
     final parsed = parseScriptureText(fragment, books);
@@ -256,15 +293,34 @@ class RecordFormattedText extends StatelessWidget {
       final reference = token.reference;
       if (reference == null) {
         if (token.text.isNotEmpty) {
-          spans.add(TextSpan(text: token.text, style: runStyle));
+          spans.addAll(
+            buildSearchMatchSpans(
+              token.text,
+              highlightTokens,
+              highlightStyle,
+              baseStyle: runStyle,
+            ),
+          );
         }
         continue;
       }
-      final linkStyleForRun = effectiveLinkStyle.merge(runStyle);
       if (!interactiveLinks) {
-        spans.add(TextSpan(text: token.text, style: linkStyleForRun));
+        spans.addAll(
+          buildSearchMatchSpans(
+            token.text,
+            highlightTokens,
+            highlightStyle,
+            baseStyle: runStyle,
+          ),
+        );
         continue;
       }
+      final isMatchedReference =
+          highlightTokens.isNotEmpty &&
+          findHighlightRanges(token.text, highlightTokens).isNotEmpty;
+      final linkStyleForRun = isMatchedReference
+          ? effectiveLinkStyle.merge(runStyle).merge(highlightStyle)
+          : effectiveLinkStyle.merge(runStyle);
       final key = Key(
         '${referenceKeyPrefix}_${reference.book.id}_'
         '${reference.chapter}_${reference.verse ?? 0}_${ordinal.value}',

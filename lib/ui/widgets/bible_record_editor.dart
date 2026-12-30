@@ -9,7 +9,10 @@ import '../../domain/scripture_text_parser.dart';
 import '../../domain/input_controller.dart' show ScriptureReference;
 import '../app_theme.dart';
 import '../haptics.dart';
+import '../motion.dart';
 import 'expressive_press.dart';
+import 'scripture_link_editing_controller.dart';
+import 'scripture_link_tap_region.dart';
 
 /// Fields of a record being edited, passed to [BibleRecordEditor.onSave].
 class BibleRecordDraft {
@@ -106,6 +109,11 @@ class BibleRecordEditor extends StatefulWidget {
     this.record,
     this.onDelete,
     this.loadPassageText,
+    this.autoVerseText = true,
+    this.onAutoVerseTextChanged,
+    this.liveLinks = true,
+    this.onOpenReference,
+    this.keyboardVisible = false,
     this.saveDelay = const Duration(milliseconds: 500),
     super.key,
   });
@@ -132,6 +140,33 @@ class BibleRecordEditor extends StatefulWidget {
   /// with the full reference and the quoted verse text.
   final Future<String?> Function(ScriptureReference reference)? loadPassageText;
 
+  /// Whether a typed verse reference followed by a space or a new line
+  /// automatically inserts the quoted verse text. Mirrors the persisted
+  /// «Вставлять текст стиха автоматически» setting; on by default.
+  final bool autoVerseText;
+
+  /// Called when the user turns [autoVerseText] on or off from the editor
+  /// overflow menu. Persists the shared setting.
+  final ValueChanged<bool>? onAutoVerseTextChanged;
+
+  /// Whether recognised verse references are shown as live links inside the
+  /// edited text (accented and underlined) and can be tapped to open the
+  /// reader. Mirrors the persisted «Ссылки на стихи в записях» setting; on by
+  /// default. When off, the text is edited exactly as plain text.
+  final bool liveLinks;
+
+  /// Called after the pending edits are saved when the user taps a live link
+  /// in the body. The host opens the reader at the tapped reference.
+  final ValueChanged<ScriptureReference>? onOpenReference;
+
+  /// Whether the system keyboard is open. A host `Scaffold` with
+  /// `resizeToAvoidBottomInset` removes the bottom `viewInsets` from the
+  /// `MediaQuery` of its body, so the editor cannot read the keyboard inset
+  /// itself; the host passes it here from above the `Scaffold`. While it is
+  /// true and the body field has focus, the folder/tags/actions row collapses
+  /// so the text area fills the space between the header and the keyboard.
+  final bool keyboardVisible;
+
   /// Debounce before an automatic save.
   final Duration saveDelay;
 
@@ -142,7 +177,7 @@ class BibleRecordEditor extends StatefulWidget {
 enum _SaveStatus { idle, saving, saved, error }
 
 class _BibleRecordEditorState extends State<BibleRecordEditor> {
-  late final TextEditingController _body;
+  late final ScriptureLinkEditingController _body;
   late final TextEditingController _folder;
   late final TextEditingController _tags;
   late final FocusNode _bodyFocus;
@@ -154,22 +189,63 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   bool _disposed = false;
   bool _manualSavePending = false;
   String _lastBody = '';
+  late bool _autoVerseText;
+  TextEditingValue? _lastAutoInsertBefore;
+  String? _lastAutoInsertAfterText;
+
+  static final RegExp _quotedTail = RegExp(r'^\s*«');
 
   @override
   void initState() {
     super.initState();
     final record = widget.record;
     _id = record?.id;
-    _body = TextEditingController(text: _initialBody(record));
+    _body = ScriptureLinkEditingController(
+      text: _initialBody(record),
+      books: widget.books,
+      liveLinks: widget.liveLinks,
+    );
     _lastBody = _body.text;
     _folder = TextEditingController(text: record?.folder ?? '');
     _tags = TextEditingController(text: record?.tags.join(', ') ?? '');
-    _bodyFocus = FocusNode();
+    _bodyFocus = FocusNode()..addListener(_handleBodyFocusChanged);
+    _autoVerseText = widget.autoVerseText;
     if (record == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _bodyFocus.requestFocus();
       });
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant BibleRecordEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.autoVerseText != widget.autoVerseText) {
+      _autoVerseText = widget.autoVerseText;
+    }
+    if (!identical(oldWidget.books, widget.books)) {
+      _body.books = widget.books;
+      _body.refreshLinks();
+      // notifyListeners during didUpdateWidget only dirties the EditableText
+      // below, which is rebuilt later in this same frame.
+    }
+    if (oldWidget.liveLinks != widget.liveLinks) {
+      _body.liveLinks = widget.liveLinks;
+      _body.refreshLinks();
+    }
+  }
+
+  /// A live link was tapped in the body: save pending edits first so the
+  /// record is complete when the user comes back, then ask the host to open
+  /// the reader at [reference].
+  Future<void> _handleOpenReference(ScriptureReference reference) async {
+    if (!mounted || _disposed) return;
+    final callback = widget.onOpenReference;
+    if (callback == null) return;
+    _debounce?.cancel();
+    await _saveNow();
+    if (!mounted || _disposed) return;
+    callback(reference);
   }
 
   @override
@@ -182,8 +258,16 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     _body.dispose();
     _folder.dispose();
     _tags.dispose();
+    _bodyFocus.removeListener(_handleBodyFocusChanged);
     _bodyFocus.dispose();
     super.dispose();
+  }
+
+  /// The bottom row (folder, tags, copy, delete) collapses while the body is
+  /// being typed into with the keyboard open, and comes back when the focus
+  /// moves elsewhere (for example to the folder field) or the keyboard hides.
+  void _handleBodyFocusChanged() {
+    if (mounted && !_disposed) setState(() {});
   }
 
   /// Older records keep a separate title; it becomes the first line so the
@@ -249,7 +333,8 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     _lastBody = value;
     _handleChanged(value);
     final selection = _body.selection;
-    if (widget.loadPassageText == null ||
+    if (!_autoVerseText ||
+        widget.loadPassageText == null ||
         value.length != previous.length + 1 ||
         !selection.isValid ||
         !selection.isCollapsed) {
@@ -272,6 +357,10 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     if (matches.isEmpty) return;
     final match = matches.last;
     if (match.end != end || match.reference.verse == null) return;
+    // Re-editing an already expanded reference (for example pressing space
+    // again between «Матфея 6:33» and its quoted text) must not insert the
+    // passage a second time.
+    if (_quotedTail.hasMatch(text.substring(match.end))) return;
     final raw = text.substring(match.start, match.end);
     final String? passage;
     try {
@@ -306,7 +395,45 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
         : TextSelection.collapsed(offset: updated.length);
     _body.value = TextEditingValue(text: updated, selection: selection);
     _lastBody = updated;
+    _lastAutoInsertBefore = current;
+    _lastAutoInsertAfterText = updated;
+    AppHaptics.tap();
     _handleChanged();
+    if (mounted && !_disposed) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Текст стиха вставлен'),
+            action: SnackBarAction(
+              key: const Key('bible_record_undo_verse_button'),
+              label: 'Отменить',
+              onPressed: _undoAutoInsert,
+            ),
+          ),
+        );
+    }
+  }
+
+  /// Restores the exact text and selection from before the automatic verse
+  /// insertion, unless the user kept editing the body in the meantime.
+  void _undoAutoInsert() {
+    final before = _lastAutoInsertBefore;
+    final after = _lastAutoInsertAfterText;
+    if (before == null || after == null || _body.text != after) return;
+    _body.value = before;
+    _lastBody = before.text;
+    _lastAutoInsertBefore = null;
+    _lastAutoInsertAfterText = null;
+    AppHaptics.selection();
+    _handleChanged();
+  }
+
+  void _setAutoVerseText(bool enabled) {
+    if (_autoVerseText == enabled) return;
+    setState(() => _autoVerseText = enabled);
+    AppHaptics.selection();
+    widget.onAutoVerseTextChanged?.call(enabled);
   }
 
   Future<void> _saveManually() async {
@@ -454,6 +581,14 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
         .toList();
     final isError = _status == _SaveStatus.error;
     final fieldFill = colorScheme.surfaceContainerHighest;
+    // I1: while the keyboard is open and the cursor is in the record body,
+    // the footer row (folder, tags, copy, delete) collapses so the text area
+    // fills the whole space between the header and the keyboard. Moving the
+    // focus to the folder or tags field brings the row back above the
+    // keyboard.
+    final keyboardOpen = widget.keyboardVisible;
+    final collapseFooter = keyboardOpen && _bodyFocus.hasFocus;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     InputDecoration pill(String hint, IconData icon) => InputDecoration(
       hintText: hint,
@@ -574,6 +709,21 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                   ],
                 ),
               ),
+              PopupMenuButton<bool>(
+                key: const Key('bible_record_overflow_button'),
+                tooltip: 'Ещё',
+                padding: const EdgeInsets.all(AppSpacing.md),
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: _setAutoVerseText,
+                itemBuilder: (context) => <PopupMenuEntry<bool>>[
+                  CheckedPopupMenuItem<bool>(
+                    key: const Key('bible_record_auto_verse_text_item'),
+                    value: !_autoVerseText,
+                    checked: _autoVerseText,
+                    child: const Text('Вставлять текст стиха автоматически'),
+                  ),
+                ],
+              ),
               const SizedBox(width: AppSpacing.xs),
               ExpressivePress(
                 pressedScale: ExpressivePress.cardScale,
@@ -596,6 +746,9 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                         key: const Key('bible_record_save_button'),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                          ),
                         ),
                         onPressed: onSavePressed,
                         icon: saveIcon,
@@ -633,11 +786,60 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
+                        Expanded(
+                          child: ScriptureLinkTapRegion(
+                            controller: _body,
+                            focusNode: _bodyFocus,
+                            onReferenceTap: _handleOpenReference,
+                            child: TextField(
+                              key: const Key('bible_record_input'),
+                              controller: _body,
+                              focusNode: _bodyFocus,
+                              expands: true,
+                              minLines: null,
+                              maxLines: null,
+                              maxLength: 5000,
+                              textAlignVertical: TextAlignVertical.top,
+                              textInputAction: TextInputAction.newline,
+                              textCapitalization: TextCapitalization.sentences,
+                              onChanged: _handleBodyChanged,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                height: 1.5,
+                              ),
+                              decoration: InputDecoration(
+                                hintText:
+                                    'Первая строка станет заголовком. '
+                                    'Напишите «MF 6 33» и пробел — вставится стих.',
+                                hintMaxLines: 3,
+                                border: InputBorder.none,
+                                contentPadding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.lg,
+                                  AppSpacing.md,
+                                  AppSpacing.lg,
+                                  AppSpacing.md,
+                                ),
+                                counterStyle: theme.textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: colorScheme.outlineVariant,
+                        ),
+                        // I1: the formatting toolbar closes the field
+                        // container, so with the keyboard open it sticks
+                        // right above it like an accessory bar.
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.xs,
                           ),
                           child: Wrap(
+                            key: const Key('bible_record_format_toolbar'),
                             children: <Widget>[
                               _formatButton(
                                 const Key('record_format_heading'),
@@ -666,136 +868,130 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                             ],
                           ),
                         ),
-                        Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: colorScheme.outlineVariant,
-                        ),
-                        Expanded(
-                          child: TextField(
-                            key: const Key('bible_record_input'),
-                            controller: _body,
-                            focusNode: _bodyFocus,
-                            expands: true,
-                            minLines: null,
-                            maxLines: null,
-                            maxLength: 5000,
-                            textAlignVertical: TextAlignVertical.top,
-                            textInputAction: TextInputAction.newline,
-                            textCapitalization: TextCapitalization.sentences,
-                            onChanged: _handleBodyChanged,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              height: 1.5,
-                            ),
-                            decoration: InputDecoration(
-                              hintText:
-                                  'Первая строка станет заголовком. '
-                                  'Напишите «MF 6 33» и пробел — вставится стих.',
-                              hintMaxLines: 3,
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.fromLTRB(
-                                AppSpacing.lg,
-                                AppSpacing.md,
-                                AppSpacing.lg,
-                                AppSpacing.md,
-                              ),
-                              counterStyle: theme.textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  key: const Key('bible_record_bottom_actions'),
-                  children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        key: const Key('bible_record_folder_input'),
-                        controller: _folder,
-                        maxLength: 100,
-                        textInputAction: TextInputAction.next,
-                        onChanged: _handleChanged,
-                        decoration: pill('Папка', Icons.folder_rounded),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: TextField(
-                        key: const Key('bible_record_tags_input'),
-                        controller: _tags,
-                        maxLength: 200,
-                        textInputAction: TextInputAction.done,
-                        onChanged: (value) {
-                          setState(() {});
-                          _handleChanged(value);
-                        },
-                        decoration: pill('Теги', Icons.sell_rounded),
-                      ),
-                    ),
-                    IconButton(
-                      key: const Key('bible_record_copy_button'),
-                      tooltip: 'Копировать запись',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      icon: const Icon(Icons.copy_all_rounded),
-                      onPressed: _copy,
-                    ),
-                    if (_id != null && widget.onDelete != null)
-                      IconButton(
-                        key: const Key('bible_record_delete_button'),
-                        tooltip: 'Удалить',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        onPressed: _delete,
-                      ),
-                  ],
-                ),
-                if (tagList.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  // One scrollable line keeps the footer height independent
-                  // of how many tags were typed.
-                  SingleChildScrollView(
-                    key: const Key('bible_record_tag_chips'),
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        for (final tag in tagList)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              right: AppSpacing.sm,
+                // I1: the footer collapses while typing in the body with the
+                // keyboard open and returns when the keyboard hides or the
+                // focus moves to the folder/tags fields.
+                AnimatedSize(
+                  key: const Key('bible_record_footer_slot'),
+                  duration: reduceMotion
+                      ? AppMotion.fastEffectsDuration
+                      : AppMotion.defaultSpatialDuration,
+                  curve: reduceMotion
+                      ? AppMotion.fastEffectsCurve
+                      : AppMotion.defaultSpatialCurve,
+                  alignment: Alignment.topCenter,
+                  child: collapseFooter
+                      ? const SizedBox(width: double.infinity)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              key: const Key('bible_record_bottom_actions'),
+                              children: <Widget>[
+                                Expanded(
+                                  child: TextField(
+                                    key: const Key('bible_record_folder_input'),
+                                    controller: _folder,
+                                    maxLength: 100,
+                                    textInputAction: TextInputAction.next,
+                                    onChanged: _handleChanged,
+                                    decoration: pill(
+                                      'Папка',
+                                      Icons.folder_rounded,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: TextField(
+                                    key: const Key('bible_record_tags_input'),
+                                    controller: _tags,
+                                    maxLength: 200,
+                                    textInputAction: TextInputAction.done,
+                                    onChanged: (value) {
+                                      setState(() {});
+                                      _handleChanged(value);
+                                    },
+                                    decoration: pill(
+                                      'Теги',
+                                      Icons.sell_rounded,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  key: const Key('bible_record_copy_button'),
+                                  tooltip: 'Копировать запись',
+                                  constraints: const BoxConstraints(
+                                    minWidth: 48,
+                                    minHeight: 48,
+                                  ),
+                                  icon: const Icon(Icons.copy_all_rounded),
+                                  onPressed: _copy,
+                                ),
+                                if (_id != null && widget.onDelete != null)
+                                  IconButton(
+                                    key: const Key(
+                                      'bible_record_delete_button',
+                                    ),
+                                    tooltip: 'Удалить',
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                    ),
+                                    onPressed: _delete,
+                                  ),
+                              ],
                             ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.md,
-                                vertical: AppSpacing.xs,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.surfaceContainerHigh,
-                                borderRadius: AppRadii.sheetAll,
-                              ),
-                              child: Text(
-                                '#$tag',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
+                            if (tagList.isNotEmpty) ...<Widget>[
+                              const SizedBox(height: AppSpacing.sm),
+                              // One scrollable line keeps the footer height
+                              // independent of how many tags were typed.
+                              SingleChildScrollView(
+                                key: const Key('bible_record_tag_chips'),
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: <Widget>[
+                                    for (final tag in tagList)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: AppSpacing.sm,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.md,
+                                            vertical: AppSpacing.xs,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colorScheme
+                                                .surfaceContainerHigh,
+                                            borderRadius: AppRadii.sheetAll,
+                                          ),
+                                          child: Text(
+                                            '#$tag',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                            ],
+                          ],
+                        ),
+                ),
               ],
             ),
           ),

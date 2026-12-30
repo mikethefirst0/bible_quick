@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
+import 'focus_order.dart';
 import 'typography.dart';
 import 'widgets/empty_state_view.dart';
 import 'widgets/expressive_press.dart';
@@ -20,6 +21,7 @@ import '../domain/models/bookmark.dart';
 import '../domain/models/verse_highlight.dart';
 import '../domain/study_notes_exporter.dart';
 import '../domain/study_notes_importer.dart';
+import '../domain/text_normalizer.dart';
 import '../domain/versification_mapper.dart';
 import 'app_settings_notifier.dart';
 import 'bible_records_notifier.dart';
@@ -36,6 +38,7 @@ import 'widgets/loading_state.dart';
 import 'widgets/responsive_container.dart';
 import 'widgets/recent_passages_bar.dart';
 import 'widgets/record_formatted_text.dart';
+import 'widgets/search_match_text.dart';
 import 'widgets/swipe_action.dart';
 import 'widgets/verse_highlight_sheet.dart';
 import 'widgets/verse_note_dialog.dart';
@@ -452,10 +455,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
   }
 
   void _handleSettingsChanged() {
+    if (!mounted) return;
     final nextTranslation = _activeTranslation;
-    if (nextTranslation != _loadedTranslation && mounted) {
+    final translationChanged = nextTranslation != _loadedTranslation;
+    if (translationChanged) {
       _loadedTranslation = nextTranslation;
-      setState(() {});
+    }
+    // Record cards and the open editor follow the live-links setting, so
+    // rebuild on every settings change, not only on a translation switch.
+    setState(() {});
+    if (translationChanged) {
       _reloadAll();
     }
   }
@@ -983,42 +992,58 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     return DefaultTabController(
       length: 4,
       initialIndex: widget.initialTabIndex.clamp(0, 3),
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Закладки и заметки'),
-          actions: <Widget>[
-            IconButton(
-              key: const Key('export_study_data_button'),
-              tooltip: 'Экспорт и восстановление заметок',
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: const Icon(Icons.ios_share_rounded),
-              onPressed: _openExport,
-            ),
-          ],
-          bottom: const TabBar(
-            key: Key('records_tab_bar'),
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            labelPadding: EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            tabs: <Tab>[
-              Tab(key: Key('tab_bookmarks'), text: 'Закладки'),
-              Tab(key: Key('tab_notes'), text: 'Заметки'),
-              Tab(key: Key('tab_records'), text: 'Записи'),
-              Tab(key: Key('tab_highlights'), text: 'Выделения'),
-            ],
-          ),
-        ),
-        body: SafeArea(
-          child: ResponsiveContainer(
-            maxWidth: 860,
-            child: TabBarView(
-              children: <Widget>[
-                _buildBookmarksTab(colorScheme),
-                _buildNotesTab(theme),
-                _buildRecordsTab(theme),
-                _buildHighlightsTab(theme),
-              ],
+      // Deterministic Tab order: app bar and tabs first, then list content.
+      child: AppFocusTraversalGroup(
+        child: Scaffold(
+          // I1: the record editor owns the whole screen. App bar and tabs are
+          // hidden while it is open, and Scaffold resizes the body above the
+          // keyboard, so the editor spans from the top safe area down to the
+          // keyboard instead of sharing height with the list chrome.
+          appBar: _recordEditorOpen
+              ? null
+              : AppBar(
+                  title: const Text('Закладки и заметки'),
+                  actions: <Widget>[
+                    IconButton(
+                      key: const Key('export_study_data_button'),
+                      tooltip: 'Экспорт и восстановление заметок',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(Icons.ios_share_rounded),
+                      onPressed: _openExport,
+                    ),
+                  ],
+                  bottom: const TabBar(
+                    key: Key('records_tab_bar'),
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    padding: EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                    labelPadding: EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
+                    tabs: <Tab>[
+                      Tab(key: Key('tab_bookmarks'), text: 'Закладки'),
+                      Tab(key: Key('tab_notes'), text: 'Заметки'),
+                      Tab(key: Key('tab_records'), text: 'Записи'),
+                      Tab(key: Key('tab_highlights'), text: 'Выделения'),
+                    ],
+                  ),
+                ),
+          body: SafeArea(
+            child: ResponsiveContainer(
+              maxWidth: 860,
+              child: _recordEditorOpen
+                  ? _buildRecordEditorPage()
+                  : TabBarView(
+                      children: <Widget>[
+                        _buildBookmarksTab(colorScheme),
+                        _buildNotesTab(theme),
+                        _buildRecordsTab(theme),
+                        _buildHighlightsTab(theme),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -1346,9 +1371,16 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       onDelete: _deleteRecordFromEditor,
       onClose: _closeRecordEditor,
       loadPassageText: _loadPassageText,
+      autoVerseText:
+          widget.settingsNotifier?.value.notebookAutoVerseText ?? true,
+      onAutoVerseTextChanged: widget.settingsNotifier?.setNotebookAutoVerseText,
+      liveLinks: widget.settingsNotifier?.value.notebookLiveLinks ?? true,
+      onOpenReference: _openRecordReference,
+      // This context sits above the Scaffold, whose body gets its bottom
+      // viewInsets removed by resizeToAvoidBottomInset.
+      keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
     );
   }
-
 
   PopupMenuItem<BibleRecordSort> _recordSortMenuItem({
     required BibleRecordSort sort,
@@ -1504,27 +1536,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     if (visible.isEmpty && _collapsingRecords.isEmpty) {
       return <Widget>[
         if (hasFilterChips) _buildRecordFilterSliver(folders, tags),
-        SliverFillRemaining(
-          child: _recordSearchQuery.isNotEmpty
-              ? EmptyStateView(
-                  icon: Icons.search_off_rounded,
-                  title: 'Ничего не найдено',
-                  titleKey: const Key('records_search_empty_text'),
-                  message: 'Измените запрос или очистите поиск.',
-                  actionLabel: 'Очистить поиск',
-                  actionKey: const Key('records_search_empty_action'),
-                  onAction: _clearRecordSearch,
-                )
-              : EmptyStateView(
-                  icon: Icons.filter_alt_off_rounded,
-                  title: 'Нет записей по фильтру',
-                  titleKey: const Key('records_filter_empty_text'),
-                  message: 'Выберите другую папку или тег.',
-                  actionLabel: 'Сбросить фильтр',
-                  actionKey: const Key('records_reset_filter_button'),
-                  onAction: () => setState(() => _recordFilter = null),
-                ),
-        ),
+        SliverFillRemaining(child: _buildRecordsEmptyState()),
       ];
     }
 
@@ -1582,6 +1594,67 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
         ),
       ),
     ];
+  }
+
+  Widget _buildRecordsEmptyState() {
+    final filter = _recordFilter;
+    final filterValue = filter?.value.trim() ?? '';
+    if (_recordSearchQuery.isNotEmpty) {
+      if (filter != null) {
+        final isFolder = filter.kind == BibleRecordFilterKind.folder;
+        return EmptyStateView(
+          icon: Icons.search_off_rounded,
+          title: isFolder
+              ? 'В папке «$filterValue» ничего не найдено'
+              : 'С тегом #$filterValue ничего не найдено',
+          titleKey: const Key('records_search_empty_text'),
+          message: isFolder
+              ? 'Измените запрос или очистите поиск — выбранная папка сохранится.'
+              : 'Измените запрос или очистите поиск — выбранный тег сохранится.',
+          actionLabel: 'Очистить поиск',
+          actionKey: const Key('records_search_empty_action'),
+          onAction: _clearRecordSearch,
+        );
+      }
+      return EmptyStateView(
+        icon: Icons.search_off_rounded,
+        title: 'Ничего не найдено',
+        titleKey: const Key('records_search_empty_text'),
+        message: 'Измените запрос или очистите поиск.',
+        actionLabel: 'Очистить поиск',
+        actionKey: const Key('records_search_empty_action'),
+        onAction: _clearRecordSearch,
+      );
+    }
+
+    if (filter != null) {
+      final isFolder = filter.kind == BibleRecordFilterKind.folder;
+      return EmptyStateView(
+        icon: isFolder
+            ? Icons.folder_open_rounded
+            : Icons.filter_alt_off_rounded,
+        title: isFolder
+            ? 'Папка «$filterValue» пуста'
+            : 'Нет записей с тегом #$filterValue',
+        titleKey: const Key('records_filter_empty_text'),
+        message: isFolder
+            ? 'В этой папке пока нет записей. Сбросьте фильтр или добавьте запись в неё.'
+            : 'Сбросьте фильтр или добавьте запись с этим тегом.',
+        actionLabel: 'Сбросить фильтр',
+        actionKey: const Key('records_reset_filter_button'),
+        onAction: () => setState(() => _recordFilter = null),
+      );
+    }
+
+    return EmptyStateView(
+      icon: Icons.filter_alt_off_rounded,
+      title: 'Нет записей по фильтру',
+      titleKey: const Key('records_filter_empty_text'),
+      message: 'Выберите другую папку или тег.',
+      actionLabel: 'Сбросить фильтр',
+      actionKey: const Key('records_reset_filter_button'),
+      onAction: () => setState(() => _recordFilter = null),
+    );
   }
 
   Widget _buildRecordFilterSliver(List<String> folders, List<String> tags) {
@@ -1666,10 +1739,13 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
     );
   }
 
-
   Widget _buildRecordCard(ThemeData theme, BibleRecord record, int recordId) {
     final colorScheme = theme.colorScheme;
     final hasMeta = record.folder.trim().isNotEmpty || record.tags.isNotEmpty;
+    final highlightTokens = _recordSearchQuery.isEmpty
+        ? const <String>[]
+        : tokenizeSearchQuery(_recordSearchQuery);
+    final highlightStyle = searchMatchHighlightStyle(colorScheme);
     return ExpressivePress(
       pressedScale: ExpressivePress.cardScale,
       child: Card(
@@ -1699,8 +1775,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                             !record.text.trim().contains('\n')))
                       Padding(
                         padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                        child: Text(
-                          record.title,
+                        child: buildSearchHighlightedText(
+                          text: record.title,
+                          queryTokens: highlightTokens,
+                          highlightStyle: highlightStyle,
                           key: Key('record_title_$recordId'),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -1716,6 +1794,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                       books: widget.books,
                       style: theme.textTheme.bodyLarge?.copyWith(height: 1.35),
                       referenceKeyPrefix: 'record_ref_$recordId',
+                      interactiveLinks:
+                          widget.settingsNotifier?.value.notebookLiveLinks ??
+                          true,
+                      highlightQuery: _recordSearchQuery,
                       onOpenReference: _openRecordReference,
                     ),
                     if (hasMeta) ...<Widget>[
@@ -1726,16 +1808,35 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
                           if (record.folder.trim().isNotEmpty)
-                            Text(
-                              'Папка: ${record.folder}',
-                              key: Key('record_folder_$recordId'),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
+                            highlightTokens.isEmpty
+                                ? Text(
+                                    'Папка: ${record.folder}',
+                                    key: Key('record_folder_$recordId'),
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  )
+                                : Text.rich(
+                                    TextSpan(
+                                      children: <InlineSpan>[
+                                        const TextSpan(text: 'Папка: '),
+                                        ...buildSearchMatchSpans(
+                                          record.folder,
+                                          highlightTokens,
+                                          highlightStyle,
+                                        ),
+                                      ],
+                                    ),
+                                    key: Key('record_folder_$recordId'),
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
                           for (final tag in record.tags)
-                            Text(
-                              '#$tag',
+                            buildSearchHighlightedText(
+                              text: '#$tag',
+                              queryTokens: highlightTokens,
+                              highlightStyle: highlightStyle,
                               key: Key('record_tag_${recordId}_$tag'),
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: colorScheme.primary,
@@ -2128,4 +2229,3 @@ class _RecordsListSkeleton extends StatelessWidget {
     );
   }
 }
-

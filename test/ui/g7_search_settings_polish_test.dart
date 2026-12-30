@@ -352,11 +352,10 @@ void main() {
 
       final theme = AppTheme.goldLightTheme();
       const headers = <String>[
-        'Перевод Библии',
-        'Тема',
-        'Тема чтения',
-        'Текст и чтение',
-        'Поведение',
+        'Чтение',
+        'Ввод',
+        'Записи',
+        'Оформление',
         'Для опытных',
       ];
       for (final header in headers) {
@@ -375,9 +374,10 @@ void main() {
       final switches = tester.widgetList<SwitchListTile>(
         find.byType(SwitchListTile),
       );
-      expect(switches.length, 8);
+      expect(switches.length, 10);
       for (final tile in switches) {
         expect(tile.contentPadding, EdgeInsets.zero);
+        expect(tile.subtitle, isNotNull);
       }
 
       final titleX = tester
@@ -387,6 +387,8 @@ void main() {
       for (final title in <String>[
         'Тёплый фильтр',
         'Анимации блеска',
+        'Вставлять текст стиха автоматически',
+        'Ссылки на стихи в записях',
         'Автопереход после «:» (400 мс)',
         'Режим для левшей',
         'Тактильный отклик',

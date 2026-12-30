@@ -12,11 +12,14 @@ import 'package:path/path.dart' as p;
 ///
 /// Phone: a compact 360 x 800 dp Android phone (the smallest width the app
 /// targets). Tablet: 800 x 1280 dp portrait — past the 700 dp tablet
-/// breakpoint for centred tablet layouts, below the 860 dp desktop workspace
-/// rail. Goldens are captured at devicePixelRatio 1.0, so the PNG size equals
-/// these logical sizes.
+/// breakpoint, so home uses the two-pane tablet layout, and below the 860 dp
+/// desktop workspace rail. Landscape: 800 x 360 dp — a phone turned on its
+/// side, wide enough for the same two-pane home and the 612 dp reading
+/// measure. Goldens are captured at devicePixelRatio 1.0, so the PNG size
+/// equals these logical sizes.
 const Size kGoldenPhoneSize = Size(360, 800);
 const Size kGoldenTabletSize = Size(800, 1280);
+const Size kGoldenLandscapeSize = Size(800, 360);
 
 const List<String> _robotoFiles = <String>[
   'roboto-regular.ttf',

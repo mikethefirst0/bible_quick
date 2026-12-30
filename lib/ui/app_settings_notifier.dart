@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/bible_repository.dart';
 import '../domain/models/app_settings.dart';
+import '../domain/models/home_verse.dart';
 import 'haptics.dart';
 
 /// [ValueNotifier] synchronizing persisted [AppSettings] with SQLite.
@@ -72,4 +73,26 @@ class AppSettingsNotifier extends ValueNotifier<AppSettings> {
   /// Flips the «Частые» panel; used by its chevron header in the book picker.
   Future<void> toggleFrequentBooksExpanded() =>
       setFrequentBooksExpanded(!value.frequentBooksExpanded);
+
+  /// Turns automatic verse text insertion in the notebook editor on or off.
+  ///
+  /// This is the single source of truth shared by the Settings switch and
+  /// the editor overflow menu.
+  Future<void> setNotebookAutoVerseText(bool enabled) =>
+      update(value.copyWith(notebookAutoVerseText: enabled));
+
+  /// Turns tappable scripture links inside records on or off.
+  ///
+  /// Shared by the Settings switch, record cards and the record editor.
+  Future<void> setNotebookLiveLinks(bool enabled) =>
+      update(value.copyWith(notebookLiveLinks: enabled));
+
+  /// Chooses which verse the home screen card shows.
+  Future<void> setHomeVerseSource(HomeVerseSource source) =>
+      update(value.copyWith(homeVerseSource: source));
+
+  /// Stores or clears (`null`) the favourite verse in canonical NWT
+  /// coordinates.
+  Future<void> setFavouriteVerse(FavouriteVerse? verse) =>
+      update(value.copyWith(favouriteVerse: verse));
 }

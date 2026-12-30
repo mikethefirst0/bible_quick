@@ -250,7 +250,7 @@ void main() {
     // vertical chapter scroll view.
     final scrollable = tester.state<ScrollableState>(
       find.descendant(
-        of: find.byType(SingleChildScrollView),
+        of: find.byKey(const Key('reader_scroll_view')),
         matching: find.byType(Scrollable),
       ).first,
     );

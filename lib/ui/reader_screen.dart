@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -19,6 +20,7 @@ import '../domain/models/book.dart';
 import '../domain/models/bookmark.dart';
 import '../domain/models/footnote.dart';
 import '../domain/models/heading.dart';
+import '../domain/models/home_verse.dart';
 import '../domain/models/verse.dart';
 import '../domain/models/verse_highlight.dart';
 import '../domain/parallel_passages.dart';
@@ -31,6 +33,7 @@ import 'app_settings_notifier.dart';
 import 'app_theme.dart';
 import 'bookmarks_notifier.dart';
 import 'fast_page_route.dart';
+import 'focus_order.dart';
 import 'haptics.dart';
 import 'motion.dart';
 import 'recent_passages_notifier.dart';
@@ -73,6 +76,55 @@ double _verseNumberGutter(
   return maxDigits * scaled * _verseDigitWidthEm + AppSpacing.xs;
 }
 
+/// Centers the chapter header inside the reading column. Keeps the shared
+/// [ResponsiveContainer] wrapper as the tablet-column contract for the screen.
+Widget _readerHeaderContainer({
+  required Widget child,
+  required double maxWidth,
+}) {
+  return ResponsiveContainer(
+    maxWidth: maxWidth,
+    child: SizedBox(width: maxWidth, child: child),
+  );
+}
+
+/// Centers a chapter row inside the reading column while keeping the exact
+/// column geometry the previous single `Column` produced (stretched children,
+/// shrink-wrapped height so the enclosing sliver can size the row). Body rows
+/// skip [ResponsiveContainer] to avoid one extra wrapper per built verse.
+Widget _readerColumnItem({required Widget child, required double maxWidth}) {
+  return Align(
+    alignment: Alignment.topCenter,
+    heightFactor: 1.0,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: SizedBox(width: maxWidth, child: child),
+    ),
+  );
+}
+
+enum _ChapterEntryKind { header, heading, verse }
+
+/// One lazily built row of the reader chapter list.
+class _ChapterEntry {
+  const _ChapterEntry.header()
+    : kind = _ChapterEntryKind.header,
+      verse = null,
+      heading = null;
+
+  const _ChapterEntry.heading(Heading this.heading)
+    : kind = _ChapterEntryKind.heading,
+      verse = null;
+
+  const _ChapterEntry.verse(Verse this.verse)
+    : kind = _ChapterEntryKind.verse,
+      heading = null;
+
+  final _ChapterEntryKind kind;
+  final Verse? verse;
+  final Heading? heading;
+}
+
 /// Chapter reader screen with superscript verse numbers, typography settings,
 /// fading verse highlight, chapter swipe + top/bottom navigation, wakelock,
 /// multi-verse selection, clipboard copy, and long-press verse actions.
@@ -97,6 +149,8 @@ class ReaderScreen extends StatefulWidget {
     this.onPinChapterShortcut,
     this.onToggleBookmark,
     this.isBookmarked,
+    this.onToggleFavouriteVerse,
+    this.isFavouriteVerse,
     this.onEditNote,
     this.noteForVerse,
     this.onHighlightVerse,
@@ -168,6 +222,12 @@ class ReaderScreen extends StatefulWidget {
   /// Optional predicate returning whether [verse] is bookmarked.
   final bool Function(Verse verse)? isBookmarked;
 
+  /// Optional callback toggling the favourite verse for [verse].
+  final Future<void> Function(Verse verse)? onToggleFavouriteVerse;
+
+  /// Optional predicate returning whether [verse] is the favourite verse.
+  final bool Function(Verse verse)? isFavouriteVerse;
+
   /// Optional callback when creating or editing a note for a verse.
   final Future<void> Function(Verse verse)? onEditNote;
 
@@ -211,9 +271,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
   late final VerseSelectionNotifier _selectionNotifier;
   late final ScrollController _scrollController;
   late final ValueNotifier<bool> _highlightActive;
-  final GlobalKey _highlightedVerseKey = GlobalKey();
+  GlobalKey _highlightedVerseKey = GlobalKey();
   Timer? _highlightTimer;
   int _highlightGeneration = 0;
+  int _highlightScrollToken = 0;
+  static const int _maxHighlightSeekSteps = 12;
+  List<_ChapterEntry>? _entriesCache;
   final Map<int, Offset> _activePointers = <int, Offset>{};
   final Map<int, int?> _pointerStartVerses = <int, int?>{};
   final Set<int> _twoFingerPointers = <int>{};
@@ -242,6 +305,21 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final chapterChanged =
         oldWidget.book.id != widget.book.id ||
         oldWidget.chapter != widget.chapter;
+    final contentChanged =
+        chapterChanged ||
+        !identical(oldWidget.verses, widget.verses) ||
+        !identical(oldWidget.headings, widget.headings);
+    if (contentChanged) {
+      _entriesCache = null;
+      _highlightScrollToken++;
+      // Recreate GlobalKeys for new content so lazy sliver children are never
+      // reparented with stale semantics parents when chapters switch.
+      _verseKeys.clear();
+    }
+    if (contentChanged ||
+        oldWidget.highlightedVerse != widget.highlightedVerse) {
+      _highlightedVerseKey = GlobalKey();
+    }
     if (chapterChanged) {
       _selectionNotifier.clear();
       _resetGestureTracking();
@@ -292,23 +370,163 @@ class _ReaderScreenState extends State<ReaderScreen> {
     });
   }
 
+  /// Chapter rows in document order: the large header, section headings and
+  /// verse tiles. Built once per chapter content and reused by the lazy list
+  /// and the highlight scroll seeker.
+  List<_ChapterEntry> get _chapterEntries =>
+      _entriesCache ??= _buildChapterEntries();
+
+  List<_ChapterEntry> _buildChapterEntries() {
+    final entries = <_ChapterEntry>[const _ChapterEntry.header()];
+    final sortedHeadings = List<Heading>.of(widget.headings)
+      ..sort((a, b) {
+        final byVerse = a.afterVerse.compareTo(b.afterVerse);
+        return byVerse != 0 ? byVerse : a.order.compareTo(b.order);
+      });
+    var headingIndex = 0;
+    for (final verse in widget.verses) {
+      while (headingIndex < sortedHeadings.length &&
+          sortedHeadings[headingIndex].afterVerse < verse.verse) {
+        entries.add(_ChapterEntry.heading(sortedHeadings[headingIndex]));
+        headingIndex++;
+      }
+      entries.add(_ChapterEntry.verse(verse));
+    }
+    while (headingIndex < sortedHeadings.length) {
+      entries.add(_ChapterEntry.heading(sortedHeadings[headingIndex]));
+      headingIndex++;
+    }
+    return entries;
+  }
+
   void _scheduleScrollToHighlightedVerse() {
     if (widget.highlightedVerse == null) {
       return;
     }
+    final token = ++_highlightScrollToken;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final targetContext = _highlightedVerseKey.currentContext;
-      if (targetContext != null) {
-        Scrollable.ensureVisible(
-          targetContext,
-          alignment: 0.25,
-          duration: Duration.zero,
-        );
-      }
+      _seekToHighlightedVerse(token, 0);
     });
+  }
+
+  /// Brings [ReaderScreen.highlightedVerse] into view in the lazy chapter
+  /// list. When the tile is already built the scroll lands on the exact
+  /// position; otherwise every frame jumps towards the estimated row offset
+  /// (measured from the currently built verse tiles) until the tile is built,
+  /// then aligns it once. The step count is bounded and the token drops stale
+  /// seeks after the chapter or target changes.
+  void _seekToHighlightedVerse(int token, int step) {
+    if (!mounted || token != _highlightScrollToken) {
+      return;
+    }
+    final targetVerse = widget.highlightedVerse;
+    if (targetVerse == null) {
+      return;
+    }
+    final targetContext = _highlightedVerseKey.currentContext;
+    if (targetContext != null) {
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.25,
+        duration: Duration.zero,
+      );
+      return;
+    }
+    if (step >= _maxHighlightSeekSteps || !_scrollController.hasClients) {
+      return;
+    }
+    final entries = _chapterEntries;
+    var targetIndex = -1;
+    final verseIndexes = <int, int>{};
+    for (var i = 0; i < entries.length; i++) {
+      final verse = entries[i].verse;
+      if (verse == null) {
+        continue;
+      }
+      verseIndexes[verse.verse] = i;
+      if (verse.verse == targetVerse) {
+        targetIndex = i;
+      }
+    }
+    if (targetIndex < 0) {
+      return;
+    }
+    final position = _scrollController.position;
+    RenderBox? scrollBox;
+    int? nearestIndex;
+    double? nearestOffset;
+    int? firstIndex;
+    double? firstOffset;
+    int? lastIndex;
+    double? lastOffset;
+    for (final entry in _verseKeys.entries) {
+      final index = verseIndexes[entry.key];
+      final context = entry.value.currentContext;
+      if (index == null || context == null) {
+        continue;
+      }
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) {
+        continue;
+      }
+      if (scrollBox == null) {
+        final viewport = RenderAbstractViewport.maybeOf(box);
+        final viewportBox = viewport is RenderBox
+            ? viewport as RenderBox
+            : null;
+        if (viewportBox != null &&
+            viewportBox.attached &&
+            viewportBox.hasSize) {
+          scrollBox = viewportBox;
+        }
+      }
+      if (scrollBox == null) {
+        continue;
+      }
+      final scrollTop = scrollBox.localToGlobal(Offset.zero).dy;
+      final leading =
+          position.pixels + box.localToGlobal(Offset.zero).dy - scrollTop;
+      if (firstIndex == null || index < firstIndex) {
+        firstIndex = index;
+        firstOffset = leading;
+      }
+      if (lastIndex == null || index > lastIndex) {
+        lastIndex = index;
+        lastOffset = leading;
+      }
+      if (nearestIndex == null ||
+          (index - targetIndex).abs() < (nearestIndex - targetIndex).abs()) {
+        nearestIndex = index;
+        nearestOffset = leading;
+      }
+    }
+    if (nearestIndex == null || nearestOffset == null) {
+      return;
+    }
+    double averageExtent = 96;
+    if (firstIndex != null &&
+        lastIndex != null &&
+        lastIndex > firstIndex &&
+        firstOffset != null &&
+        lastOffset != null) {
+      final span = (lastOffset - firstOffset) / (lastIndex - firstIndex);
+      if (span > 1) {
+        averageExtent = span;
+      }
+    }
+    final estimatedLeading =
+        nearestOffset + (targetIndex - nearestIndex) * averageExtent;
+    final guess = (estimatedLeading - position.viewportDimension * 0.25).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    if ((guess - position.pixels).abs() < 0.5) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _seekToHighlightedVerse(token, step + 1);
+    });
+    position.jumpTo(guess);
   }
 
   Future<void> _applyWakelock(bool enable) async {
@@ -560,6 +778,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final action = await showVerseActionMenu(
       context,
       referenceTitle: referenceTitle,
+      showFavouriteAction: singleVerse && widget.onToggleFavouriteVerse != null,
+      isFavourite: singleVerse
+          ? (widget.isFavouriteVerse?.call(primaryVerse) ?? false)
+          : false,
       showBookmarkAction: widget.onToggleBookmark != null,
       isBookmarked: widget.isBookmarked?.call(verse) ?? false,
       showNoteAction: singleVerse && widget.onEditNote != null,
@@ -601,6 +823,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         await widget.onAddVersesToRecord?.call(targetVerses);
       case VerseMenuAction.pinChapterShortcut:
         widget.onPinChapterShortcut?.call();
+      case VerseMenuAction.toggleFavourite:
+        await widget.onToggleFavouriteVerse?.call(primaryVerse);
     }
     _selectionNotifier.clear();
   }
@@ -869,6 +1093,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
       lineHeight: widget.settings.lineHeight,
       color: colorScheme.onSurface,
     );
+    final entries = _chapterEntries;
+    final maxVerseDigits = _maxVerseDigits(widget.verses);
 
     return Theme(
       data: theme,
@@ -880,184 +1106,233 @@ class _ReaderScreenState extends State<ReaderScreen> {
           return Focus(
             autofocus: true,
             onKeyEvent: _handleHardwareKeyEvent,
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: _handlePointerDown,
-              onPointerMove: _handlePointerMove,
-              onPointerUp: _handlePointerUp,
-              onPointerCancel: _handlePointerCancel,
-              child: Scaffold(
-                appBar: AppBar(
-                  leading: inSelectionMode
-                      ? IconButton(
-                          key: const Key('clear_selection_button'),
-                          tooltip: 'Снять выделение',
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: _selectionNotifier.clear,
-                        )
-                      : null,
-                  title: inSelectionMode || widget.verses.isEmpty
-                      ? Text(
-                          inSelectionMode
-                              ? 'Выбрано: ${selectedVerses.length}'
-                              : '${widget.book.name} ${widget.chapter}',
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.withTabularFigures,
-                        )
-                      : ReaderCollapsingTitle(
-                          controller: _scrollController,
-                          text: '${widget.book.name} ${widget.chapter}',
-                        ),
-                  bottom: widget.verses.isEmpty
-                      ? null
-                      : ReaderProgressBar(controller: _scrollController),
-                  actions: inSelectionMode
-                      ? <Widget>[
-                          IconButton(
-                            key: const Key('selection_copy_button'),
-                            tooltip: 'Копировать',
+            child: AppFocusTraversalGroup(
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: _handlePointerDown,
+                onPointerMove: _handlePointerMove,
+                onPointerUp: _handlePointerUp,
+                onPointerCancel: _handlePointerCancel,
+                child: Scaffold(
+                  appBar: AppBar(
+                    leading: inSelectionMode
+                        ? IconButton(
+                            key: const Key('clear_selection_button'),
+                            tooltip: 'Снять выделение',
                             constraints: const BoxConstraints(
                               minWidth: 48,
                               minHeight: 48,
                             ),
-                            icon: const Icon(Icons.copy_rounded),
-                            onPressed: () {
-                              final selected = _selectionNotifier
-                                  .selectedVersesFrom(widget.verses);
-                              _copyVerses(selected);
-                            },
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: _selectionNotifier.clear,
+                          )
+                        : null,
+                    title: inSelectionMode || widget.verses.isEmpty
+                        ? Text(
+                            inSelectionMode
+                                ? 'Выбрано: ${selectedVerses.length}'
+                                : '${widget.book.name} ${widget.chapter}',
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                theme.textTheme.titleLarge?.withTabularFigures,
+                          )
+                        : ReaderCollapsingTitle(
+                            controller: _scrollController,
+                            text: '${widget.book.name} ${widget.chapter}',
                           ),
-                        ]
-                      : <Widget>[
-                          if (widget.footnotes.isNotEmpty)
+                    bottom: widget.verses.isEmpty
+                        ? null
+                        : ReaderProgressBar(controller: _scrollController),
+                    actions: inSelectionMode
+                        ? <Widget>[
                             IconButton(
-                              key: const Key('reader_footnotes_button'),
-                              tooltip: 'Сноски главы',
+                              key: const Key('selection_copy_button'),
+                              tooltip: 'Копировать',
                               constraints: const BoxConstraints(
                                 minWidth: 48,
                                 minHeight: 48,
                               ),
-                              icon: const Icon(Icons.notes_rounded),
-                              onPressed: _openChapterFootnotes,
+                              icon: const Icon(Icons.copy_rounded),
+                              onPressed: () {
+                                final selected = _selectionNotifier
+                                    .selectedVersesFrom(widget.verses);
+                                _copyVerses(selected);
+                              },
                             ),
-                          if (widget.activeTranslation != null &&
-                              widget.onToggleTranslation != null)
-                            Tooltip(
-                              message: 'Переключить перевод',
-                              child: ExpressivePress(
-                                pressedScale: ExpressivePress.cardScale,
-                                child: TextButton(
-                                  key: const Key('reader_translation_toggle'),
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(48, 48),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpacing.md,
+                          ]
+                        : <Widget>[
+                            if (widget.footnotes.isNotEmpty)
+                              IconButton(
+                                key: const Key('reader_footnotes_button'),
+                                tooltip: 'Сноски главы',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                icon: const Icon(Icons.notes_rounded),
+                                onPressed: _openChapterFootnotes,
+                              ),
+                            if (widget.activeTranslation != null &&
+                                widget.onToggleTranslation != null)
+                              Tooltip(
+                                message: 'Переключить перевод',
+                                child: ExpressivePress(
+                                  pressedScale: ExpressivePress.cardScale,
+                                  child: TextButton(
+                                    key: const Key('reader_translation_toggle'),
+                                    style: TextButton.styleFrom(
+                                      minimumSize: const Size(48, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.md,
+                                      ),
                                     ),
-                                  ),
-                                  onPressed: widget.onToggleTranslation,
-                                  child: Text(
-                                    widget.activeTranslation!.shortLabel,
-                                    style: theme.textTheme.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onSurfaceVariant,
+                                    onPressed: widget.onToggleTranslation,
+                                    child: Text(
+                                      widget.activeTranslation!.shortLabel,
+                                      semanticsLabel:
+                                          'Переключить перевод: '
+                                          '${widget.activeTranslation!.shortName}',
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          if (widget.onOpenSettings != null)
-                            IconButton(
-                              key: const Key('reader_settings_button'),
-                              tooltip: 'Настройки чтения',
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
+                            if (widget.onOpenSettings != null)
+                              IconButton(
+                                key: const Key('reader_settings_button'),
+                                tooltip: 'Настройки чтения',
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                icon: const Icon(Icons.tune_rounded),
+                                onPressed: widget.onOpenSettings,
                               ),
-                              icon: const Icon(Icons.tune_rounded),
-                              onPressed: widget.onOpenSettings,
-                            ),
-                        ],
-                ),
-                body: WarmFilterOverlay(
-                  enabled: widget.settings.warmFilter,
-                  child: SafeArea(
-                    bottom: widget.verses.isEmpty,
-                    child: ChapterPager(
-                      key: ValueKey<String>(
-                        'reader_pager_${widget.book.id}_${widget.chapter}',
-                      ),
-                      scrollEnabled: !_twoFingerSelectionActive,
-                      onPreviousChapter: widget.onPreviousChapter,
-                      onNextChapter: widget.onNextChapter,
-                      previousPage: widget.onPreviousChapter == null
-                          ? null
-                          : _buildChapterPreview(
-                              chapter: widget.chapter - 1,
-                              verseTextStyle: verseTextStyle,
-                              bottomInset: bottomInset,
-                            ),
-                      nextPage: widget.onNextChapter == null
-                          ? null
-                          : _buildChapterPreview(
-                              chapter: widget.chapter + 1,
-                              verseTextStyle: verseTextStyle,
-                              bottomInset: bottomInset,
-                            ),
-                      currentPage: widget.verses.isEmpty
-                          ? EmptyStateView(
-                              icon: Icons.menu_book_rounded,
-                              title: 'Стихи не найдены',
-                              message: 'В выбранном переводе эта глава пока отсутствует.',
-                              actionLabel: widget.onToggleTranslation != null
-                                  ? 'Переключить перевод'
-                                  : 'Назад',
-                              actionKey: Key(
-                                widget.onToggleTranslation != null
-                                    ? 'empty_chapter_switch_translation_button'
-                                    : 'empty_chapter_back_button',
+                          ],
+                  ),
+                  body: WarmFilterOverlay(
+                    enabled: widget.settings.warmFilter,
+                    child: SafeArea(
+                      bottom: widget.verses.isEmpty,
+                      child: ChapterPager(
+                        key: ValueKey<String>(
+                          'reader_pager_${widget.book.id}_${widget.chapter}',
+                        ),
+                        scrollEnabled: !_twoFingerSelectionActive,
+                        onPreviousChapter: widget.onPreviousChapter,
+                        onNextChapter: widget.onNextChapter,
+                        previousPage: widget.onPreviousChapter == null
+                            ? null
+                            : _buildChapterPreview(
+                                chapter: widget.chapter - 1,
+                                verseTextStyle: verseTextStyle,
+                                bottomInset: bottomInset,
                               ),
-                              onAction:
-                                  widget.onToggleTranslation ??
-                                  () => Navigator.of(context).maybePop(),
-                            )
-                          : ValueListenableBuilder<bool>(
-                              valueListenable: _highlightActive,
-                              builder: (context, highlightActive, _) {
-                                return SingleChildScrollView(
-                                  controller: _scrollController,
-                                  physics: _twoFingerSelectionActive
-                                      ? const NeverScrollableScrollPhysics()
-                                      : null,
-                                  padding: AppSpacing.reader(bottomInset),
-                                  child: ResponsiveContainer(
-                                    maxWidth: columnWidth,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: <Widget>[
-                                        ReaderLargeHeader(
-                                          bookName: widget.book.name,
-                                          chapter: widget.chapter,
-                                          fontFamily:
-                                              widget.settings.fontFamily,
-                                        ),
-                                        ..._buildChapterContent(
-                                          selectedVerses: selectedVerses,
-                                          highlightActive: highlightActive,
-                                          verseTextStyle: verseTextStyle,
-                                          theme: theme,
-                                          colorScheme: colorScheme,
+                        nextPage: widget.onNextChapter == null
+                            ? null
+                            : _buildChapterPreview(
+                                chapter: widget.chapter + 1,
+                                verseTextStyle: verseTextStyle,
+                                bottomInset: bottomInset,
+                              ),
+                        currentPage: widget.verses.isEmpty
+                            ? EmptyStateView(
+                                icon: Icons.menu_book_rounded,
+                                title: 'Стихи не найдены',
+                                message: 'В выбранном переводе эта глава пока отсутствует.',
+                                actionLabel: widget.onToggleTranslation != null
+                                    ? 'Переключить перевод'
+                                    : 'Назад',
+                                actionKey: Key(
+                                  widget.onToggleTranslation != null
+                                      ? 'empty_chapter_switch_translation_button'
+                                      : 'empty_chapter_back_button',
+                                ),
+                                onAction:
+                                    widget.onToggleTranslation ??
+                                    () => Navigator.of(context).maybePop(),
+                              )
+                            : ValueListenableBuilder<bool>(
+                                valueListenable: _highlightActive,
+                                builder: (context, highlightActive, _) {
+                                  return KeyedSubtree(
+                                    key: const Key('reader_scroll_view'),
+                                    child: CustomScrollView(
+                                      controller: _scrollController,
+                                      physics: _twoFingerSelectionActive
+                                          ? const NeverScrollableScrollPhysics()
+                                          : null,
+                                      slivers: <Widget>[
+                                        SliverPadding(
+                                          padding: AppSpacing.reader(
+                                            bottomInset,
+                                          ),
+                                          sliver: SliverList(
+                                            delegate:
+                                                SliverChildBuilderDelegate((
+                                                  context,
+                                                  index,
+                                                ) {
+                                                  final entry = entries[index];
+                                                  final Widget child;
+                                                  switch (entry.kind) {
+                                                    case _ChapterEntryKind
+                                                        .header:
+                                                      child = ReaderLargeHeader(
+                                                        bookName:
+                                                            widget.book.name,
+                                                        chapter: widget.chapter,
+                                                        fontFamily: widget
+                                                            .settings
+                                                            .fontFamily,
+                                                      );
+                                                    case _ChapterEntryKind
+                                                        .heading:
+                                                      child = _buildHeadingItem(
+                                                        entry.heading!,
+                                                        colorScheme,
+                                                      );
+                                                    case _ChapterEntryKind
+                                                        .verse:
+                                                      child = _buildVerseItem(
+                                                        verse: entry.verse!,
+                                                        maxVerseDigits:
+                                                            maxVerseDigits,
+                                                        selectedVerses:
+                                                            selectedVerses,
+                                                        highlightActive:
+                                                            highlightActive,
+                                                        verseTextStyle:
+                                                            verseTextStyle,
+                                                        theme: theme,
+                                                        colorScheme:
+                                                            colorScheme,
+                                                      );
+                                                  }
+                                                  return entry.kind ==
+                                                          _ChapterEntryKind
+                                                              .header
+                                                      ? _readerHeaderContainer(
+                                                          child: child,
+                                                          maxWidth: columnWidth,
+                                                        )
+                                                      : _readerColumnItem(
+                                                          child: child,
+                                                          maxWidth: columnWidth,
+                                                        );
+                                                }, childCount: entries.length),
+                                          ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
+                                  );
+                                },
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -1202,53 +1477,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
       );
     }
     return spans;
-  }
-
-  List<Widget> _buildChapterContent({
-    required Set<int> selectedVerses,
-    required bool highlightActive,
-    required TextStyle verseTextStyle,
-    required ThemeData theme,
-    required ColorScheme colorScheme,
-  }) {
-    final widgets = <Widget>[];
-    final maxVerseDigits = _maxVerseDigits(widget.verses);
-    final sortedHeadings = List<Heading>.of(widget.headings)
-      ..sort((a, b) {
-        final byVerse = a.afterVerse.compareTo(b.afterVerse);
-        return byVerse != 0 ? byVerse : a.order.compareTo(b.order);
-      });
-    var headingIndex = 0;
-
-    void addHeadingsBefore(int verseNumber) {
-      while (headingIndex < sortedHeadings.length &&
-          sortedHeadings[headingIndex].afterVerse < verseNumber) {
-        widgets.add(
-          _buildHeadingItem(sortedHeadings[headingIndex], colorScheme),
-        );
-        headingIndex++;
-      }
-    }
-
-    for (final verse in widget.verses) {
-      addHeadingsBefore(verse.verse);
-      widgets.add(
-        _buildVerseItem(
-          verse: verse,
-          maxVerseDigits: maxVerseDigits,
-          selectedVerses: selectedVerses,
-          highlightActive: highlightActive,
-          verseTextStyle: verseTextStyle,
-          theme: theme,
-          colorScheme: colorScheme,
-        ),
-      );
-    }
-    while (headingIndex < sortedHeadings.length) {
-      widgets.add(_buildHeadingItem(sortedHeadings[headingIndex], colorScheme));
-      headingIndex++;
-    }
-    return widgets;
   }
 
   Widget _buildHeadingItem(Heading heading, ColorScheme colorScheme) {
@@ -1418,6 +1646,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   child: Text(
                                     '${verse.verse}',
                                     key: Key('verse_number_${verse.verse}'),
+                                    semanticsLabel: 'Стих ${verse.verse}',
                                     style: TextStyle(
                                       fontSize: superscriptSize,
                                       fontWeight: FontWeight.w700,
@@ -1510,6 +1739,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           key: Key('verse_bookmarked_icon_${verse.verse}'),
                           size: 16,
                           color: colorScheme.onSurfaceVariant,
+                          semanticLabel: 'Закладка',
                         ),
                       ),
                   ],
@@ -1554,28 +1784,36 @@ class _ChapterPreviewPage extends StatelessWidget {
       maxDigits: _maxVerseDigits(verses ?? const <Verse>[]),
       superscriptSize: superscriptSize,
     );
-    return SingleChildScrollView(
+    final readingWidth = AppTypography.readingWidth(
+      fontSize: settings.fontSize,
+      preferredWidth: settings.readingWidth,
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final header = ReaderLargeHeader(
+      bookName: bookName,
+      chapter: chapter,
+      fontFamily: settings.fontFamily,
+      headerKey: Key('reader_preview_header_$chapter'),
+    );
+    final verseCount = verses?.length ?? 0;
+    return CustomScrollView(
       key: Key('chapter_preview_$chapter'),
       physics: const NeverScrollableScrollPhysics(),
-      padding: AppSpacing.reader(bottomInset),
-      child: ResponsiveContainer(
-        maxWidth: AppTypography.readingWidth(
-          fontSize: settings.fontSize,
-          preferredWidth: settings.readingWidth,
-          textScaler: MediaQuery.textScalerOf(context),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            ReaderLargeHeader(
-              bookName: bookName,
-              chapter: chapter,
-              fontFamily: settings.fontFamily,
-              headerKey: Key('reader_preview_header_$chapter'),
-            ),
-            if (verses != null)
-              for (final verse in verses)
-                Padding(
+      slivers: <Widget>[
+        SliverPadding(
+          padding: AppSpacing.reader(bottomInset),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              if (index == 0) {
+                return _readerHeaderContainer(
+                  child: header,
+                  maxWidth: readingWidth,
+                );
+              }
+              final verse = verses![index - 1];
+              return _readerColumnItem(
+                maxWidth: readingWidth,
+                child: Padding(
                   key: Key('chapter_preview_verse_${chapter}_${verse.verse}'),
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                   child: ConstrainedBox(
@@ -1618,9 +1856,11 @@ class _ChapterPreviewPage extends StatelessWidget {
                     ),
                   ),
                 ),
-          ],
+              );
+            }, childCount: 1 + verseCount),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -1759,10 +1999,11 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
   }
 
   Future<void> _loadInitial() async {
-    await _bookmarksNotifier.load();
-    if (_ownsSettingsNotifier) {
-      await _settingsNotifier.load();
-    }
+    final bookmarksLoad = _bookmarksNotifier.load();
+    final settingsLoad = _ownsSettingsNotifier
+        ? _settingsNotifier.load()
+        : Future<void>.value();
+    await Future.wait<void>(<Future<void>>[bookmarksLoad, settingsLoad]);
     _loadedTranslation = _settingsNotifier.value.translation;
     _highlightsNotifier.setTranslation(_loadedTranslation);
     await _loadChapter(
@@ -2022,6 +2263,41 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
       ..showSnackBar(
         SnackBar(
           content: Text(added ? 'Добавлено в закладки' : 'Закладка удалена'),
+        ),
+      );
+  }
+
+  bool _isFavouriteVerse(Verse verse) {
+    final favourite = _settingsNotifier.value.favouriteVerse;
+    if (favourite == null) {
+      return false;
+    }
+    final canonical = _canonicalCoordinate(verse.chapter, verse.verse);
+    return favourite.bookId == canonical.bookId &&
+        favourite.chapter == canonical.chapter &&
+        favourite.verse == canonical.verse;
+  }
+
+  Future<void> _handleToggleFavouriteVerse(Verse verse) async {
+    final canonical = _canonicalCoordinate(verse.chapter, verse.verse);
+    final target = FavouriteVerse(
+      bookId: canonical.bookId,
+      chapter: canonical.chapter,
+      verse: canonical.verse,
+    );
+    final wasFavourite = _settingsNotifier.value.favouriteVerse == target;
+    await _settingsNotifier.setFavouriteVerse(wasFavourite ? null : target);
+    if (!mounted) {
+      return;
+    }
+    AppHaptics.confirm();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            wasFavourite ? 'Стих убран из любимых' : 'Стих добавлен в любимые',
+          ),
         ),
       );
   }
@@ -2361,6 +2637,8 @@ class _BibleReaderPageState extends State<BibleReaderPage> {
                         );
                       },
                       onToggleBookmark: _handleToggleBookmark,
+                      isFavouriteVerse: _isFavouriteVerse,
+                      onToggleFavouriteVerse: _handleToggleFavouriteVerse,
                       noteForVerse: (verse) {
                         final canonical = _canonicalCoordinate(
                           verse.chapter,

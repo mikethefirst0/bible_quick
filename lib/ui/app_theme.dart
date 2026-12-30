@@ -463,6 +463,152 @@ abstract final class AppBackgroundPattern {
   );
 }
 
+/// Tokens for the calm reading themes (I5): page, raised and control tones,
+/// text, outline and one restrained ink accent. [AppTheme] turns each set into
+/// a full Material 3 theme, so the reader and the theme picker swatches share
+/// one source of truth.
+@immutable
+class ReaderThemeTokens {
+  const ReaderThemeTokens({
+    required this.brightness,
+    required this.base,
+    required this.raised,
+    required this.panel,
+    required this.control,
+    required this.text,
+    required this.textSecondary,
+    required this.outline,
+    required this.outlineVariant,
+    required this.accent,
+    required this.onAccent,
+    required this.accentContainer,
+    required this.onAccentContainer,
+    required this.highlightContainer,
+    required this.onHighlightContainer,
+  });
+
+  /// Scheme brightness of this reading page.
+  final Brightness brightness;
+
+  /// Surface level 0 — the reading page.
+  final Color base;
+
+  /// Surface level 1 — cards, sheets and menus.
+  final Color raised;
+
+  /// Panel tone between [base] and [raised].
+  final Color panel;
+
+  /// Surface level 2 — inputs, keys and chips.
+  final Color control;
+
+  /// Primary verse and heading text.
+  final Color text;
+
+  /// Secondary labels, book names and reference digits.
+  final Color textSecondary;
+
+  /// Outline strokes on the reading page.
+  final Color outline;
+
+  /// Hairline dividers on the reading page.
+  final Color outlineVariant;
+
+  /// Verse numbers, links and selected states.
+  final Color accent;
+
+  /// Text and icons drawn on top of [accent].
+  final Color onAccent;
+
+  /// Tonal container for selected and accent states.
+  final Color accentContainer;
+
+  /// Text and icons drawn on top of [accentContainer].
+  final Color onAccentContainer;
+
+  /// Tonal container for highlighted verses.
+  final Color highlightContainer;
+
+  /// Text drawn on top of [highlightContainer].
+  final Color onHighlightContainer;
+
+  /// «Лён»: neutral warm linen, quieter than sepia.
+  static const ReaderThemeTokens linen = ReaderThemeTokens(
+    brightness: Brightness.light,
+    base: Color(0xFFEDE8DE),
+    raised: Color(0xFFF7F3EB),
+    panel: Color(0xFFF2EDE4),
+    control: Color(0xFFDCD4C6),
+    text: Color(0xFF25231E),
+    textSecondary: Color(0xFF565045),
+    outline: Color(0xFF857B69),
+    outlineVariant: Color(0xFFC9C0AF),
+    accent: Color(0xFF5C4033),
+    onAccent: Color(0xFFFFF8F2),
+    accentContainer: Color(0xFFDDD0BD),
+    onAccentContainer: Color(0xFF33261C),
+    highlightContainer: Color(0xFFD8CEBE),
+    onHighlightContainer: Color(0xFF25231E),
+  );
+
+  /// «Камень»: cool stone grey.
+  static const ReaderThemeTokens stone = ReaderThemeTokens(
+    brightness: Brightness.light,
+    base: Color(0xFFE8E7E3),
+    raised: Color(0xFFF4F3F0),
+    panel: Color(0xFFEEEDE9),
+    control: Color(0xFFD6D4CE),
+    text: Color(0xFF222325),
+    textSecondary: Color(0xFF54565A),
+    outline: Color(0xFF7D8186),
+    outlineVariant: Color(0xFFC2C4C6),
+    accent: Color(0xFF3F5A63),
+    onAccent: Color(0xFFF5FAFB),
+    accentContainer: Color(0xFFCFDDE0),
+    onAccentContainer: Color(0xFF1A2D33),
+    highlightContainer: Color(0xFFD5DCE0),
+    onHighlightContainer: Color(0xFF222325),
+  );
+
+  /// «Ночные чернила»: deep blue-black page.
+  static const ReaderThemeTokens nightInk = ReaderThemeTokens(
+    brightness: Brightness.dark,
+    base: Color(0xFF0E131A),
+    raised: Color(0xFF161D27),
+    panel: Color(0xFF121923),
+    control: Color(0xFF202B3A),
+    text: Color(0xFFE6ECF3),
+    textSecondary: Color(0xFFB6C2D0),
+    outline: Color(0xFF7C8C9E),
+    outlineVariant: Color(0xFF344255),
+    accent: Color(0xFF9DB9D8),
+    onAccent: Color(0xFF0D1A29),
+    accentContainer: Color(0xFF2A3D55),
+    onAccentContainer: Color(0xFFDCE9F8),
+    highlightContainer: Color(0xFF24344A),
+    onHighlightContainer: Color(0xFFE6ECF3),
+  );
+
+  /// «Лес»: deep forest green page.
+  static const ReaderThemeTokens forest = ReaderThemeTokens(
+    brightness: Brightness.dark,
+    base: Color(0xFF0F1712),
+    raised: Color(0xFF17231B),
+    panel: Color(0xFF131D17),
+    control: Color(0xFF223026),
+    text: Color(0xFFE6EEE4),
+    textSecondary: Color(0xFFB8C8B7),
+    outline: Color(0xFF7A927F),
+    outlineVariant: Color(0xFF36483B),
+    accent: Color(0xFFA8C99A),
+    onAccent: Color(0xFF10200F),
+    accentContainer: Color(0xFF2A3E2C),
+    onAccentContainer: Color(0xFFDAEBD5),
+    highlightContainer: Color(0xFF243628),
+    onHighlightContainer: Color(0xFFE6EEE4),
+  );
+}
+
 /// Material 3 themes: Light, Dark, AMOLED, Gold and Silver.
 abstract final class AppTheme {
   static const Color _seedColor = Colors.indigo;
@@ -565,9 +711,7 @@ abstract final class AppTheme {
                 borderRadius: AppRadii.smallAll,
                 border: Border.all(color: scheme.outlineVariant),
               ),
-              textStyle: textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface,
-              ),
+              textStyle: textTheme.bodySmall?.copyWith(color: scheme.onSurface),
             )
           : null,
       popupMenuTheme: PopupMenuThemeData(
@@ -714,6 +858,55 @@ abstract final class AppTheme {
     return _build(scheme, metal: MetalPalette.gold);
   }
 
+  /// Builds a calm reading theme from its token set (I5).
+  static ThemeData _calmReadingTheme(ReaderThemeTokens tokens) {
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: tokens.accent,
+          brightness: tokens.brightness,
+        ).copyWith(
+          primary: tokens.accent,
+          onPrimary: tokens.onAccent,
+          primaryContainer: tokens.accentContainer,
+          onPrimaryContainer: tokens.onAccentContainer,
+          secondary: tokens.textSecondary,
+          secondaryContainer: tokens.highlightContainer,
+          onSecondaryContainer: tokens.onHighlightContainer,
+          surface: tokens.base,
+          onSurface: tokens.text,
+          onSurfaceVariant: tokens.textSecondary,
+          surfaceContainerLowest: tokens.raised,
+          surfaceContainerLow: tokens.raised,
+          surfaceContainer: tokens.panel,
+          surfaceContainerHigh: tokens.control,
+          surfaceContainerHighest: tokens.raised,
+          outline: tokens.outline,
+          outlineVariant: tokens.outlineVariant,
+        );
+    return _build(
+      scheme,
+      surfaces: AppSurfaces(
+        base: tokens.base,
+        raised: tokens.raised,
+        control: tokens.control,
+      ),
+      metal: MetalPalette.gold,
+    );
+  }
+
+  /// «Лён»: neutral warm linen reading page.
+  static ThemeData linenTheme() => _calmReadingTheme(ReaderThemeTokens.linen);
+
+  /// «Камень»: cool stone grey reading page.
+  static ThemeData stoneTheme() => _calmReadingTheme(ReaderThemeTokens.stone);
+
+  /// «Ночные чернила»: deep blue-black reading page.
+  static ThemeData nightInkTheme() =>
+      _calmReadingTheme(ReaderThemeTokens.nightInk);
+
+  /// «Лес»: deep forest green reading page.
+  static ThemeData forestTheme() => _calmReadingTheme(ReaderThemeTokens.forest);
+
   /// Resolves the reader page theme for [mode]; [ReaderThemeMode.auto] keeps
   /// the surrounding application [base] theme.
   static ThemeData resolveReaderTheme(ReaderThemeMode mode, ThemeData base) {
@@ -722,6 +915,10 @@ abstract final class AppTheme {
       ReaderThemeMode.paper => goldLightTheme(),
       ReaderThemeMode.sepia => sepiaTheme(),
       ReaderThemeMode.dark => goldDarkTheme(),
+      ReaderThemeMode.linen => linenTheme(),
+      ReaderThemeMode.stone => stoneTheme(),
+      ReaderThemeMode.nightInk => nightInkTheme(),
+      ReaderThemeMode.forest => forestTheme(),
     };
   }
 
