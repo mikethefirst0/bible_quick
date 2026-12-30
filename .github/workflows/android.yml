@@ -92,5 +92,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Bible Quick ${GITHUB_REF_NAME#v}" --notes "Сборка из CI."
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Bible Quick ${GITHUB_REF_NAME#v}" --notes "Сборка из CI." --latest=false
           gh release upload "$GITHUB_REF_NAME" dist/*.apk --clobber
+          # "latest" drives the README links and the in-app updater: move it only
+          # when all linked files are attached. The last workflow to upload wins.
+          assets=$(gh release view "$GITHUB_REF_NAME" --json assets -q '.assets[].name')
+          missing=""
+          for f in bible_quick-universal.apk bible_quick-arm64-v8a.apk bib_go-Setup.exe bib_go-portable-x64.zip bib_go-web.zip; do
+            grep -Fxq "$f" <<<"$assets" || missing="$missing $f"
+          done
+          if [ -n "$missing" ]; then
+            echo "Not promoting $GITHUB_REF_NAME yet, missing:$missing"
+            exit 0
+          fi
+          # A re-run for an old tag must not replace a newer latest release.
+          latest=$(gh release view --json tagName -q .tagName || true)
+          newest=$(printf '%s\n' "${latest#v}" "${GITHUB_REF_NAME#v}" | sort -V | tail -n1)
+          if [ "$newest" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "Not promoting $GITHUB_REF_NAME: latest $latest is newer"
+            exit 0
+          fi
+          gh release edit "$GITHUB_REF_NAME" --latest

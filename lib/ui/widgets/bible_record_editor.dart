@@ -10,6 +10,7 @@ import '../../domain/input_controller.dart' show ScriptureReference;
 import '../app_theme.dart';
 import '../haptics.dart';
 import '../motion.dart';
+import 'app_surface_motion.dart';
 import 'expressive_press.dart';
 import 'scripture_link_editing_controller.dart';
 import 'scripture_link_tap_region.dart';
@@ -176,6 +177,8 @@ class BibleRecordEditor extends StatefulWidget {
 
 enum _SaveStatus { idle, saving, saved, error }
 
+enum _UnsavedChoice { discard, stay, retry }
+
 class _BibleRecordEditorState extends State<BibleRecordEditor> {
   late final ScriptureLinkEditingController _body;
   late final TextEditingController _folder;
@@ -187,6 +190,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   Future<void>? _inFlight;
   bool _dirty = false;
   bool _disposed = false;
+  bool _closing = false;
   bool _manualSavePending = false;
   String _lastBody = '';
   late bool _autoVerseText;
@@ -302,9 +306,9 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
 
   Future<void> _saveNow() async {
     _debounce?.cancel();
-    final previous = _inFlight;
-    if (previous != null) {
-      await previous;
+    // Another waiter may start a new save first, so wait until none is left.
+    while (_inFlight != null) {
+      await _inFlight;
     }
     if (!_dirty) return;
     final draft = _draft();
@@ -456,9 +460,59 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
     }
   }
 
+  /// Saves pending edits and closes the editor. When saving fails, the editor
+  /// stays open until the user retries or explicitly discards the changes.
   Future<void> _close() async {
-    await _saveNow();
-    if (mounted) widget.onClose();
+    if (_closing) return;
+    _closing = true;
+    try {
+      while (true) {
+        await _saveNow();
+        if (!mounted) return;
+        if (!_dirty) break;
+        // A never saved record that was emptied again has nothing to lose.
+        if (_id == null && _draft().isEmpty) break;
+        // Text changed while the save was running: save it before closing.
+        if (_status != _SaveStatus.error) continue;
+        final choice = await _askUnsavedChoice();
+        if (!mounted) return;
+        if (choice == _UnsavedChoice.retry) continue;
+        if (choice != _UnsavedChoice.discard) return;
+        _debounce?.cancel();
+        _dirty = false;
+        break;
+      }
+      widget.onClose();
+    } finally {
+      _closing = false;
+    }
+  }
+
+  Future<_UnsavedChoice?> _askUnsavedChoice() {
+    return showAppDialog<_UnsavedChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Запись не сохранена'),
+        content: const Text(
+          'Не удалось сохранить изменения. '
+          'Если закрыть запись сейчас, они пропадут.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(_UnsavedChoice.discard),
+            child: const Text('Закрыть без сохранения'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(_UnsavedChoice.stay),
+            child: const Text('Остаться'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(_UnsavedChoice.retry),
+            child: const Text('Повторить'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _delete() async {
@@ -798,7 +852,6 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                               expands: true,
                               minLines: null,
                               maxLines: null,
-                              maxLength: 5000,
                               textAlignVertical: TextAlignVertical.top,
                               textInputAction: TextInputAction.newline,
                               textCapitalization: TextCapitalization.sentences,
@@ -818,10 +871,6 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
                                   AppSpacing.lg,
                                   AppSpacing.md,
                                 ),
-                                counterStyle: theme.textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
                               ),
                             ),
                           ),

@@ -361,7 +361,6 @@ class _BibleRecordDialogState extends State<_BibleRecordDialog> {
               focusNode: _bodyFocus,
               minLines: 12,
               maxLines: null,
-              maxLength: 5000,
               textInputAction: TextInputAction.newline,
               onChanged: _handleChanged,
               decoration: InputDecoration(

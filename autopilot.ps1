@@ -1,6 +1,6 @@
 ﻿param(
-    [string]$Model = "pplx_asi_deepseek_v4_1_flash_1214",
-    [string]$Effort = "high",
+    [string]$Model = "pplx_asi_sonnet_5_6",
+    [string]$Effort = "medium",
     [string]$Project = "VibeProj",
     [string]$TitlePrefix = "bible_quick",
     [int]$MaxFeatures = 10,
@@ -140,12 +140,14 @@ function Invoke-AutoRelease {
     }
 }
 
+$FailCount = @{}
 Log "Autopilot start: model=$Model effort=$Effort features=$StartFeature..$MaxFeatures until $EndTime"
 
 for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
     $open = Get-OpenTasks
     if ($open -eq 0) { Log "Queue empty, done"; break }
     Log "=== Feature $i / $MaxFeatures (open tasks: $open) ==="
+    $taskBefore = (Select-String -Path memory.md -Pattern '^- \[ \] ([A-Z]\d+)' -EA SilentlyContinue | Select-Object -First 1).Matches.Groups[1].Value
     $head = git rev-parse HEAD 2>$null
 
     $ok = Invoke-AgentStep "f$i-implement" "45m" `
@@ -157,6 +159,20 @@ for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
     $newHead = git rev-parse HEAD 2>$null
     if ($newHead -ne $head) { Log "WARNING: unexpected commit during feature $i" }
     else { Log "Feature ${i}: changes left uncommitted" }
+
+    # User rule 30.12: after two stops on the same task, make a new plan.
+    $taskAfter = (Select-String -Path memory.md -Pattern '^- \[ \] ([A-Z]\d+)' -EA SilentlyContinue | Select-Object -First 1).Matches.Groups[1].Value
+    if ($taskBefore -and $taskAfter -eq $taskBefore) {
+        $FailCount[$taskBefore] = 1 + [int]$FailCount[$taskBefore]
+        Log "Task $taskBefore still open after feature $i (stop $($FailCount[$taskBefore]))"
+        if ($FailCount[$taskBefore] -ge 2) {
+            Invoke-AgentStep "f$i-replan" "20m" `
+                ("Р—Р°РґР°С‡Р° $taskBefore РґРІР°Р¶РґС‹ РЅРµ Р·Р°РІРµСЂС€РёР»Р°СЃСЊ. РџСЂРѕС‡РёС‚Р°Р№ memory.md (Р¶СѓСЂРЅР°Р» РїРѕРїС‹С‚РѕРє) Рё git diff. РќР°Р№РґРё РїСЂРёС‡РёРЅСѓ, РїСЂРёРґСѓРјР°Р№ РќРћР’Р«Р™ РїР»Р°РЅ СЃ РґСЂСѓРіРёРј РїРѕРґС…РѕРґРѕРј: " +
+                 "Р»РёР±Рѕ Р·Р°РјРµРЅРё СЃС‚СЂРѕРєСѓ Р·Р°РґР°С‡Рё РЅР° 2-4 РјРµРЅСЊС€РёРµ РїРѕРґР·Р°РґР°С‡Рё (${taskBefore}a, ${taskBefore}b ...) РІ РѕС‡РµСЂРµРґРё memory.md, Р»РёР±Рѕ, РµСЃР»Рё Р·Р°РґР°С‡Р° РЅРµРІС‹РїРѕР»РЅРёРјР° Р±РµР· РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ, РїРѕРјРµС‚СЊ РµС‘ СЃР»РѕРІРѕРј Р‘Р›РћРљР•Р  СЃ РѕР±СЉСЏСЃРЅРµРЅРёРµРј. " +
+                 "Р—Р°РїРёС€Рё РЅРѕРІС‹Р№ РїР»Р°РЅ Рё РїСЂРёС‡РёРЅСѓ РІ memory.md. РљРѕРґ РЅРµ РјРµРЅСЏР№ Рё РЅРµ РєРѕРјРјРёС‚СЊ.") | Out-Null
+            $FailCount[$taskBefore] = 0
+        }
+    }
     # User rule 29.12: after all H tasks -> local arm64 install only (no GitHub);
     # GitHub release only once all G tasks are done.
     if (-not (Test-Path $LocalFlag) -and (Get-OpenOf 'H') -eq 0 -and (Get-DoneOf 'H') -gt 0) { Invoke-LocalInstall }

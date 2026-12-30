@@ -129,7 +129,7 @@ jobs:
         run: |
           $tag = '${{ github.ref_name }}'
           gh release view $tag *> $null
-          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Bible Quick $($tag.TrimStart('v'))" --notes 'CI build.' }
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Bible Quick $($tag.TrimStart('v'))" --notes 'CI build.' --latest=false }
           # Version-less copies keep README links (releases/latest/download/...) stable.
           $inst = 'build\windows\installer'
           Get-ChildItem $inst -Filter 'bib_go-Setup-*.exe' | Select-Object -First 1 | Copy-Item -Destination "$inst\bib_go-Setup.exe"
@@ -138,3 +138,21 @@ jobs:
           $files = @(Get-ChildItem build\windows\installer\* -Include *.exe,*.msi,*.zip) + @(Get-ChildItem build\windows -Recurse -Filter *.msix)
           gh release upload $tag @($files.FullName) --clobber
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # "latest" drives the README links and the in-app updater: move it only
+          # when all linked files are attached. The last workflow to upload wins.
+          $assets = @(gh release view $tag --json assets -q '.assets[].name')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $required = 'bible_quick-universal.apk', 'bible_quick-arm64-v8a.apk', 'bib_go-Setup.exe', 'bib_go-portable-x64.zip', 'bib_go-web.zip'
+          $missing = @($required | Where-Object { $assets -notcontains $_ })
+          if ($missing) {
+            Write-Host "Not promoting $tag yet, missing: $($missing -join ' ')"
+            exit 0
+          }
+          # A re-run for an old tag must not replace a newer latest release.
+          $latest = gh release view --json tagName -q .tagName
+          if ($latest -and [version]$latest.TrimStart('v') -gt [version]$tag.TrimStart('v')) {
+            Write-Host "Not promoting ${tag}: latest $latest is newer"
+            exit 0
+          }
+          gh release edit $tag --latest
+          exit $LASTEXITCODE

@@ -179,6 +179,9 @@
 - [x] I8 (выполнено 30.12.2026, не закоммичено — коммиты запрещены; см. запись «30.12.2026 — I8: компактная сетка книг (выполнено)»; user 30.12 00:12, priority): Book picker grid (list mode) compact layout - Acts must not sit alone on its own row: place it in the Gospels row as the 5th tile with a small extra gap before it (keeps its own History colour). Revelation must not take its own row either: put it at the end of the last General letters row (with a small gap) or the row it fits on; same idea for any group of 1 that would leave a lone row. Colour groups and order unchanged. Tests: Acts on the same row as John, Revelation not alone on a row, at 360 dp and tablet widths.
 - [x] I5 (выполнено 30.12.2026, не закоммичено — коммиты запрещены; см. запись «30.12.2026 — I5: спокойные темы чтения (выполнено)»): More restrained reading themes: add 4-5 calm themes (e.g. Paper, Linen/sepia, Stone grey, Night ink, Deep forest dark) built from tokens, all text contrast >= 4.5, verse/serif readable; preview swatches in theme picker. Tests + goldens.
 - [x] I6 (выполнено 30.12.2026, не закоммичено — коммиты запрещены; см. запись «30.12.2026 — I6: аудит недоделанных функций (выполнено)») (user 29.12 "доделай недоделанные функции"): Audit memory.md, docs/SPEC.md and the code for unfinished features (TODO/FIXME, disabled/stub buttons, settings without effect, half-done tasks marked partial, the H3-style misses). List them in memory.md, then finish each small one; for big ones write a follow-up task line. Tests.
+- [x] K1 (30.12.2026, не закоммичено; см. запись «30.12.2026 — K1: выполнено»): Execute plans/001-record-editor-no-text-loss.md exactly as written (read the whole plan first; honor its STOP conditions; update plans/README.md).
+- [x] K2 (30.12.2026, не закоммичено; см. запись «30.12.2026 — K2: выполнено»): Execute plans/002-release-script-survives-failures.md exactly as written. Never push, tag or publish; use only -DryRun.
+- [x] K3 (выполнено 30.12.2026, не закоммичено): Execute plans/003-latest-release-only-when-complete.md exactly as written, only after K2 is done. Never push, tag or publish.
 - [ ] I7 (проверено 30.12.2026: golden-эталоны актуальны, 15/15 проходят; скриншоты README ждут подключённый телефон — HA228AJF под защищённым замком (keyguard не снимается без PIN), см. записи «30.12.2026 — I7: golden-эталоны и скриншоты README (блокер)» и «30.12.2026 — J6: golden-аудит экранов (блокер телефона)»; docs/screenshots/v1812_*.png не обновлены): Refresh goldens and README screenshots (docs/screenshots/v1812_*.png via adb screencap from a connected phone if available) after I1-I6.
 - [x] I9 (выполнено 30.12.2026, не закоммичено — коммиты запрещены; см. запись «30.12.2026 — I9: appUpdateInfo в Windows-раннере (выполнено)»; из аудита I6, большое): Windows-раннер не отвечает на канал `com.example.bible_quick/android_launcher` (метод `appUpdateInfo`), поэтому на Windows экран «О приложении» скрывает номер установленной версии (на Android версия берётся из `MainActivity`, на вебе скрыта осознанно). Добавить обработчик `appUpdateInfo` в `windows/runner` с версией из сборки (pubspec/CMake) или другой источник версии; тест.
   - План I9 (30.12.2026): (1) в `windows/runner/flutter_window.cpp`/`.h` зарегистрировать `flutter::MethodChannel` на `com.example.bible_quick/android_launcher` с обработчиком `appUpdateInfo` → `{versionName: FLUTTER_VERSION}`, прочие методы — `NotImplemented`, снимать обработчик в `OnDestroy`; (2) `FLUTTER_VERSION` уже передаётся из `pubspec.yaml` через `windows/runner/CMakeLists.txt` (`FLUTTER_VERSION="${FLUTTER_VERSION}"`), новых зависимостей нет; (3) guard-тест: канал/метод/ключ `versionName`/`FLUTTER_VERSION` есть в раннере, CMake задаёт `FLUTTER_VERSION`, `resolveAboutVersion` с моком канала возвращает версию; (4) `dart analyze`, `flutter test`, `flutter build apk --debug --target-platform android-arm64` и, при наличии VS-тулчейна, `flutter build windows --debug`.
@@ -1224,3 +1227,64 @@
 - Проверка 30.12.2026 (verify-шаг, логи в `build/`, вне git): `dart analyze` (`build/j59_analyze.log`) → `Analyzing bible_quick...` / `No issues found!`, код выхода 0; полный `flutter test --reporter compact` (`build/j59_full_test.log`) → `02:27 +873: All tests passed!`, код выхода 0 (включая все 15 golden); `flutter build apk --debug --target-platform android-arm64` (`build/j59_apk_debug.log`) → `Running Gradle task 'assembleDebug'... 24,1s`, `✓ Built build\app\outputs\flutter-apk\app-debug.apk`, код выхода 0 (APK 163 645 828 байт; Gradle переиспользовал up-to-date пакет, метка 30.12.2026 03:16:26).
 - Файлы: только `memory.md`. Коммитов, push, тегов и релизов нет.
 - Следующий шаг: незаблокированных задач в очереди нет; для закрытия I7 и J6 нужен разблокированный телефон (снять PIN), затем снять скриншоты через adb, обновить `docs/screenshots/v1812_*.png` и подтвердить goldens.
+
+### 30.12.2026 — K1: редактор записей не теряет текст (план)
+
+- План по plans/001-record-editor-no-text-loss.md: drift-check пройден (ветка feat/tactile-ui). (1) падающие тесты test/ui/record_editor_text_safety_test.dart (6 случаев); (2) убрать maxLength: 5000 у поля текста в редакторе и диалоге; (3) _close при ошибке сохранения показывает диалог «Запись не сохранена»; (4) dart analyze, flutter test, debug arm64 APK; статус в plans/README.md.
+
+### 30.12.2026 — K1: выполнено
+
+- Убран `maxLength: 5000` у текста записи (редактор и диалог). При ошибке сохранения `_close` показывает диалог «Запись не сохранена» (`showAppDialog`): «Закрыть без сохранения» / «Остаться» / «Повторить».
+- Сверх плана: новая ни разу не сохранённая запись, снова ставшая пустой, закрывается без предупреждения.
+- Файлы: `lib/ui/widgets/bible_record_editor.dart`, `bible_record_dialog.dart`, `test/ui/record_editor_text_safety_test.dart` (8 тестов), `plans/README.md`.
+- Проверки: `dart analyze` — No issues found; `flutter test` — 881 пройдено; `flutter build apk --debug --target-platform android-arm64` — успешно (`build/k1_full_test.log`, `build/k1_apk_debug.log`).
+- Остаточные риски вне рамок плана (не исправлялись): (1) внешнее открытие стиха (`lib/main.dart`, `popUntil`) снимает редактор в обход диалога, остаётся только сохранение из `dispose()`; (2) если в `dispose()` уже идёт сохранение, `_saveNow` читает контроллеры после их `dispose`, и последние правки могут не сохраниться.
+- Следующий шаг: K2 (plans/002-release-script-survives-failures.md), только `-DryRun`.
+
+### 30.12.2026 — K1: verify-шаг (найдена и исправлена гонка сохранения)
+
+- Ошибка: при пересекающихся сохранениях «Назад» не ждал последнее и закрывал редактор; при сбое текст терялся без предупреждения. То же с текстом, набранным во время закрытия (сохранялся только из `dispose()`).
+- Исправление (`lib/ui/widgets/bible_record_editor.dart`): `_saveNow` ждёт все незавершённые сохранения (`while`), `_close` досохраняет изменения, появившиеся во время записи. После сбоя чужого сохранения `_close` один раз повторяет его и только потом показывает диалог.
+- Тесты: +3 в `test/ui/record_editor_text_safety_test.dart` (всего 11); два из них падали до исправления.
+- Остаточный риск (2) из записи «K1: выполнено» не подтвердился: тест удаления редактора во время сохранения проходит и без правок. Риск (1) (`popUntil` в `lib/main.dart`) остаётся.
+- Проверки: `dart analyze` — No issues found; `flutter test` — 884 пройдено; `flutter build apk --debug --target-platform android-arm64` — успешно (`build/k1v_*.log`). Коммитов, push, тегов и релизов нет.
+- Следующий шаг: K2 (plans/002-release-script-survives-failures.md), только `-DryRun`.
+
+### 30.12.2026 — K2: скрипт релиза (план)
+
+- По plans/002-release-script-survives-failures.md: drift-check пройден (HEAD 155d568). Правки только tools/release.ps1: (1) Run с локальным ErrorActionPreference=Continue, то же для gh; (2) вывод проверок в .autopilot/release_analyze.log и release_test.log; (3) try/catch от checkout master до push с возвратом на ветку; (4) -DryRun. Проверки: синтаксис, scratch-проверка stderr, dry run, dart analyze, flutter test.
+
+### 30.12.2026 — K2: выполнено
+
+- tools/release.ps1: stderr нативных команд не роняет Run/gh; вывод проверок в .autopilot/release_analyze.log и release_test.log, при падении тестов строки ошибок попадают в release.log; при сбое до push удаляется свой тег, master откатывается, возврат на ветку; добавлен -DryRun.
+- Отклонения от плана: возврат на ветку и reset перенесены до вызовов gh (иначе сбой gh оставлял репозиторий на master); если на master были непушенные коммиты, откат идёт к прежнему SHA, а не к origin/master.
+- Проверки: синтаксис 0, BOM на месте; dry run exit 0, статус/ветка/теги не изменились, dart analyze — No issues found, flutter test — 884 пройдено; симуляция во временном репозитории с заглушками (падение тестов, отклонённый push, непушенный коммит в master, сбой gh). Настоящих push/тегов/релизов не было. APK не пересобирался: код приложения не менялся.
+- Следующий шаг: K3 (plans/003-latest-release-only-when-complete.md). Учесть: блок gh теперь после возврата на ветку.
+
+### 30.12.2026 — K2: verify-шаг (выполнено)
+
+- Найдено: сбой `gh` или `dart analyze` не попадал в `release.log`. Исправлено: `trap` в `tools/release.ps1` пишет `Stopped: <причина>`; код выхода остаётся 1.
+- Сценарии во временном репозитории с заглушками: dry run, падение тестов, отклонённый push, сбой `gh`, сбой analyze, успешный релиз; `resolve_phone.ps1` — USB, mDNS, уже подключённый, недоступный. Всё как ожидалось.
+- Проверки: `dart analyze` — No issues found; `flutter test` — 884 пройдено; `flutter build apk --debug --target-platform android-arm64` — успешно (`build/k2v_*.log`). K2 остаётся `[x]`. Коммитов, push, тегов и релизов нет.
+- Не исправлено (вне K2, `autopilot.ps1` не трогал): текст запроса в шаге `f$i-replan` записан в битой кодировке (двойное UTF-8), агент получит нечитаемую инструкцию.
+- Не исправлено: `release.ps1` по умолчанию ставит и на HA228AJF, в том числе по Wi-Fi; по правилу 30.12 беспроводная отладка — только для 2602BPC18G.
+- Следующий шаг: K3.
+
+### 30.12.2026 — K3: latest только для полного релиза (план)
+
+- По plans/003-latest-release-only-when-complete.md: (1) `--latest=false` в трёх `gh release create`; (2) в обоих workflow после загрузки повышать релиз до latest только при всех 5 файлах и если он не старше текущего latest; (3) предупреждение в tools/release.ps1 о незавершённом прошлом релизе; (4) локальная проверка логики, dry run, dart analyze, flutter test. autopilot.ps1 не трогать; коммитов и релизов не делать.
+
+### 30.12.2026 — K3: выполнено
+
+- Все три `gh release create` (tools/release.ps1, android.yml, windows_release.yml) с `--latest=false`. Оба workflow после загрузки делают релиз latest только при всех 5 файлах из README и если текущий latest не новее. release.ps1 в начале предупреждает, если прошлый релиз не стал latest (или latest не прочитался), и не останавливается.
+- Проверки: блоки повышения из обоих workflow прогнаны с заглушкой gh (pwsh и Git Bash): v1.8.14 — повышение, v1.8.13 — пропуск (нет bib_go-*), 1.8.9 старше 1.8.14 — пропуск. Dry run exit 0, статус git не изменился, предупреждения нет; `dart analyze` — No issues found; `flutter test` — 884 пройдено; debug arm64 APK собран. YAML парсером не проверялся (Python нет).
+- Окончательная проверка — следующий настоящий релиз: убедиться, что он стал latest после обоих workflow. Если workflow упал, README и обновление в приложении остаются на прошлой версии; перезапустить его.
+- Следующий шаг: незаблокированных задач нет (I7, J6 ждут телефон для скриншотов).
+
+### 30.12.2026 — K3: verify-шаг (выполнено)
+
+- Проверен дифф: ошибок в K3 не найдено. Блоки повышения до latest, вырезанные из обоих workflow, прогнаны с заглушкой gh (PowerShell 5.1 и Git Bash): полный новый релиз, тот же тег, перезапуск старого тега, 1.8.14 поверх 1.8.9, latest не прочитался, только версионные имена APK, нет одного файла — всё как ожидалось.
+- Тесты: новый `test/release_config_test.dart` (2): все файлы из ссылок README входят в списки обоих workflow; все `gh release create` идут с `--latest=false`.
+- Проверки: `dart analyze` — No issues found; `flutter test` — 886 пройдено; `flutter build apk --debug --target-platform android-arm64` — успешно (`build/k3v_*.log`). K3 остаётся `[x]`. Коммитов, push, тегов и релизов нет.
+- I7, J6 остаются `[ ]`: нужны скриншоты с телефона. 30.12 по Wi-Fi виден только TB375FC, а беспроводная отладка разрешена лишь для 2602BPC18G, поэтому устройство не использовалось.
+- Следующий шаг: незаблокированных задач нет.
