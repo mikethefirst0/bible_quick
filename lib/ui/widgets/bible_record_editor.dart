@@ -171,6 +171,23 @@ class BibleRecordEditor extends StatefulWidget {
   /// Debounce before an automatic save.
   final Duration saveDelay;
 
+  /// Saves pending edits in any open [BibleRecordEditor] instances before a
+  /// forced navigation (such as opening a verse from a shortcut or widget).
+  ///
+  /// When saving fails, the existing unsaved-changes dialog is shown. Returns
+  /// `false` if the user chose to stay (or dismissed the dialog), so the
+  /// caller must keep the editor open.
+  static Future<bool> confirmCloseActiveEditors() async {
+    for (final state in List<_BibleRecordEditorState>.of(
+      _BibleRecordEditorState._activeStates,
+    )) {
+      if (!state.mounted || state._disposed) continue;
+      final canClose = await state._confirmSaveAndAllowClose();
+      if (!canClose) return false;
+    }
+    return true;
+  }
+
   @override
   State<BibleRecordEditor> createState() => _BibleRecordEditorState();
 }
@@ -199,9 +216,13 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
 
   static final RegExp _quotedTail = RegExp(r'^\s*«');
 
+  static final List<_BibleRecordEditorState> _activeStates =
+      <_BibleRecordEditorState>[];
+
   @override
   void initState() {
     super.initState();
+    _activeStates.add(this);
     final record = widget.record;
     _id = record?.id;
     _body = ScriptureLinkEditingController(
@@ -255,6 +276,7 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   @override
   void dispose() {
     _disposed = true;
+    _activeStates.remove(this);
     _debounce?.cancel();
     if (_dirty) {
       unawaited(_saveNow());
@@ -463,26 +485,34 @@ class _BibleRecordEditorState extends State<BibleRecordEditor> {
   /// Saves pending edits and closes the editor. When saving fails, the editor
   /// stays open until the user retries or explicitly discards the changes.
   Future<void> _close() async {
-    if (_closing) return;
+    final canClose = await _confirmSaveAndAllowClose();
+    if (canClose && mounted) {
+      widget.onClose();
+    }
+  }
+
+  /// Flushes pending edits and shows the unsaved-changes dialog on failure.
+  /// Returns `true` when it is safe to leave the editor.
+  Future<bool> _confirmSaveAndAllowClose() async {
+    if (_closing) return false;
     _closing = true;
     try {
       while (true) {
         await _saveNow();
-        if (!mounted) return;
-        if (!_dirty) break;
+        if (!mounted || _disposed) return true;
+        if (!_dirty) return true;
         // A never saved record that was emptied again has nothing to lose.
-        if (_id == null && _draft().isEmpty) break;
+        if (_id == null && _draft().isEmpty) return true;
         // Text changed while the save was running: save it before closing.
         if (_status != _SaveStatus.error) continue;
         final choice = await _askUnsavedChoice();
-        if (!mounted) return;
+        if (!mounted || _disposed) return true;
         if (choice == _UnsavedChoice.retry) continue;
-        if (choice != _UnsavedChoice.discard) return;
+        if (choice != _UnsavedChoice.discard) return false;
         _debounce?.cancel();
         _dirty = false;
-        break;
+        return true;
       }
-      widget.onClose();
     } finally {
       _closing = false;
     }

@@ -59,7 +59,6 @@ void main() {
         home: QuickInputScreen(
           books: books,
           onOpenReference: withActions ? (_) {} : null,
-          onToggleBookGrid: withActions ? () {} : null,
         ),
       ),
     );
@@ -217,7 +216,7 @@ void main() {
     }
   });
 
-  testWidgets('G3: clipboard and grid icons centre on the title line', (
+  testWidgets('G3: clipboard icon centres on the title line', (
     tester,
   ) async {
     await pumpHome(tester);
@@ -229,31 +228,23 @@ void main() {
       _pasteKey,
       Icons.content_paste_go_rounded,
     );
-    final double gridCenter = iconCenterY(
-      tester,
-      _gridKey,
-      Icons.apps_rounded,
-    );
 
     expect(pasteCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
-    expect(gridCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
-    // Centred, not riding the alphabetic baseline (which sat the icons low).
+    // Centred, not riding the alphabetic baseline (which sat the icon low).
     expect((lineCenter - baseline).abs(), greaterThan(0.5));
+    // Mode toggle button lives only in Settings.
+    expect(find.byKey(_gridKey), findsNothing);
 
-    // The actions live on the title line, to the right of the placeholder.
+    // The action lives on the title line, to the right of the placeholder.
     final Rect titleRect = tester.getRect(find.byKey(_displayKey));
     final Rect pasteRect = tester.getRect(find.byKey(_pasteKey));
-    final Rect gridRect = tester.getRect(find.byKey(_gridKey));
     expect(pasteRect.left, greaterThanOrEqualTo(titleRect.right));
-    expect(gridRect.left, greaterThanOrEqualTo(pasteRect.right));
     expect(pasteCenter, greaterThan(titleRect.top));
     expect(pasteCenter, lessThan(titleRect.bottom));
 
-    // Touch targets stay at least 48 dp even though they ride the title row.
+    // Touch target stays at least 48 dp even though it rides the title row.
     expect(pasteRect.width, greaterThanOrEqualTo(48));
     expect(pasteRect.height, greaterThanOrEqualTo(48));
-    expect(gridRect.width, greaterThanOrEqualTo(48));
-    expect(gridRect.height, greaterThanOrEqualTo(48));
   });
 
   testWidgets('G3: clear icon replaces the idle actions and centres on the line', (

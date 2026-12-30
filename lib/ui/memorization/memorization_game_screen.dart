@@ -346,6 +346,24 @@ class _MemorizationGameScreenState extends State<MemorizationGameScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   LinearProgressIndicator(value: progressValue),
+                  if (state.saveErrorMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                        AppSpacing.lg,
+                        0,
+                      ),
+                      child: Text(
+                        state.saveErrorMessage!,
+                        key: const Key('memorization_save_error'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _verseScrollController,

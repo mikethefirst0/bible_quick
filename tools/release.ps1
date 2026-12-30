@@ -102,6 +102,10 @@ $notesPath = ".autopilot\notes_$tag.md"
 
 # 4-5. Solo flow (user decision 30.12): checks already ran locally; no PR and no
 # waiting for remote CI. Squash the branch into master locally, tag, push, release.
+$dups = @(git status --porcelain | Where-Object { $_ -match '^\?\? ' -and $_ -match ' \(2\)' })
+if ($dups.Count -gt 0) {
+    throw "Untracked duplicate files found ($($dups.Count)); clean them before releasing."
+}
 Run "add" { git add -A }
 Run "commit" { git commit -q -m "release: $tag" }
 Run "fetch" { git fetch -q origin }

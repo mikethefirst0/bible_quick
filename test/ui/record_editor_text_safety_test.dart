@@ -308,4 +308,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('L1: external navigation with failed save keeps editor and text', (
+    tester,
+  ) async {
+    var closed = 0;
+    await pumpEditor(
+      tester,
+      onSave: (draft, id) async => throw StateError('disk full'),
+      onClose: () => closed++,
+    );
+    await tester.enterText(input, 'Несохранённый текст');
+
+    final future = BibleRecordEditor.confirmCloseActiveEditors();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Запись не сохранена'), findsOneWidget);
+    await tester.tap(find.text('Остаться'));
+    await tester.pumpAndSettle();
+
+    expect(await future, isFalse);
+    expect(closed, 0);
+    expect(inputText(tester), 'Несохранённый текст');
+  });
+
+  testWidgets('L1: external navigation waits for save and allows leaving', (
+    tester,
+  ) async {
+    final texts = <String>[];
+    final save = Completer<BibleRecord>();
+    await pumpEditor(
+      tester,
+      onSave: (draft, id) {
+        texts.add(draft.text);
+        return save.future;
+      },
+      onClose: () {},
+    );
+    await tester.enterText(input, 'Важная заметка');
+
+    final future = BibleRecordEditor.confirmCloseActiveEditors();
+    await tester.pump();
+    expect(texts, <String>['Важная заметка']);
+
+    save.complete(
+      const BibleRecord(id: 42, text: 'Важная заметка', updatedAt: 1000),
+    );
+    await tester.pumpAndSettle();
+
+    expect(await future, isTrue);
+    expect(find.text('Запись не сохранена'), findsNothing);
+  });
 }

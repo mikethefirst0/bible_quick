@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -48,43 +49,57 @@ class QrTransferScreen extends StatelessWidget {
   final bool allowEpubSending;
 
   Future<void> _sendData(BuildContext context) async {
-    final json = await buildData!();
-    if (!context.mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => QrSendScreen(
-          title: 'Передача записей',
-          payload: QrPayload(
-            kind: QrPayloadKind.data,
-            name: 'bible_quick_backup.json',
-            bytes: Uint8List.fromList(utf8.encode(json)),
+    try {
+      final json = await buildData!();
+      if (!context.mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => QrSendScreen(
+            title: 'Передача записей',
+            payload: QrPayload(
+              kind: QrPayloadKind.data,
+              name: 'bible_quick_backup.json',
+              bytes: Uint8List.fromList(utf8.encode(json)),
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось подготовить данные: $error')),
+      );
+    }
   }
 
   Future<void> _sendEpub(BuildContext context) async {
-    final file = await defaultPickEpubFile();
-    if (file == null) return;
-    final bytes =
-        file.bytes ??
-        (file.path == null
-            ? null
-            : Uint8List.fromList(await readLocalFileBytes(file.path!)));
-    if (bytes == null || !context.mounted) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => QrSendScreen(
-          title: 'Передача EPUB',
-          payload: QrPayload(
-            kind: QrPayloadKind.epub,
-            name: file.name,
-            bytes: bytes,
+    try {
+      final file = await defaultPickEpubFile();
+      if (file == null) return;
+      final bytes =
+          file.bytes ??
+          (file.path == null
+              ? null
+              : Uint8List.fromList(await readLocalFileBytes(file.path!)));
+      if (bytes == null || !context.mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => QrSendScreen(
+            title: 'Передача EPUB',
+            payload: QrPayload(
+              kind: QrPayloadKind.epub,
+              name: file.name,
+              bytes: bytes,
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось прочитать файл: $error')),
+      );
+    }
   }
 
   Future<void> _receive(BuildContext context) {
@@ -185,7 +200,8 @@ class QrSendScreen extends StatefulWidget {
 
 class _QrSendScreenState extends State<QrSendScreen> {
   static const List<double> _speeds = <double>[4, 8, 12];
-  late final List<String> _frames;
+  List<String>? _frames;
+  String? _encodeError;
   Timer? _timer;
   int _index = 0;
   int _speed = 1;
@@ -193,24 +209,40 @@ class _QrSendScreenState extends State<QrSendScreen> {
   @override
   void initState() {
     super.initState();
-    _frames = encodeQrFrames(widget.payload);
-    unawaited(WakelockPlus.enable());
-    _start();
+    unawaited(WakelockPlus.enable().catchError((_) {}));
+    unawaited(_prepareFrames());
+  }
+
+  Future<void> _prepareFrames() async {
+    try {
+      final payload = widget.payload;
+      final frames = kIsWeb
+          ? encodeQrFrames(payload)
+          : await Isolate.run(() => encodeQrFrames(payload));
+      if (!mounted) return;
+      setState(() => _frames = frames);
+      _start();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _encodeError = 'Не удалось подготовить QR-код: $error');
+    }
   }
 
   void _start() {
+    final frames = _frames;
+    if (frames == null || frames.isEmpty) return;
     _timer?.cancel();
     final period = Duration(milliseconds: (1000 / _speeds[_speed]).round());
     _timer = Timer.periodic(period, (_) {
       if (!mounted) return;
-      setState(() => _index = (_index + 1) % _frames.length);
+      setState(() => _index = (_index + 1) % frames.length);
     });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    unawaited(WakelockPlus.disable());
+    unawaited(WakelockPlus.disable().catchError((_) {}));
     super.dispose();
   }
 
@@ -222,8 +254,26 @@ class _QrSendScreenState extends State<QrSendScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final frames = _frames;
+    if (_encodeError != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xxl),
+            child: Text(_encodeError!, textAlign: TextAlign.center),
+          ),
+        ),
+      );
+    }
+    if (frames == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     final estimate = estimateQrTransferTime(
-      _frames.length,
+      frames.length,
       framesPerSecond: _speeds[_speed],
     );
     return Scaffold(
@@ -244,7 +294,7 @@ class _QrSendScreenState extends State<QrSendScreen> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: QrImageView(
                   key: const Key('qr_send_frame'),
-                  data: _frames[_index],
+                  data: frames[_index],
                   errorCorrectionLevel: QrErrorCorrectLevel.L,
                   size: 320,
                   gapless: true,
@@ -254,7 +304,7 @@ class _QrSendScreenState extends State<QrSendScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Кадр ${_index + 1} из ${_frames.length} • '
+              'Кадр ${_index + 1} из ${frames.length} • '
               '${_formatDuration(estimate)}',
               key: const Key('qr_send_status'),
               textAlign: TextAlign.center,
@@ -320,13 +370,13 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(WakelockPlus.enable());
+    unawaited(WakelockPlus.enable().catchError((_) {}));
   }
 
   @override
   void dispose() {
     unawaited(_controller.dispose());
-    unawaited(WakelockPlus.disable());
+    unawaited(WakelockPlus.disable().catchError((_) {}));
     super.dispose();
   }
 
@@ -348,7 +398,10 @@ class _QrReceiveScreenState extends State<QrReceiveScreen> {
     String message;
     var failed = false;
     try {
-      final payload = _decoder.build();
+      final decoder = _decoder;
+      final payload = kIsWeb
+          ? decoder.build()
+          : await Isolate.run(decoder.build);
       switch (payload.kind) {
         case QrPayloadKind.data:
           final cb = widget.onDataReceived;

@@ -57,7 +57,6 @@ void main() {
           loadRecentVerseText: (RecentPassage passage) async => _verse,
           onOpenRecent: (_) {},
           onOpenReference: (_) {},
-          onToggleBookGrid: bookGridInput ? null : () {},
         ),
       ),
     );
@@ -121,7 +120,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('G3: paste and grid actions centre on the «Код книги» line', (
+  testWidgets('G3: paste action centres on the «Код книги» line', (
     tester,
   ) async {
     await pumpHome(tester);
@@ -135,23 +134,19 @@ void main() {
       _pasteKey,
       Icons.content_paste_go_rounded,
     );
-    final double gridCenter = iconCenterY(tester, _gridKey, Icons.apps_rounded);
 
     // Centred on the title line, not sitting on its baseline.
     expect(pasteCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
-    expect(gridCenter, moreOrLessEquals(lineCenter, epsilon: 0.5));
     expect((lineCenter - baseline).abs(), greaterThan(0.5));
+    // Book-list toggle button lives only in Settings, not on the input card.
+    expect(find.byKey(_gridKey), findsNothing);
 
-    // The actions stay to the right of the title and keep 48 dp targets.
+    // The action stays to the right of the title and keeps a 48 dp target.
     final Rect titleRect = tester.getRect(find.byKey(_displayKey));
     final Rect pasteRect = tester.getRect(find.byKey(_pasteKey));
-    final Rect gridRect = tester.getRect(find.byKey(_gridKey));
     expect(pasteRect.left, greaterThanOrEqualTo(titleRect.right));
-    expect(gridRect.left, greaterThanOrEqualTo(pasteRect.right));
     expect(pasteRect.width, greaterThanOrEqualTo(48));
     expect(pasteRect.height, greaterThanOrEqualTo(48));
-    expect(gridRect.width, greaterThanOrEqualTo(48));
-    expect(gridRect.height, greaterThanOrEqualTo(48));
     expect(tester.takeException(), isNull);
   });
 

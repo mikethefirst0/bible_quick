@@ -129,3 +129,12 @@ class EpubValidationException implements Exception {
   @override
   String toString() => 'EpubValidationException: $message';
 }
+
+/// Maximum number of file entries accepted in an EPUB ZIP archive.
+const int epubMaxArchiveEntries = 20000;
+
+/// Maximum uncompressed size allowed for a single EPUB text entry (16 MB).
+const int epubMaxEntryUncompressedBytes = 16 * 1024 * 1024;
+
+/// Maximum cumulative uncompressed size allowed across read EPUB entries (128 MB).
+const int epubMaxTotalUncompressedBytes = 128 * 1024 * 1024;

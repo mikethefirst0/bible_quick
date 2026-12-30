@@ -118,4 +118,49 @@ void main() {
       greaterThan(estimateQrTransferTime(500).inMinutes),
     );
   });
+
+  test('rejects negative index, excessive total, unknown kind, bad meta', () {
+    final decoder = QrFrameDecoder();
+    expect(decoder.add('BQ1|aaa|-1|2|AAAA'), isFalse);
+    expect(decoder.add('BQ1|aaa|0|${qrMaxFrames + 1}|D|1|0|YQ=='), isFalse);
+    expect(decoder.add('BQ1|aaa|0|1|X|1|0|YQ=='), isFalse);
+    expect(decoder.add('BQ1|aaa|0|1|D|-5|0|YQ=='), isFalse);
+    expect(decoder.add('BQ1|aaa|0|1|D|1|nothex|YQ=='), isFalse);
+    expect(decoder.isComplete, isFalse);
+  });
+
+  test('rejects mismatched total and stray session after metadata', () {
+    final frames = encodeQrFrames(
+      QrPayload(
+        kind: QrPayloadKind.epub,
+        name: 'a',
+        bytes: randomBytes(1300, 11),
+      ),
+      sessionId: 'abc123',
+    );
+    final decoder = QrFrameDecoder();
+    expect(decoder.add(frames[0]), isTrue);
+    // Stray code from another session must not wipe received metadata.
+    expect(decoder.add('BQ1|other1|0|1|D|1|0|Yg=='), isFalse);
+    // Same session with mismatched total is rejected.
+    final badChunk = frames[1].replaceFirst('|3|', '|4|');
+    expect(decoder.add(badChunk), isFalse);
+    for (final f in frames.skip(1)) {
+      expect(decoder.add(f), isTrue);
+    }
+    expect(decoder.build().name, 'a');
+  });
+
+  test('rejects trailing pipe fields in chunk frames', () {
+    final frames = encodeQrFrames(
+      QrPayload(
+        kind: QrPayloadKind.epub,
+        name: 'a',
+        bytes: randomBytes(100, 12),
+      ),
+      sessionId: 'def456',
+    );
+    final decoder = QrFrameDecoder();
+    expect(decoder.add('${frames[1]}|extra'), isFalse);
+  });
 }

@@ -49,9 +49,9 @@ void main() {
       expect(notifier.value.bookGridInput, isTrue);
       expect(notifier.value.bookNumberInput, isFalse);
 
-      await notifier.toggleBookGridInput();
+      await notifier.setBookGridInput(false);
       expect(notifier.value.bookGridInput, isFalse);
-      await notifier.toggleBookGridInput();
+      await notifier.setBookGridInput(true);
       expect(notifier.value.bookGridInput, isTrue);
 
       // A fresh notifier loads the saved mode back from SQLite.
@@ -483,7 +483,7 @@ void main() {
     expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
   });
   testWidgets(
-    'input card toggle and settings switch share one persisted book-list mode',
+    'settings switch is the only persisted toggle for book-list mode',
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -495,8 +495,7 @@ void main() {
       final notifier = AppSettingsNotifier(BibleRepository(db));
       addTearDown(notifier.dispose);
 
-      // Same wiring as lib/main.dart: the input card toggle and the settings
-      // sheet both write through the one AppSettingsNotifier.
+      // Same wiring as lib/main.dart: only Settings writes bookGridInput.
       await tester.pumpWidget(
         MaterialApp(
           home: ValueListenableBuilder<AppSettings>(
@@ -505,7 +504,6 @@ void main() {
               books: allBooks,
               bookNumberInput: settings.bookNumberInput,
               bookGridInput: settings.bookGridInput,
-              onToggleBookGrid: notifier.toggleBookGridInput,
               onOpenSettings: () => showReaderSettingsSheet(context, notifier),
             ),
           ),
@@ -548,41 +546,34 @@ void main() {
       }
 
       expect(grid, findsNothing);
-      expect(find.byTooltip('Список книг'), findsOneWidget);
+      expect(toggle, findsNothing);
+      expect(find.byTooltip('Список книг'), findsNothing);
 
-      // Button → setting: the card toggle turns the book list on, and the
-      // settings switch shows the very same value.
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
+      // Settings → home: turning the book list on in Settings switches the
+      // home screen as soon as the sheet is closed, with no toggle button on
+      // the input card.
+      await openSettings();
+      expect(gridSwitch(), isFalse);
+      await tapSwitch('settings_book_grid_input_switch');
       expect(notifier.value.bookGridInput, isTrue);
+      await closeSettings();
       expect(grid, findsOneWidget);
-      expect(find.byTooltip('Буквенная клавиатура'), findsOneWidget);
+      expect(toggle, findsNothing);
+      expect(find.byTooltip('Буквенная клавиатура'), findsNothing);
+
+      // Turning it off in Settings returns the letter keyboard.
       await openSettings();
       expect(gridSwitch(), isTrue);
-      // Switch → home: turning it off in Settings returns the letter
-      // keyboard as soon as the sheet is closed.
       await tapSwitch('settings_book_grid_input_switch');
       expect(notifier.value.bookGridInput, isFalse);
       await closeSettings();
       expect(grid, findsNothing);
-      expect(find.byTooltip('Список книг'), findsOneWidget);
+      expect(toggle, findsNothing);
 
-      // The other direction: Settings turns the book list on, the card button
-      // flips the same setting back off (no second source of truth).
+      // Turn back on; while a book is chosen the idle slot holds «очистить».
       await openSettings();
       await tapSwitch('settings_book_grid_input_switch');
-      expect(gridSwitch(), isTrue);
       await closeSettings();
-      expect(grid, findsOneWidget);
-      expect(notifier.value.bookGridInput, isTrue);
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(notifier.value.bookGridInput, isFalse);
-      expect(grid, findsNothing);
-
-      // Back on; while a book is chosen the same slot holds «очистить».
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
       expect(grid, findsOneWidget);
       await tester.tap(find.byKey(const Key('book_grid_tile_1')));
       await tester.pump();
@@ -590,7 +581,7 @@ void main() {
       expect(find.byKey(const Key('clear_input_button')), findsOneWidget);
       await tester.tap(find.byKey(const Key('clear_input_button')));
       await tester.pump();
-      expect(toggle, findsOneWidget);
+      expect(toggle, findsNothing);
 
       // «Ввод по номеру книги» and the book list exclude each other.
       await openSettings();
@@ -604,20 +595,21 @@ void main() {
       await closeSettings();
       expect(numberPad, findsOneWidget);
       expect(grid, findsNothing);
-      // The card toggle leaves the number keypad for the book list.
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
+      expect(toggle, findsNothing);
+
+      // Turning book list back on from Settings disables book number input.
+      await openSettings();
+      await tapSwitch('settings_book_grid_input_switch');
       expect(notifier.value.bookGridInput, isTrue);
       expect(notifier.value.bookNumberInput, isFalse);
-      expect(grid, findsOneWidget);
-      expect(numberPad, findsNothing);
-      await openSettings();
       expect(gridSwitch(), isTrue);
       expect(numberSwitch(), isFalse);
       await closeSettings();
+      expect(grid, findsOneWidget);
+      expect(numberPad, findsNothing);
 
       // Persistence: a fresh notifier reloaded from SQLite and a fresh home
-      // screen see the mode that was set from the input card.
+      // screen see the mode that was set in Settings.
       await tester.pumpWidget(const SizedBox.shrink());
       final reloaded = AppSettingsNotifier(BibleRepository(db));
       addTearDown(reloaded.dispose);
@@ -632,12 +624,12 @@ void main() {
               books: allBooks,
               bookNumberInput: settings.bookNumberInput,
               bookGridInput: settings.bookGridInput,
-              onToggleBookGrid: reloaded.toggleBookGridInput,
             ),
           ),
         ),
       );
       expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+      expect(find.byKey(const Key('input_mode_toggle_button')), findsNothing);
     },
   );
   testWidgets('verse tiles: hold the first verse, tap the last, range opens', (

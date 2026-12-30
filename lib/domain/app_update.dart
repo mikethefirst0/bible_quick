@@ -8,6 +8,7 @@ class AppRelease {
     required this.apkUrl,
     required this.apkName,
     required this.apkSize,
+    this.apkSha256,
   });
 
   /// Semantic version from the tag, e.g. `1.6.0`.
@@ -27,6 +28,21 @@ class AppRelease {
 
   /// APK size in bytes (0 when unknown).
   final int apkSize;
+
+  /// Optional expected lowercase SHA-256 hex digest from GitHub (`sha256:...`).
+  final String? apkSha256;
+}
+
+final RegExp _sha256DigestPattern = RegExp(
+  r'^sha256:([0-9a-fA-F]{64})$',
+);
+
+/// Extracts a lowercase 64-char SHA-256 hex digest from a GitHub asset
+/// `digest` field (format `"sha256:<hex>"`), or returns `null`.
+String? parseSha256Digest(Object? raw) {
+  if (raw is! String) return null;
+  final match = _sha256DigestPattern.firstMatch(raw.trim());
+  return match?.group(1)?.toLowerCase();
 }
 
 /// Compares dotted versions (`1.10.0` > `1.9.3`); a leading `v` and any
@@ -101,5 +117,6 @@ AppRelease? parseNewerRelease(
     apkUrl: url,
     apkName: apk['name'] as String,
     apkSize: (apk['size'] as num?)?.toInt() ?? 0,
+    apkSha256: parseSha256Digest(apk['digest']),
   );
 }

@@ -49,6 +49,7 @@ import 'ui/settings_sheet.dart';
 import 'ui/system_ui.dart';
 import 'ui/verse_list_notifier.dart';
 import 'ui/verse_list_screen.dart';
+import 'ui/widgets/bible_record_editor.dart';
 import 'ui/widgets/loading_state.dart';
 import 'ui/widgets/metallic_shimmer.dart';
 
@@ -390,6 +391,10 @@ class _AppRootState extends State<_AppRoot> {
         return;
       }
 
+      final canLeave = await BibleRecordEditor.confirmCloseActiveEditors();
+      if (!canLeave || _disposed || !mounted) {
+        return;
+      }
       Navigator.of(context).popUntil((route) => route.isFirst);
       final canonical = convertVerseReference(
         VerseRef(bookId: book.id, chapter: clampedChapter, verse: clampedVerse),
@@ -1408,7 +1413,6 @@ class _AppRootState extends State<_AppRoot> {
                       autoOpenVerse: settings.autoOpenVerse,
                       bookNumberInput: settings.bookNumberInput,
                       bookGridInput: settings.bookGridInput,
-                      onToggleBookGrid: _settingsNotifier!.toggleBookGridInput,
                       frequentBooksExpanded: settings.frequentBooksExpanded,
                       onToggleFrequentBooks:
                           _settingsNotifier!.toggleFrequentBooksExpanded,

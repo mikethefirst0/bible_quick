@@ -113,12 +113,19 @@ ParsedEpub parseEpubBytes(
     throw EpubValidationException('Failed to decode EPUB ZIP archive: $e');
   }
 
+  if (archive.files.length > epubMaxArchiveEntries) {
+    throw EpubValidationException(
+      'EPUB archive has too many entries (${archive.files.length}).',
+    );
+  }
   final filesByPath = <String, ArchiveFile>{};
   for (final file in archive.files) {
     if (file.isFile) {
       filesByPath[p.posix.normalize(file.name)] = file;
     }
   }
+  final readSizes = <String, int>{};
+  var totalReadBytes = 0;
 
   String readUtf8(String archivePath) {
     final normalized = p.posix.normalize(archivePath);
@@ -126,8 +133,33 @@ ParsedEpub parseEpubBytes(
     if (file == null) {
       throw EpubValidationException('Missing required EPUB entry: $normalized');
     }
+    if (file.size > epubMaxEntryUncompressedBytes) {
+      throw EpubValidationException(
+        'EPUB entry "$normalized" exceeds uncompressed size limit.',
+      );
+    }
     final bytes = file.readBytes() ?? file.content;
-    return utf8.decode(bytes);
+    if (bytes.length > epubMaxEntryUncompressedBytes) {
+      throw EpubValidationException(
+        'EPUB entry "$normalized" exceeds uncompressed size limit.',
+      );
+    }
+    if (!readSizes.containsKey(normalized)) {
+      totalReadBytes += bytes.length;
+      if (totalReadBytes > epubMaxTotalUncompressedBytes) {
+        throw const EpubValidationException(
+          'EPUB archive exceeds cumulative uncompressed size limit.',
+        );
+      }
+      readSizes[normalized] = bytes.length;
+    }
+    try {
+      return utf8.decode(bytes);
+    } on FormatException catch (e) {
+      throw EpubValidationException(
+        'Invalid UTF-8 in EPUB entry "$normalized": ${e.message}',
+      );
+    }
   }
 
   onProgress?.call(
@@ -1041,7 +1073,14 @@ String _expandSelfClosingXmlTags(String xml) {
 
 String _resolveHref(String baseDir, String href) {
   final withoutFragment = href.split('#').first;
-  final decoded = Uri.decodeFull(withoutFragment);
+  final String decoded;
+  try {
+    decoded = Uri.decodeFull(withoutFragment);
+  } on ArgumentError catch (e) {
+    throw EpubValidationException(
+      'Invalid percent-encoding in EPUB href "$href": ${e.message}',
+    );
+  }
   if (baseDir.isEmpty || baseDir == '.') {
     return p.posix.normalize(decoded);
   }

@@ -240,16 +240,44 @@ ParsedEpub parseCustomBibleEpubBytes(
   } catch (e) {
     throw EpubValidationException('Failed to decode EPUB ZIP archive: $e');
   }
+  if (archive.files.length > epubMaxArchiveEntries) {
+    throw EpubValidationException(
+      'EPUB archive has too many entries (${archive.files.length}).',
+    );
+  }
   final files = <String, ArchiveFile>{
     for (final f in archive.files)
       if (f.isFile) p.posix.normalize(f.name): f,
   };
+  final readSizes = <String, int>{};
+  var totalReadBytes = 0;
   String readUtf8(String path) {
-    final file = files[p.posix.normalize(path)];
+    final normalized = p.posix.normalize(path);
+    final file = files[normalized];
     if (file == null) {
       throw EpubValidationException('Missing required EPUB entry: $path');
     }
-    return utf8.decode(file.readBytes() ?? file.content, allowMalformed: true);
+    if (file.size > epubMaxEntryUncompressedBytes) {
+      throw EpubValidationException(
+        'EPUB entry "$normalized" exceeds uncompressed size limit.',
+      );
+    }
+    final bytes = file.readBytes() ?? file.content;
+    if (bytes.length > epubMaxEntryUncompressedBytes) {
+      throw EpubValidationException(
+        'EPUB entry "$normalized" exceeds uncompressed size limit.',
+      );
+    }
+    if (!readSizes.containsKey(normalized)) {
+      totalReadBytes += bytes.length;
+      if (totalReadBytes > epubMaxTotalUncompressedBytes) {
+        throw const EpubValidationException(
+          'EPUB archive exceeds cumulative uncompressed size limit.',
+        );
+      }
+      readSizes[normalized] = bytes.length;
+    }
+    return utf8.decode(bytes, allowMalformed: true);
   }
 
   final rootMatch = _containerRootfile.firstMatch(

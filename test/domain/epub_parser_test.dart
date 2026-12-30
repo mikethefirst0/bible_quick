@@ -1,3 +1,8 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:bib_go/domain/books_csv_parser.dart';
 import 'package:bib_go/domain/epub_import_models.dart';
 import 'package:bib_go/domain/epub_parser.dart';
 import 'package:bib_go/domain/models/footnote.dart';
@@ -305,5 +310,16 @@ void main() {
       expect(verses, hasLength(1));
       expect(verses.single.text, 'Стих.');
     });
+  });
+
+  test('parseEpubBytes rejects invalid UTF-8 with EpubValidationException', () {
+    final allBooks = parseBooksCsv(File('assets/books.csv').readAsStringSync());
+    final archive = Archive()
+      ..addFile(ArchiveFile('META-INF/container.xml', 2, <int>[0xFF, 0xFE]));
+    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
+    expect(
+      () => parseEpubBytes(bytes, expectedBooks: allBooks),
+      throwsA(isA<EpubValidationException>()),
+    );
   });
 }

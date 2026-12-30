@@ -167,9 +167,10 @@ for ($i = $StartFeature; $i -le $MaxFeatures; $i++) {
         Log "Task $taskBefore still open after feature $i (stop $($FailCount[$taskBefore]))"
         if ($FailCount[$taskBefore] -ge 2) {
             Invoke-AgentStep "f$i-replan" "20m" `
-                ("Р—Р°РґР°С‡Р° $taskBefore РґРІР°Р¶РґС‹ РЅРµ Р·Р°РІРµСЂС€РёР»Р°СЃСЊ. РџСЂРѕС‡РёС‚Р°Р№ memory.md (Р¶СѓСЂРЅР°Р» РїРѕРїС‹С‚РѕРє) Рё git diff. РќР°Р№РґРё РїСЂРёС‡РёРЅСѓ, РїСЂРёРґСѓРјР°Р№ РќРћР’Р«Р™ РїР»Р°РЅ СЃ РґСЂСѓРіРёРј РїРѕРґС…РѕРґРѕРј: " +
-                 "Р»РёР±Рѕ Р·Р°РјРµРЅРё СЃС‚СЂРѕРєСѓ Р·Р°РґР°С‡Рё РЅР° 2-4 РјРµРЅСЊС€РёРµ РїРѕРґР·Р°РґР°С‡Рё (${taskBefore}a, ${taskBefore}b ...) РІ РѕС‡РµСЂРµРґРё memory.md, Р»РёР±Рѕ, РµСЃР»Рё Р·Р°РґР°С‡Р° РЅРµРІС‹РїРѕР»РЅРёРјР° Р±РµР· РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ, РїРѕРјРµС‚СЊ РµС‘ СЃР»РѕРІРѕРј Р‘Р›РћРљР•Р  СЃ РѕР±СЉСЏСЃРЅРµРЅРёРµРј. " +
-                 "Р—Р°РїРёС€Рё РЅРѕРІС‹Р№ РїР»Р°РЅ Рё РїСЂРёС‡РёРЅСѓ РІ memory.md. РљРѕРґ РЅРµ РјРµРЅСЏР№ Рё РЅРµ РєРѕРјРјРёС‚СЊ.") | Out-Null
+                ("Task $taskBefore stopped twice. Read its attempts in memory.md and the git diff, find the cause and make a NEW plan with a different approach. " +
+                 "Either replace the task line in the memory.md queue with 2-4 smaller tasks that use new letter+number ids, or, if it cannot be done without the user, " +
+                 "add the word $([char]0x0411)$([char]0x041B)$([char]0x041E)$([char]0x041A)$([char]0x0415)$([char]0x0420) and the reason to the task line. " +
+                 "Write the cause and the new plan to memory.md in Russian. Do not change code and do not commit.") | Out-Null
             $FailCount[$taskBefore] = 0
         }
     }

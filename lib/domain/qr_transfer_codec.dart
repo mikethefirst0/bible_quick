@@ -38,6 +38,13 @@ const String qrFramePrefix = 'BQ1';
 /// which phone cameras read reliably from another phone's screen.
 const int qrDefaultChunkSize = 600;
 
+/// Maximum number of chunks accepted in a single QR transfer (~12 MB at the
+/// default chunk size), preventing unbounded memory use from malformed codes.
+const int qrMaxFrames = 20000;
+
+/// Maximum uncompressed size allowed for a received JSON data backup (32 MB).
+const int qrMaxDecompressedBytes = 32 * 1024 * 1024;
+
 /// Splits [payload] into the text of QR frames.
 ///
 /// Frame 0 carries metadata, frames 1..N carry base64 chunks. Data payloads
@@ -134,20 +141,31 @@ class QrFrameDecoder {
     final sid = parts[1];
     final index = int.tryParse(parts[2]);
     final total = int.tryParse(parts[3]);
-    if (index == null || total == null || total <= 0 || index > total) {
+    if (index == null ||
+        total == null ||
+        index < 0 ||
+        total <= 0 ||
+        total > qrMaxFrames ||
+        index > total) {
       return false;
     }
     if (_sid != sid) {
-      if (_sid != null && _chunks.isNotEmpty) return false;
+      if (_sid != null && (_chunks.isNotEmpty || _kind != null)) return false;
       reset();
       _sid = sid;
     }
-    _total = total;
+    if (_total != 0 && total != _total) return false;
     if (index == 0) {
       if (parts.length != 8 || _kind != null) return false;
-      _kind = parts[4] == 'D' ? QrPayloadKind.data : QrPayloadKind.epub;
-      _size = int.tryParse(parts[5]);
-      _crc = int.tryParse(parts[6], radix: 16);
+      final kindToken = parts[4];
+      if (kindToken != 'D' && kindToken != 'E') return false;
+      final size = int.tryParse(parts[5]);
+      final crc = int.tryParse(parts[6], radix: 16);
+      if (size == null || size < 0 || crc == null) return false;
+      _total = total;
+      _kind = kindToken == 'D' ? QrPayloadKind.data : QrPayloadKind.epub;
+      _size = size;
+      _crc = crc;
       try {
         _name = utf8.decode(base64Url.decode(parts[7]));
       } catch (_) {
@@ -155,9 +173,10 @@ class QrFrameDecoder {
       }
       return true;
     }
-    if (_chunks.containsKey(index)) return false;
+    if (parts.length != 5 || _chunks.containsKey(index)) return false;
     try {
       _chunks[index] = base64.decode(parts[4]);
+      _total = total;
     } on FormatException {
       return false;
     }
@@ -165,23 +184,40 @@ class QrFrameDecoder {
   }
 
   /// Rebuilds the payload once [isComplete]. Throws [FormatException] when the
-  /// checksum or size does not match.
+  /// metadata, checksum, size, or gzip payload is invalid.
   QrPayload build() {
     if (!isComplete) {
       throw StateError('Transfer is not complete');
+    }
+    final expectedSize = _size;
+    final expectedCrc = _crc;
+    if (expectedSize == null || expectedCrc == null) {
+      throw const FormatException('Данные повреждены, повторите передачу');
     }
     final builder = BytesBuilder(copy: false);
     for (var i = 1; i <= _total; i++) {
       builder.add(_chunks[i]!);
     }
     final packed = builder.takeBytes();
-    if ((_size != null && packed.length != _size) ||
-        (_crc != null && getCrc32(packed) != _crc)) {
+    if (packed.length != expectedSize || getCrc32(packed) != expectedCrc) {
       throw const FormatException('Данные повреждены, повторите передачу');
     }
-    final bytes = _kind == QrPayloadKind.data
-        ? Uint8List.fromList(const GZipDecoder().decodeBytes(packed))
-        : packed;
+    final Uint8List bytes;
+    if (_kind == QrPayloadKind.data) {
+      try {
+        final decoded = const GZipDecoder().decodeBytes(packed);
+        if (decoded.length > qrMaxDecompressedBytes) {
+          throw const FormatException('Размер данных превышает лимит');
+        }
+        bytes = Uint8List.fromList(decoded);
+      } on FormatException {
+        rethrow;
+      } catch (_) {
+        throw const FormatException('Не удалось распаковать данные');
+      }
+    } else {
+      bytes = packed;
+    }
     return QrPayload(kind: _kind!, name: _name ?? 'file', bytes: bytes);
   }
 

@@ -81,4 +81,23 @@ void main() {
       isNull,
     );
   });
+
+  test('parseSha256Digest parses valid GitHub asset digest and rejects bad', () {
+    final hex = 'A' * 64;
+    expect(parseSha256Digest('sha256:$hex'), 'a' * 64);
+    expect(parseSha256Digest('md5:$hex'), isNull);
+    expect(parseSha256Digest('sha256:short'), isNull);
+    expect(parseSha256Digest(null), isNull);
+
+    final json = release();
+    final assets = (json['assets']! as List<Object?>)
+        .cast<Map<String, Object?>>();
+    assets.first['digest'] = 'sha256:$hex';
+    final r = parseNewerRelease(
+      json,
+      currentVersion: '1.5.0',
+      deviceAbis: const <String>['arm64-v8a'],
+    );
+    expect(r?.apkSha256, 'a' * 64);
+  });
 }

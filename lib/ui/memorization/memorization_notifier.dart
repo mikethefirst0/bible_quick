@@ -87,6 +87,7 @@ class MemorizationHubNotifier extends ValueNotifier<MemorizationHubState> {
   late BibleTranslation _translation;
 
   bool _disposed = false;
+  int _loadGeneration = 0;
 
   /// Updates the active translation and reloads card verses from SQLite.
   Future<void> setTranslation(BibleTranslation next) async {
@@ -108,13 +109,14 @@ class MemorizationHubNotifier extends ValueNotifier<MemorizationHubState> {
 
   /// Loads persisted memorization progress and imported verses for the catalog.
   Future<void> load() async {
+    final generation = ++_loadGeneration;
     try {
       final progress = await repository.loadMemoryProgress();
       final verses = await repository.loadVersesForMemoryCards(
         memorizationCards,
         translation: translation,
       );
-      if (_disposed) {
+      if (_disposed || generation != _loadGeneration) {
         return;
       }
       value = value.copyWith(
@@ -124,7 +126,7 @@ class MemorizationHubNotifier extends ValueNotifier<MemorizationHubState> {
         clearError: true,
       );
     } catch (_) {
-      if (_disposed) {
+      if (_disposed || generation != _loadGeneration) {
         return;
       }
       value = value.copyWith(
@@ -234,6 +236,7 @@ class MemorizationSessionState {
     this.bestStreak = 0,
     this.missedCards = const <MemoryCard>[],
     this.isFinished = false,
+    this.saveErrorMessage,
   });
 
   /// Ordered cards for this practice round.
@@ -290,6 +293,9 @@ class MemorizationSessionState {
   /// Whether all cards in [cards] have been completed.
   final bool isFinished;
 
+  /// Non-fatal error when persisting progress for the current card failed.
+  final String? saveErrorMessage;
+
   /// Active card for [currentIndex].
   MemoryCard get currentCard => cards[currentIndex];
 
@@ -316,6 +322,8 @@ class MemorizationSessionState {
     int? bestStreak,
     List<MemoryCard>? missedCards,
     bool? isFinished,
+    String? saveErrorMessage,
+    bool clearSaveError = false,
   }) {
     return MemorizationSessionState(
       cards: cards,
@@ -342,6 +350,9 @@ class MemorizationSessionState {
       bestStreak: bestStreak ?? this.bestStreak,
       missedCards: missedCards ?? this.missedCards,
       isFinished: isFinished ?? this.isFinished,
+      saveErrorMessage: clearSaveError
+          ? null
+          : (saveErrorMessage ?? this.saveErrorMessage),
     );
   }
 }
@@ -531,6 +542,7 @@ class MemorizationSessionNotifier
       clearKeypadFeedback: true,
       keypadFeedbackIsError: false,
       hadWrongKeypadAttempt: false,
+      clearSaveError: true,
     );
   }
 
@@ -547,9 +559,21 @@ class MemorizationSessionNotifier
       usedHint: usedHint,
       nowMs: _nowProvider(),
     );
-    await hubNotifier.recordProgress(updated);
-    if (_disposed) {
-      return;
+    try {
+      await hubNotifier.recordProgress(updated);
+      if (_disposed) {
+        return;
+      }
+      if (value.saveErrorMessage != null) {
+        value = value.copyWith(clearSaveError: true);
+      }
+    } catch (_) {
+      if (_disposed) {
+        return;
+      }
+      value = value.copyWith(
+        saveErrorMessage: 'Не удалось сохранить прогресс.',
+      );
     }
   }
 

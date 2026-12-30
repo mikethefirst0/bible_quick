@@ -256,9 +256,8 @@ void main() {
         onOpenSettings: () {},
         onCheckUpdates: () {},
         onOpenAbout: () {},
-        // Trailing hero-card actions, wired exactly as on the real home.
+        // Trailing hero-card action, wired exactly as on the real home.
         onOpenReference: (_) {},
-        onToggleBookGrid: () {},
       );
 
   /// Pumps the home screen and lets the watercolour paper pattern decode in

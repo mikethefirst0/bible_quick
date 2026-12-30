@@ -72,7 +72,6 @@ class QuickInputScreen extends StatefulWidget {
     this.autoOpenVerse = false,
     this.bookNumberInput = false,
     this.bookGridInput = false,
-    this.onToggleBookGrid,
     this.frequentBookIds = const <int>[],
     this.frequentBooksExpanded = false,
     this.onToggleFrequentBooks,
@@ -137,9 +136,6 @@ class QuickInputScreen extends StatefulWidget {
 
   /// Optional book-tile grid instead of letter keys (canon order, by section).
   final bool bookGridInput;
-
-  /// Switches between letter keys and the book list right on this screen.
-  final VoidCallback? onToggleBookGrid;
 
   /// Most opened books, shown as a row above the book list.
   final List<int> frequentBookIds;
@@ -1238,24 +1234,6 @@ class _QuickInputScreenState extends State<QuickInputScreen> {
           tooltip: 'Открыть ссылку из буфера обмена',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: const Icon(Icons.content_paste_go_rounded),
-        ),
-      if (!hasInput && widget.onToggleBookGrid != null)
-        // One tap between letter keys and the book list.
-        IconButton(
-          key: const Key('input_mode_toggle_button'),
-          onPressed: () {
-            AppHaptics.selection();
-            widget.onToggleBookGrid!();
-          },
-          tooltip: widget.bookGridInput
-              ? 'Буквенная клавиатура'
-              : 'Список книг',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Icon(
-            widget.bookGridInput
-                ? Icons.keyboard_alt_rounded
-                : Icons.apps_rounded,
-          ),
         ),
     ];
     final heroText = hasValue ? display : placeholder;

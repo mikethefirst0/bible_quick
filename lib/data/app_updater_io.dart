@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -13,6 +14,7 @@ class AppUpdater {
   /// Creates an [AppUpdater].
   AppUpdater({
     this.repository = 'mikethefirst0/bible_quick',
+    this.timeout = const Duration(seconds: 30),
     MethodChannel? channel,
     HttpClient Function()? httpClient,
   }) : _channel =
@@ -22,6 +24,9 @@ class AppUpdater {
 
   /// `owner/name` of the GitHub repository with releases.
   final String repository;
+
+  /// Network connection and stream idle timeout.
+  final Duration timeout;
 
   final MethodChannel _channel;
   final HttpClient Function() _httpClient;
@@ -49,21 +54,24 @@ class AppUpdater {
       for (final a in (info['abis'] as List<Object?>? ?? const <Object?>[]))
         if (a is String) a,
     ];
-    final client = _httpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+    final client = _httpClient()..connectionTimeout = timeout;
     try {
-      final request = await client.getUrl(
-        Uri.parse('https://api.github.com/repos/$repository/releases/latest'),
-      );
+      final request = await client
+          .getUrl(
+            Uri.parse(
+              'https://api.github.com/repos/$repository/releases/latest',
+            ),
+          )
+          .timeout(timeout);
       request.headers
         ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
         ..set(HttpHeaders.userAgentHeader, 'bible_quick-updater');
-      final response = await request.close();
+      final response = await request.close().timeout(timeout);
       if (response.statusCode == 404) return null;
       if (response.statusCode != 200) {
         throw HttpException('GitHub ответил ${response.statusCode}');
       }
-      final body = await response.transform(utf8.decoder).join();
+      final body = await response.transform(utf8.decoder).join().timeout(timeout);
       final json = jsonDecode(body);
       if (json is! Map) return null;
       return parseNewerRelease(
@@ -76,35 +84,88 @@ class AppUpdater {
     }
   }
 
-  /// Downloads [release] into the cache, reporting progress 0..1.
+  /// Downloads [release] into the cache atomically, reporting progress 0..1.
   Future<File> download(
     AppRelease release, {
     void Function(double fraction)? onProgress,
   }) async {
+    final uri = Uri.parse(release.apkUrl);
+    if (uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('Недопустимый адрес загрузки обновления');
+    }
+    final safeVersion = release.version.replaceAll(
+      RegExp(r'[^0-9A-Za-z._-]'),
+      '_',
+    );
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/update-${release.version}.apk');
-    final client = _httpClient();
+    await _deleteStaleUpdates(dir);
+    final file = File('${dir.path}/update-$safeVersion.apk');
+    final partFile = File('${file.path}.part');
+    final client = _httpClient()..connectionTimeout = timeout;
     try {
-      final request = await client.getUrl(Uri.parse(release.apkUrl));
+      final request = await client.getUrl(uri).timeout(timeout);
       request.headers.set(HttpHeaders.userAgentHeader, 'bible_quick-updater');
-      final response = await request.close();
+      final response = await request.close().timeout(timeout);
       if (response.statusCode != 200) {
         throw HttpException('Загрузка не удалась: ${response.statusCode}');
       }
       final total = response.contentLength > 0
           ? response.contentLength
           : release.apkSize;
-      final sink = file.openWrite();
+      final sink = partFile.openWrite();
+      Digest? actualDigest;
+      final digestSink = release.apkSha256 == null
+          ? null
+          : sha256.startChunkedConversion(
+              _SingleDigestSink((digest) => actualDigest = digest),
+            );
       var received = 0;
-      await for (final chunk in response) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0) onProgress?.call(received / total);
+      try {
+        await for (final chunk in response.timeout(timeout)) {
+          sink.add(chunk);
+          digestSink?.add(chunk);
+          received += chunk.length;
+          if (total > 0) {
+            onProgress?.call((received / total).clamp(0.0, 1.0));
+          }
+        }
+        digestSink?.close();
+      } finally {
+        await sink.close();
       }
-      await sink.close();
-      return file;
+      if (received == 0 || (total > 0 && received != total)) {
+        throw const HttpException('Файл обновления загружен не полностью');
+      }
+      if (release.apkSha256 != null &&
+          actualDigest?.toString().toLowerCase() != release.apkSha256) {
+        throw const FormatException('Контрольная сумма APK не совпадает');
+      }
+      if (await file.exists()) {
+        await file.delete();
+      }
+      return await partFile.rename(file.path);
+    } catch (_) {
+      if (await partFile.exists()) {
+        await partFile.delete();
+      }
+      rethrow;
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<void> _deleteStaleUpdates(Directory dir) async {
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.last;
+        if (name.startsWith('update-') &&
+            (name.endsWith('.apk') || name.endsWith('.apk.part'))) {
+          await entity.delete();
+        }
+      }
+    } catch (_) {
+      // Best-effort cleanup only.
     }
   }
 
@@ -120,4 +181,16 @@ class AppUpdater {
     'installApk',
     <String, Object?>{'path': apk.path},
   );
+}
+
+class _SingleDigestSink implements Sink<Digest> {
+  _SingleDigestSink(this._onDigest);
+
+  final void Function(Digest digest) _onDigest;
+
+  @override
+  void add(Digest data) => _onDigest(data);
+
+  @override
+  void close() {}
 }

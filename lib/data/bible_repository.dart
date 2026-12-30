@@ -544,6 +544,9 @@ class BibleRepository {
       }
     }
     if (rows == null) {
+      if (query.terms.isEmpty) {
+        return const <SearchHit>[];
+      }
       final conditions = <String>[];
       final args = <Object>[
         translation.id,

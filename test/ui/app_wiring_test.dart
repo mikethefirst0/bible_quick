@@ -76,18 +76,42 @@ void main() {
     }
   }
 
-  testWidgets('input card button switches to the book list and back', (
+  Future<void> openSettings(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('app_more_menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu_item_settings')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> closeSettings(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> toggleBookGridInSettings(WidgetTester tester) async {
+    final gridSwitch = find.byKey(const Key('settings_book_grid_input_switch'));
+    await openSettings(tester);
+    await tester.ensureVisible(gridSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(gridSwitch);
+    await tester.pumpAndSettle();
+    await closeSettings(tester);
+  }
+
+  testWidgets('settings switch toggles the book list and back; no home button', (
     tester,
   ) async {
     final db = await openSeededDb(tester);
     await startApp(tester, db);
 
+    expect(find.byKey(const Key('input_mode_toggle_button')), findsNothing);
     expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
-    await tester.tap(find.byKey(const Key('input_mode_toggle_button')));
+    await toggleBookGridInSettings(tester);
     await pumpUntilFound(tester, find.byKey(const Key('book_grid_keypad')));
     expect(find.byKey(const Key('book_grid_keypad')), findsOneWidget);
+    expect(find.byKey(const Key('input_mode_toggle_button')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('input_mode_toggle_button')));
+    await toggleBookGridInSettings(tester);
     await pumpUntilFound(tester, find.byKey(const Key('code_key_М')));
     expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
 
@@ -157,7 +181,7 @@ void main() {
       }
     }
 
-    await tester.tap(find.byKey(const Key('input_mode_toggle_button')));
+    await toggleBookGridInSettings(tester);
     await pumpUntilFound(tester, find.byKey(const Key('book_grid_keypad')));
     // The «Частые» panel starts collapsed (H4) and opens on a tap on its
     // chevron header.
@@ -185,7 +209,7 @@ void main() {
       }
     }
 
-    await tester.tap(find.byKey(const Key('input_mode_toggle_button')));
+    await toggleBookGridInSettings(tester);
     await pumpUntilFound(tester, find.byKey(const Key('book_grid_keypad')));
 
     Future<void> restartApp() async {
@@ -227,7 +251,7 @@ void main() {
     await stopApp(tester, db);
   });
 
-  testWidgets('book list button, settings and restart keep one setting', (
+  testWidgets('book list mode lives only in settings and survives restart', (
     tester,
   ) async {
     final db = await openSeededDb(tester);
@@ -235,18 +259,7 @@ void main() {
 
     final grid = find.byKey(const Key('book_grid_keypad'));
     expect(grid, findsNothing);
-
-    Future<void> openSettings() async {
-      await tester.tap(find.byKey(const Key('app_more_menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('menu_item_settings')));
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> closeSettings() async {
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-    }
+    expect(find.byKey(const Key('input_mode_toggle_button')), findsNothing);
 
     final gridSwitch = find.byKey(const Key('settings_book_grid_input_switch'));
 
@@ -260,34 +273,37 @@ void main() {
       await startApp(tester, db);
     }
 
-    // 1. Input card button turns the book list on...
-    await tester.tap(find.byKey(const Key('input_mode_toggle_button')));
+    // 1. Turning the book list on in Settings switches the home screen...
+    await openSettings(tester);
+    expect(gridSwitch, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(gridSwitch).value, isFalse);
+    await tester.ensureVisible(gridSwitch);
+    await tester.pumpAndSettle();
+    await tester.tap(gridSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(gridSwitch).value, isTrue);
+    await closeSettings(tester);
     await pumpUntilFound(tester, grid);
     expect(grid, findsOneWidget);
+    expect(find.byKey(const Key('input_mode_toggle_button')), findsNothing);
 
-    // 2. ...and the settings sheet reflects the same value.
-    await openSettings();
-    expect(gridSwitch, findsOneWidget);
-    expect(tester.widget<SwitchListTile>(gridSwitch).value, isTrue);
-    await closeSettings();
-
-    // 3. After a restart the mode is restored from SQLite.
+    // 2. After a restart the mode is restored from SQLite.
     await restartApp();
     await pumpUntilFound(tester, grid);
     expect(grid, findsOneWidget);
 
-    // 4. Turning it off in Settings switches the home screen back to letters.
-    await openSettings();
+    // 3. Turning it off in Settings switches the home screen back to letters.
+    await openSettings(tester);
     await tester.ensureVisible(gridSwitch);
     await tester.pumpAndSettle();
     await tester.tap(gridSwitch);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(gridSwitch).value, isFalse);
-    await closeSettings();
+    await closeSettings(tester);
     expect(find.byKey(const Key('book_grid_keypad')), findsNothing);
     expect(find.byKey(const Key('code_key_М')), findsOneWidget);
 
-    // 5. The off state also survives a restart.
+    // 4. The off state also survives a restart.
     await restartApp();
     await pumpUntilFound(tester, find.byKey(const Key('code_key_М')));
     expect(find.byKey(const Key('book_grid_keypad')), findsNothing);

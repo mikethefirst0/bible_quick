@@ -53,7 +53,6 @@ void main() {
           loadRecentVerseText: (RecentPassage passage) async => _verse,
           onOpenRecent: (_) {},
           onOpenReference: (_) {},
-          onToggleBookGrid: bookGridInput ? null : () {},
         ),
       ),
     );

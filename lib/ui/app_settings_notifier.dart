@@ -38,8 +38,7 @@ class AppSettingsNotifier extends ValueNotifier<AppSettings> {
 
   /// Turns the «выбор книги из списка» mode on or off.
   ///
-  /// This is the single source of truth for the book-picker toggle on the
-  /// input card and the matching switch in Settings. Enabling the book list
+  /// Single source of truth for the switch in Settings. Enabling the book list
   /// turns off «ввод по номеру книги», so the two advanced modes never stay
   /// on together.
   Future<void> setBookGridInput(bool enabled) => update(
@@ -58,10 +57,6 @@ class AppSettingsNotifier extends ValueNotifier<AppSettings> {
       bookGridInput: enabled ? false : null,
     ),
   );
-
-  /// Flips «выбор книги из списка»; used by the picker toggle on the input
-  /// card.
-  Future<void> toggleBookGridInput() => setBookGridInput(!value.bookGridInput);
 
   /// Opens or closes the «Частые» panel in the book picker.
   ///
